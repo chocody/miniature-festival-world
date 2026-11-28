@@ -10,6 +10,7 @@ const files = [
   "src/components/ui/CustomizerPanel.tsx",
   "src/store/useBuilderStore.ts",
   "src/config/customizer.config.ts",
+  "src/config/designPicker.config.ts",
   "src/core/customization/krathongChoices.ts",
   "src/components/ui/StageLayout.tsx",
 ];

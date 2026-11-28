@@ -2,6 +2,7 @@ import type {
   CandleColor, FlowerKind, KrathongBaseId, LeafColor, LeafFoldStyleId,
 } from "@/config/events/loyKrathong.config";
 import type { KrathongDesignId } from "@/config/krathongDesigns.config";
+import type { OrnamentDesignId } from "@/config/ornamentDesigns.config";
 
 /** Part names from spec §6.4 Task 4.1 (ฐานหยวกกล้วย / ฐานกลีบบัว / ฐานขนมปังสไตล์ของเล่น). */
 export const KRATHONG_BASE_LABELS: Readonly<Record<KrathongBaseId, string>> = Object.freeze({
@@ -44,6 +45,25 @@ export const KRATHONG_DESIGN_LABELS: Readonly<Record<KrathongDesignId, string>> 
   rose_candles_01: "กระทงกุหลาบ",
   naga_01: "กระทงพญานาค",
 });
+
+/**
+ * MFW-106: names of the six owner ornament designs. PLACEHOLDER copy (spec silent); accessible names only, never shown (the
+ * picker shows thumbnails only).
+ */
+export const ORNAMENT_DESIGN_LABELS: Readonly<Record<OrnamentDesignId, string>> = Object.freeze({
+  ball_01: "ลูกบอล",
+  star_01: "ดาว",
+  bow_01: "โบว์",
+  bell_01: "กระดิ่ง",
+  stocking_01: "ถุงเท้า",
+  gift_01: "ของขวัญ",
+});
+
+/**
+ * Most design tiles that still use the regular 48 px thumbnail; a longer row uses 36 px so it fits the 312 px content width at
+ * 360 px (six 44 px tiles + five 8 px gaps = 304 px). Lead decision MFW-106 (geometry, not copy).
+ */
+export const DESIGN_PICKER_REGULAR_MAX_TILES = 5;
 
 export const CUSTOMIZER_COPY = Object.freeze({
   panelLabel: "แต่งกระทง",

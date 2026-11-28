@@ -12,9 +12,11 @@ import { ZONE_NAV_COPY } from "@/config/zoneNav.config";
 import { CHRISTMAS_COPY } from "./christmas.copy";
 import { EVENT_COPY, getEventCopy } from "./eventCopy.config";
 import { LOY_KRATHONG_COPY } from "./loyKrathong.copy";
+import { NEW_YEAR_COPY } from "./newYear.copy";
 
 const FORBIDDEN_WORDS: Partial<Record<FestivalEventId, readonly string[]>> = {
   christmas: ["กระทง", "สายน้ำ", "คุ้งน้ำ", "ลอย"],
+  new_year: ["กระทง", "สายน้ำ", "คุ้งน้ำ", "คริสต์มาส", "ของประดับ"],
 };
 
 function copyStrings(value: unknown): string[] {
@@ -70,7 +72,7 @@ describe("per-event copy table (MFW-91)", () => {
   });
 
   it("EC4 every entry has the Loy shape", () => {
-    const strip = (paths: string[]) => paths.filter((p) => !p.startsWith("zoneNav.vertical"));
+    const strip = (paths: string[]) => paths.filter((p) => !p.startsWith("zoneNav.vertical") && !p.startsWith("countdown"));
     const loy = strip(keyPaths(LOY_KRATHONG_COPY));
     for (const [, copy] of entries) {
       expect(strip(keyPaths(copy))).toEqual(loy);
@@ -80,16 +82,18 @@ describe("per-event copy table (MFW-91)", () => {
   });
 
   it("EC5 the table and the fallback", () => {
-    expect(Object.keys(EVENT_COPY)).toEqual(["loy_krathong", "christmas"]);
+    expect(Object.keys(EVENT_COPY)).toEqual(["loy_krathong", "christmas", "new_year"]);
     expect(getEventCopy("christmas")).toBe(CHRISTMAS_COPY);
     expect(getEventCopy("loy_krathong")).toBe(LOY_KRATHONG_COPY);
-    expect(getEventCopy("new_year")).toBe(LOY_KRATHONG_COPY);
+    expect(getEventCopy("new_year")).toBe(NEW_YEAR_COPY);
+    expect(getEventCopy("songkran")).toBe(LOY_KRATHONG_COPY);
     expect(getEventCopy(null)).toBe(LOY_KRATHONG_COPY);
   });
 
   it("EC6 entries are deeply frozen", () => {
     expect(frozenViolations(LOY_KRATHONG_COPY)).toEqual([]);
     expect(frozenViolations(CHRISTMAS_COPY)).toEqual([]);
+    expect(frozenViolations(NEW_YEAR_COPY)).toEqual([]);
   });
 
   it("EC7 the flow buttons keep their name", () => {
@@ -119,5 +123,49 @@ describe("rate-limited copy (MFW-121)", () => {
       expect(copy.inspect.reportRateLimited).not.toBe("");
     }
     expect(CHRISTMAS_COPY.ritual.errors.rate_limited).not.toBe(RITUAL_COPY.errors.rate_limited);
+  });
+
+  it("NY1 new_year pins (MFW-134)", () => {
+    const c = NEW_YEAR_COPY;
+    expect(c.flowSteps.CUSTOMIZE_OBJECT.title).toBe("แต่งดาวแห่งการเริ่มต้น");
+    expect(c.customizer.panelLabel).toBe("แต่งดาวแห่งการเริ่มต้น");
+    expect(c.create.start).toBe("แต่งดาวแห่งการเริ่มต้น");
+    expect(c.ritual.releaseButton).toBe("ส่งดาว");
+    expect(c.flowSteps.RITUAL_RELEASE.title).toBe("ส่งดาว");
+    expect(c.myCreations.title).toBe("ดาวของฉัน");
+    expect(c.create.cancel).toContain("ดูท้องฟ้า");
+    expect(c.findMyIcon).toBe("star");
+    expect(c.customizer.done).toBe("ถัดไป");
+    expect(c.wish.submit).toBe("ถัดไป");
+    expect(c.zoneNav.vertical).toEqual({ up: "ขึ้นไปบนท้องฟ้า", down: "ลงมาที่ลาน" });
+    expect(LOY_KRATHONG_COPY.countdown).toBeNull();
+    expect(CHRISTMAS_COPY.countdown).toBeNull();
+  });
+
+  it("NY2 every copy key the other events have exists for new_year", () => {
+    const strip = (paths: string[]) => paths.filter((p) => !p.startsWith("zoneNav.vertical") && !p.startsWith("countdown"));
+    const ny = new Set(keyPaths(NEW_YEAR_COPY));
+    for (const other of [LOY_KRATHONG_COPY, CHRISTMAS_COPY]) {
+      for (const p of strip(keyPaths(other))) expect(ny.has(p), p).toBe(true);
+    }
+    expect(NEW_YEAR_COPY.zoneNav.vertical).not.toBeNull();
+    expect(NEW_YEAR_COPY.countdown).not.toBeNull();
+    expect(Object.keys(NEW_YEAR_COPY.ritual.errors).sort()).toEqual(Object.keys(LOY_KRATHONG_COPY.ritual.errors).sort());
+  });
+
+  it("NY3 new_year talks about stars, the sky and 2027", () => {
+    const all = copyStrings(NEW_YEAR_COPY);
+    for (const w of ["ดาว", "ท้องฟ้า", "2027"]) expect(all.some((s) => s.includes(w)), w).toBe(true);
+    for (const s of all) {
+      for (const w of ["กระทง", "คริสต์มาส", "ของประดับ", "แขวน"]) expect(s.includes(w), `"${s}" contains ${w}`).toBe(false);
+    }
+  });
+
+  it("NY4 countdown block", () => {
+    const cd = NEW_YEAR_COPY.countdown!;
+    for (const w of ["{days}", "{time}", "2027"]) expect(cd.chip).toContain(w);
+    expect(cd.finalMinute).toContain("{seconds}");
+    expect(cd.thaiTimeNote).toBe("เวลาประเทศไทย");
+    expect(cd.greeting).toBe("สวัสดีปีใหม่ 2027");
   });
 });
