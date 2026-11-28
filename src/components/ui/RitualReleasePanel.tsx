@@ -7,6 +7,7 @@ import { useUIStore } from "@/store/useUIStore";
 import { useEffect } from "react";
 import { PRIMARY_ACTION_PROPS, UI_CLASSES } from "./uiClasses";
 import { useEventCopy } from "./EventCopyContext";
+import { useRetryCooldown } from "./useRetryCooldown";
 
 export interface RitualReleasePanelProps {
   /** True when a 3D scene animates the ritual (FlowRoot's show3D). False → completes without animation. */
@@ -20,6 +21,7 @@ export function RitualReleasePanel({ animateInScene, releaser }: RitualReleasePa
   const COPY = useEventCopy().ritual;
   const ritual = useUIStore((s) => s.ritual);
   const reducedMotion = useDeviceStore((s) => s.reducedMotion);
+  const waiting = useRetryCooldown(ritual.phase === "IDLE" ? ritual.retryAtMs : null); // 429 Retry-After (MFW-121)
 
   useEffect(() => {
     if (!animateInScene) useUIStore.getState().dispatchRitual({ type: "SKIP_ANIMATION" });
@@ -56,7 +58,7 @@ export function RitualReleasePanel({ animateInScene, releaser }: RitualReleasePa
       <button
         {...PRIMARY_ACTION_PROPS}
         type="button"
-        disabled={ritual.phase !== "IDLE"}
+        disabled={ritual.phase !== "IDLE" || waiting}
         onClick={() => void (releaser ?? getReleaseCreation()).release({ kind: "pier" })}
         className={`${UI_CLASSES.primaryButton} w-full ${reducedMotion ? "" : "transition-colors "}md:w-auto`}
       >

@@ -30,6 +30,7 @@ export const LOY_KRATHONG_COPY: EventCopy = Object.freeze({
     wishHeading: INSPECT_POPUP_COPY.wishHeading,
     fromLabel: INSPECT_POPUP_COPY.fromLabel,
     close: INSPECT_POPUP_COPY.close,
+    reportRateLimited: INSPECT_POPUP_COPY.reportRateLimited,
   }),
   myCreations: MY_CREATIONS_COPY,
   ownerWish: OWNER_WISH_COPY,

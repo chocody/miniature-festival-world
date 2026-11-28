@@ -43,6 +43,7 @@ export {
   createReportSession,
   getReportSession,
   type ReportFetch,
+  type ReportRateLimited,
   type ReportSession,
   type ReportSubmitOutcome,
 } from "./reportClient";

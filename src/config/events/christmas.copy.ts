@@ -40,6 +40,7 @@ export const CHRISTMAS_COPY: EventCopy = Object.freeze({
       rejected: "บันทึกของประดับไม่สำเร็จ ลองอีกครั้ง",
       invalid_response: "บันทึกของประดับไม่สำเร็จ ลองอีกครั้ง",
       unexpected: "บันทึกของประดับไม่สำเร็จ ลองอีกครั้ง",
+      rate_limited: "รอสักครู่นะ แล้วกดแขวนของประดับอีกครั้ง",
     }),
   }),
   wish: Object.freeze({
@@ -62,6 +63,7 @@ export const CHRISTMAS_COPY: EventCopy = Object.freeze({
     wishHeading: "คำอธิษฐาน",
     fromLabel: "จาก",
     close: "ปิด",
+    reportRateLimited: "รอสักครู่นะ แล้วลองส่งรายงานอีกครั้ง",
   }),
   myCreations: Object.freeze({
     openButton: "ค้นหาของฉัน",
