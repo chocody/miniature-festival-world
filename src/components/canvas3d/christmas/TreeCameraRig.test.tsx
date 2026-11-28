@@ -42,6 +42,8 @@ const spring = vi.hoisted(() => {
   const make = (k: keyof typeof values) => ({ get: () => values[k] });
   return {
     values,
+    /** The props object the component's useSpring factory returned (its onRest is the flight-end hook). */
+    props: null as null | { onRest?: (result: { value: { yawRad: number; depth: number } }) => void },
     springs: { yawRad: make("yawRad"), depth: make("depth") },
     api: { set: (() => {}) as unknown, start: (() => {}) as unknown, stop: (() => {}) as unknown } as {
       set: ReturnType<typeof vi.fn>;
@@ -52,7 +54,10 @@ const spring = vi.hoisted(() => {
 });
 
 vi.mock("@react-spring/three", () => ({
-  useSpring: () => [spring.springs, spring.api],
+  useSpring: (factory: () => typeof spring.props) => {
+    spring.props ??= factory();
+    return [spring.springs, spring.api];
+  },
 }));
 
 const M = CHRISTMAS_TREE_BAND_METRICS;
@@ -76,6 +81,7 @@ beforeEach(() => {
   spring.api.set = vi.fn();
   spring.api.start = vi.fn();
   spring.api.stop = vi.fn();
+  spring.props = null;
   light = new DirectionalLight();
 });
 afterEach(cleanup);
@@ -229,5 +235,36 @@ describe("TreeCameraRig (MFW-103)", () => {
     frame();
     expect(spring.api.stop).toHaveBeenCalledTimes(1);
     expect(rig.phase).toBe("MANUAL");
+  });
+
+  it("TC8 a flight that rests at its destination becomes MANUAL (band reports resume); an interrupted rest keeps FLIGHT", () => {
+    const { handleRef, onBandChange } = renderRig({ band: N });
+    const to = { yawRad: 0.5, depth: bandFocusDepth(M, N, 9) };
+    act(() => handleRef.current!.flyTo(to));
+    expect(rig.phase).toBe("FLIGHT");
+    expect(onBandChange).toHaveBeenCalledTimes(1);
+    invalidateSpy.mockClear();
+    act(() => spring.props!.onRest!({ value: { yawRad: 0.2, depth: to.depth } }));
+    expect(rig.phase).toBe("FLIGHT");
+    expect(invalidateSpy).not.toHaveBeenCalled();
+    act(() => spring.props!.onRest!({ value: { yawRad: to.yawRad, depth: to.depth } }));
+    expect(rig).toMatchObject({ phase: "MANUAL", yawRad: to.yawRad, depth: to.depth });
+    expect(invalidateSpy).toHaveBeenCalled();
+    // MANUAL again: frames report again; band 9 was already reported by the flight (no repeat), a new band is.
+    frame();
+    expect(onBandChange).toHaveBeenCalledTimes(1);
+    rig.depth = bandFocusDepth(M, N, 10);
+    frame();
+    expect(onBandChange).toHaveBeenCalledTimes(2);
+    expect(onBandChange).toHaveBeenLastCalledWith(10);
+  });
+
+  it("TC9 onRest after user input took the camera changes nothing", () => {
+    const { handleRef } = renderRig({ reportBands: false });
+    act(() => handleRef.current!.flyTo({ yawRad: 1, depth: rig.depth }));
+    applyTreeDrag(rig, 10, 0, 50, 0, BOUNDS, CFG);
+    const snapshot = { ...rig };
+    act(() => spring.props!.onRest!({ value: { yawRad: 1, depth: snapshot.depth } }));
+    expect(rig).toEqual(snapshot);
   });
 });

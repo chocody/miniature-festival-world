@@ -25,6 +25,7 @@ import {
   createTreeRigState,
   cutTreeRigTo,
   endTreeDrag,
+  endTreeRigFlight,
   getTreeBandPose,
   getTreeCustomizePose,
   getTreeRotateStepPose,
@@ -319,5 +320,17 @@ describe("tree rig poses (MFW-103)", () => {
     expect(bandTopDepth(M, 1)).toBe(0);
     expect(bandTopDepth(M, 2)).toBe(c);
     expect(bandTopDepth(M, 5)).toBe(c + 3 * M.skirtBandHeight);
+  });
+
+  it("TR15 endTreeRigFlight ends a flight only at its destination and only in FLIGHT", () => {
+    const rig = createTreeRigState(1);
+    expect(endTreeRigFlight(rig, 0, 1, 1e-4)).toBe(false);
+    expect(rig.phase).toBe("MANUAL");
+    beginTreeRigFlight(rig, { yawRad: 2, depth: 5 });
+    expect(endTreeRigFlight(rig, 1.5, 5, 1e-4)).toBe(false);
+    expect(endTreeRigFlight(rig, Number.NaN, 5, 1e-4)).toBe(false);
+    expect(rig.phase).toBe("FLIGHT");
+    expect(endTreeRigFlight(rig, 2 + 5e-5, 5 - 5e-5, 1e-4)).toBe(true);
+    expect(rig).toMatchObject({ phase: "MANUAL", yawRad: 2, depth: 5 });
   });
 });

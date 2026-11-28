@@ -4,7 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useSpring } from "@react-spring/three";
 import { useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from "react";
 import type { DirectionalLight } from "three";
-import { CAMERA_FLIGHT_SPRING_CONFIG } from "@/config/camera.config";
+import { CAMERA_FLIGHT_SPRING_CONFIG, CAMERA_PAN_REST_EPSILON } from "@/config/camera.config";
 import { CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
 import { LIGHT_PRESETS, type LightPresetId } from "@/config/look.config";
 import { MS_PER_SECOND } from "@/core/coordinates/splineConstants";
@@ -14,6 +14,7 @@ import {
   beginTreeRigFlight,
   copyTreePoseIntoRig,
   cutTreeRigTo,
+  endTreeRigFlight,
   getTreeRotateStepPose,
   stepTreeRig,
   treeBandWithHysteresis,
@@ -74,11 +75,20 @@ export function TreeCameraRig({
   /** Focus Y and preset the key light was last placed for (NaN / null: not yet). */
   const lightFocusY = useRef(Number.NaN);
   const lightPresetApplied = useRef<LightPresetId | null>(null);
+  /** The latest getRig for the spring's onRest (the spring config is created once). */
+  const getRigRef = useRef(getRig);
+  useLayoutEffect(() => {
+    getRigRef.current = getRig;
+  }, [getRig]);
   const [springs, api] = useSpring(() => ({
     yawRad: 0,
     depth: 0,
     config: { ...CAMERA_FLIGHT_SPRING_CONFIG },
     onChange: invalidate,
+    // A flight that came to rest at its destination hands the camera back (MANUAL): band reports resume.
+    onRest: (result: { value: { yawRad: number; depth: number } }) => {
+      if (endTreeRigFlight(getRigRef.current(), result.value.yawRad, result.value.depth, CAMERA_PAN_REST_EPSILON)) invalidate();
+    },
   }));
 
   // The spring starts equal to the rig before any frame (also after a Canvas re-creation).

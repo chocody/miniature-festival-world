@@ -309,6 +309,20 @@ export function beginTreeRigFlight(rig: TreeRigState, to: TreeRigPose): void {
   rig.stopFlightRequested = false;
 }
 
+/**
+ * Ends a FLIGHT whose spring rested at (yawRad, depth): when that is the flight's destination (within `epsilon`), the rig takes
+ * the destination exactly and becomes MANUAL. Returns true when it ended the flight. Any other phase, or a rest elsewhere (an
+ * interrupted flight), is a no-op.
+ */
+export function endTreeRigFlight(rig: TreeRigState, yawRad: number, depth: number, epsilon: number): boolean {
+  if (rig.phase !== "FLIGHT") return false;
+  if (!(Math.abs(yawRad - rig.targetYawRad) <= epsilon) || !(Math.abs(depth - rig.targetDepth) <= epsilon)) return false;
+  rig.yawRad = rig.targetYawRad;
+  rig.depth = rig.targetDepth;
+  rig.phase = "MANUAL";
+  return true;
+}
+
 export function copyTreePoseIntoRig(rig: TreeRigState, yawRad: number, depth: number): void {
   rig.yawRad = yawRad;
   rig.depth = depth;
