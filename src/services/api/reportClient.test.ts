@@ -80,3 +80,49 @@ describe("report client", () => {
     for (const l of logs) expect(l).not.toHaveBeenCalled();
   });
 });
+
+describe("report rate limit (MFW-121)", () => {
+  const OTHER_ID = "0f8b6c1e-3a2d-4c5b-9e7f-1a2b3c4d5e6f";
+  function limitedThenOk(retryAfter: string | null) {
+    let call = 0;
+    return vi.fn<ReportFetch>(async () => {
+      call += 1;
+      if (call > 1) return new Response(null, { status: 202 });
+      return new Response(null, { status: 429, headers: retryAfter === null ? {} : { "Retry-After": retryAfter } });
+    });
+  }
+
+  it("RS-RL1 maps 429 to rate_limited and does not count as reported", async () => {
+    const session = createReportSession(limitedThenOk("6"), 1000, () => 0);
+    expect(await session.submit(ID)).toEqual({ kind: "rate_limited", retryAfterSeconds: 6 });
+    expect(session.hasReported(ID)).toBe(false);
+  });
+
+  it("RS-RL2 the wait covers the session without a request", async () => {
+    let t = 0;
+    const fetchImpl = limitedThenOk("6");
+    const session = createReportSession(fetchImpl, 1000, () => t);
+    await session.submit(ID);
+    t = 1000;
+    expect(await session.submit(OTHER_ID)).toEqual({ kind: "rate_limited", retryAfterSeconds: 5 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("RS-RL3 after the wait the id can be sent again", async () => {
+    let t = 0;
+    const fetchImpl = limitedThenOk("6");
+    const session = createReportSession(fetchImpl, 1000, () => t);
+    await session.submit(ID);
+    t = 6000;
+    expect(await session.submit(ID)).toBe("received");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("RS-RL4 a 429 without the header waits 0", async () => {
+    const fetchImpl = limitedThenOk(null);
+    const session = createReportSession(fetchImpl, 1000, () => 0);
+    expect(await session.submit(ID)).toEqual({ kind: "rate_limited", retryAfterSeconds: 0 });
+    expect(await session.submit(ID)).toBe("received");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});

@@ -23,6 +23,7 @@ export const RITUAL_ERROR_KINDS = Object.freeze([
   "rejected",
   "invalid_response",
   "unexpected",
+  "rate_limited",
 ] as const);
 export type RitualErrorKind = (typeof RITUAL_ERROR_KINDS)[number];
 export interface RitualError {
@@ -51,6 +52,7 @@ export interface RitualState {
   readonly saved: SavedRelease | null;
   readonly error: RitualError | null;
   readonly hint: RitualHint | null;
+  readonly retryAtMs: number | null; // client-clock epoch ms before which no new release starts (429 Retry-After, MFW-121); null = none
 }
 
 export type RitualEvent =
@@ -59,7 +61,7 @@ export type RitualEvent =
   | { readonly type: "TOUCHED_DOWN"; readonly attempt: number }
   | { readonly type: "SAVED"; readonly attempt: number; readonly saved: SavedRelease }
   | { readonly type: "SETTLED"; readonly attempt: number }
-  | { readonly type: "SAVE_FAILED"; readonly attempt: number; readonly error: RitualError }
+  | { readonly type: "SAVE_FAILED"; readonly attempt: number; readonly error: RitualError; readonly retryAtMs?: number }
   | { readonly type: "SKIP_ANIMATION" }
   | { readonly type: "DROP_REJECTED"; readonly hint?: RitualHint }
   | { readonly type: "RESET" };
@@ -75,6 +77,7 @@ export const INITIAL_RITUAL_STATE: RitualState = Object.freeze({
   saved: null,
   error: null,
   hint: null,
+  retryAtMs: null,
 });
 
 const frozen = (s: RitualState): RitualState => Object.freeze(s);
@@ -109,7 +112,10 @@ export function transitionRitual(s: RitualState, e: RitualEvent): RitualState {
       return frozen({ ...s, phase: "RELEASED" });
     case "SAVE_FAILED":
       if (!match(e.attempt)) return s;
-      return frozen({ ...INITIAL_RITUAL_STATE, attempt: s.attempt, instant: s.instant, error: e.error });
+      return frozen({ ...INITIAL_RITUAL_STATE, attempt: s.attempt, instant: s.instant,
+        error: e.error,
+        retryAtMs: e.error.kind === "rate_limited" && e.retryAtMs !== undefined ? e.retryAtMs : null,
+      });
     case "SKIP_ANIMATION":
       if (s.instant) return s;
       if (s.phase === "RELEASING") {

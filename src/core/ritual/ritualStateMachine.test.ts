@@ -93,3 +93,33 @@ describe("ritual state machine", () => {
     expect(isRitualBumped({ ...base, saved: { ...SAVED, movedByServer: true } })).toBe(true);
   });
 });
+
+describe("rate limit (MFW-121)", () => {
+  const limited = () =>
+    run(started(), { type: "SAVE_FAILED", attempt: 1, error: { kind: "rate_limited" }, retryAtMs: 5000 });
+
+  it("SM-RL1 stores the deadline and returns to IDLE", () => {
+    const s = limited();
+    expect(s.phase).toBe("IDLE");
+    expect(s.error?.kind).toBe("rate_limited");
+    expect(s.retryAtMs).toBe(5000);
+  });
+
+  it("SM-RL2 only a rate_limited error with a deadline stores one", () => {
+    expect(run(started(), { type: "SAVE_FAILED", attempt: 1, error: { kind: "network" }, retryAtMs: 5000 }).retryAtMs).toBeNull();
+    expect(run(started(), { type: "SAVE_FAILED", attempt: 1, error: { kind: "rate_limited" } }).retryAtMs).toBeNull();
+  });
+
+  it("SM-RL3 a rejected drop keeps the deadline", () => {
+    const s = run(limited(), { type: "DROP_REJECTED" });
+    expect(s.retryAtMs).toBe(5000);
+    expect(s.hint).not.toBeNull();
+    expect(s.error).toBeNull();
+  });
+
+  it("SM-RL4 reset and a new release clear it", () => {
+    expect(run(limited(), { type: "RESET" }).retryAtMs).toBeNull();
+    expect(started(limited()).retryAtMs).toBeNull();
+    expect(INITIAL_RITUAL_STATE.retryAtMs).toBeNull();
+  });
+});

@@ -46,3 +46,17 @@ export async function routeChristmasWorld(
   );
   return { requestedBands };
 }
+
+/** Pinned-tier start URL (= E2E_PINNED_TIER_URL): the FPS profiler keeps the forced tier. */
+const PINNED_TIER_URL = "/?pinTier=1";
+
+/** MFW-100: opens the Christmas tree scene with `bandCount` bands; the page lands in the shared world (MFW-154). */
+export async function openChristmasTree(page: Page, bandCount: number): Promise<ChristmasWorldRoutes> {
+  const routes = await routeChristmasWorld(page, { bandCount });
+  await page.goto(PINNED_TIER_URL);
+  await waitForChristmasEvent(page);
+  // MFW-154: the page lands in the shared world, so the tree is the first thing shown.
+  await expect(page.locator("[data-flow-state]")).toHaveAttribute("data-flow-state", "SHARED_WORLD_EXPLORE");
+  await expect(page.locator(`[data-christmas-scene][data-tree-band-count="${bandCount}"]`)).toBeVisible();
+  return routes;
+}

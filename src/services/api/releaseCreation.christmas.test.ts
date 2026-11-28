@@ -160,3 +160,15 @@ describe("christmas release", () => {
     expect(loadZone).toHaveBeenCalledWith(2);
   });
 });
+
+describe("christmas rate limit (MFW-121)", () => {
+  it("RL-S4 a hang inside the wait is ignored", async () => {
+    let t = 10_000;
+    const { releaser, submit } = harness({ now: () => t });
+    submit.mockResolvedValueOnce({ ok: false, reason: "rate_limited", moderationBody: null, retryAfterSeconds: 4 });
+    expect(await releaser.release({ kind: "hang", candidate: slot(2, 3) })).toBe("failed");
+    t = 12_000;
+    expect(await releaser.release({ kind: "hang", candidate: slot(2, 3) })).toBe("ignored");
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+});

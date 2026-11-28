@@ -110,3 +110,45 @@ describe("RitualReleasePanel", () => {
     expect(screen.getByText(c.hint)).toBeInTheDocument();
   });
 });
+
+describe("RitualReleasePanel rate limit (MFW-121)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const limit = (ms: number) => {
+    dispatch({ type: "RELEASE_STARTED", attempt: 1, origin: { kind: "pier" } });
+    dispatch({ type: "SAVE_FAILED", attempt: 1, error: { kind: "rate_limited" }, retryAtMs: Date.now() + ms });
+  };
+
+  it("RP-RL1 the button waits out the deadline", () => {
+    render(<RitualReleasePanel animateInScene releaser={{ release: vi.fn() }} />);
+    limit(3000);
+    expect(screen.getByTestId("ritual-status")).toHaveTextContent(RITUAL_COPY.errors.rate_limited);
+    const button = screen.getByRole("button", { name: RITUAL_COPY.releaseButton });
+    expect(button).toBeDisabled();
+    act(() => vi.advanceTimersByTime(2999));
+    expect(button).toBeDisabled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(button).toBeEnabled();
+  });
+
+  it("RP-RL2 Christmas wording", () => {
+    render(
+      <EventCopyProvider eventId="christmas">
+        <RitualReleasePanel animateInScene releaser={{ release: vi.fn() }} />
+      </EventCopyProvider>,
+    );
+    limit(3000);
+    expect(screen.getByTestId("ritual-status")).toHaveTextContent(CHRISTMAS_COPY.ritual.errors.rate_limited);
+    expect(screen.getByRole("button", { name: CHRISTMAS_COPY.ritual.releaseButton })).toBeDisabled();
+  });
+
+  it("RP-RL3 a rejected drop does not lift the wait", () => {
+    render(<RitualReleasePanel animateInScene releaser={{ release: vi.fn() }} />);
+    limit(3000);
+    dispatch({ type: "DROP_REJECTED" });
+    const button = screen.getByRole("button", { name: RITUAL_COPY.releaseButton });
+    expect(button).toBeDisabled();
+    act(() => vi.advanceTimersByTime(3000));
+    expect(button).toBeEnabled();
+  });
+});

@@ -75,7 +75,7 @@ describe("per-event copy table (MFW-91)", () => {
     for (const [, copy] of entries) {
       expect(strip(keyPaths(copy))).toEqual(loy);
       expect(Object.keys(copy.customizer)).toHaveLength(9);
-      expect(Object.keys(copy.inspect)).toHaveLength(4);
+      expect(Object.keys(copy.inspect)).toHaveLength(5);
     }
   });
 
@@ -109,5 +109,15 @@ describe("per-event copy table (MFW-91)", () => {
   it("EC9 the create entry labels (MFW-154)", () => {
     expect(LOY_KRATHONG_COPY.create).toEqual({ start: "ลอยกระทง", cancel: "กลับไปดูแม่น้ำ" });
     expect(CHRISTMAS_COPY.create).toEqual({ start: "ประดับต้นคริสต์มาส", cancel: "กลับไปดูต้นคริสต์มาส" });
+  });
+});
+
+describe("rate-limited copy (MFW-121)", () => {
+  it("EC-RL1 every entry has the calm lines; Christmas words the hang line itself", () => {
+    for (const [, copy] of entries) {
+      expect(copy.ritual.errors.rate_limited).not.toBe("");
+      expect(copy.inspect.reportRateLimited).not.toBe("");
+    }
+    expect(CHRISTMAS_COPY.ritual.errors.rate_limited).not.toBe(RITUAL_COPY.errors.rate_limited);
   });
 });

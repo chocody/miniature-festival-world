@@ -46,3 +46,19 @@ export function makeChristmasBandBody(bandId: number): ChristmasBandBody {
   assertBand(bandId, "bandId");
   return { eventId: CHRISTMAS_E2E_EVENT_ID, zoneId: bandId, limit: CHRISTMAS_E2E_BAND_LIMIT, items: [] };
 }
+
+// MFW-100 Christmas scene shell
+/** = the river canvas aria-label in src/components/canvas3d/index.tsx: its presence in a script marks the river chunk. */
+export const CHRISTMAS_E2E_RIVER_CHUNK_MARKER = "Orthographic toy-like night river scene";
+/** = CHRISTMAS_SCENE_CANVAS_LABEL */
+export const CHRISTMAS_E2E_SCENE_CANVAS_LABEL = "Orthographic Christmas tree scene";
+/** = CHRISTMAS_SCENE_OBJECT_NAMES.giftPileAnchor */
+export const CHRISTMAS_E2E_GIFT_PILE_ANCHOR_NAME = "christmas-gift-pile-anchor";
+/** = CHRISTMAS_COPY.customizer.done */
+export const CHRISTMAS_E2E_CUSTOMIZE_DONE = "ถัดไป";
+/** = CHRISTMAS_COPY.wish.textLabel */
+export const CHRISTMAS_E2E_WISH_TEXT_LABEL = "คำอธิษฐานหรือคำอวยพร";
+/** = CHRISTMAS_COPY.wish.submit */
+export const CHRISTMAS_E2E_WISH_SUBMIT = "ถัดไป";
+/** = LIGHT_PRESET_STORAGE_KEY */
+export const CHRISTMAS_E2E_LIGHT_PRESET_STORAGE_KEY = "mfw:lightPreset:v1";

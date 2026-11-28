@@ -1,5 +1,13 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CHRISTMAS_COPY } from "../../src/config/events/christmas.copy";
+import { LIGHT_PRESET_STORAGE_KEY } from "../../src/config/look.config";
+import {
+  CHRISTMAS_SCENE_CANVAS_LABEL,
+  CHRISTMAS_SCENE_OBJECT_NAMES,
+} from "../../src/components/canvas3d/christmas/christmasSceneNames";
 import { isEventEnabled } from "../../src/config/featureFlags.config";
 import { christmasConfig } from "../../src/config/events/christmas.config";
 import { TREE_MAX_BANDS } from "../../src/config/events/christmas.tree.config";
@@ -14,6 +22,13 @@ import {
   CHRISTMAS_E2E_EVENT_ID,
   CHRISTMAS_E2E_FIRST_BAND,
   CHRISTMAS_E2E_ZONES_PATH,
+  CHRISTMAS_E2E_CUSTOMIZE_DONE,
+  CHRISTMAS_E2E_GIFT_PILE_ANCHOR_NAME,
+  CHRISTMAS_E2E_LIGHT_PRESET_STORAGE_KEY,
+  CHRISTMAS_E2E_RIVER_CHUNK_MARKER,
+  CHRISTMAS_E2E_SCENE_CANVAS_LABEL,
+  CHRISTMAS_E2E_WISH_SUBMIT,
+  CHRISTMAS_E2E_WISH_TEXT_LABEL,
   makeChristmasBandBody,
   makeChristmasDirectoryBody,
 } from "../e2e/fixtures/christmasFixtures";
@@ -52,5 +67,16 @@ describe("christmas e2e fixtures", () => {
       expect(() => makeChristmasBandBody(bad)).toThrow(RangeError);
     }
     expect(makeChristmasDirectoryBody(3).zoneCount).toBe(3);
+  });
+
+  it("CF5 (MFW-100): the scene literals match the app", () => {
+    const riverScene = readFileSync(join(process.cwd(), "src/components/canvas3d/index.tsx"), "utf8");
+    expect(riverScene).toContain(`aria-label="${CHRISTMAS_E2E_RIVER_CHUNK_MARKER}"`);
+    expect(CHRISTMAS_E2E_SCENE_CANVAS_LABEL).toBe(CHRISTMAS_SCENE_CANVAS_LABEL);
+    expect(CHRISTMAS_E2E_GIFT_PILE_ANCHOR_NAME).toBe(CHRISTMAS_SCENE_OBJECT_NAMES.giftPileAnchor);
+    expect(CHRISTMAS_E2E_CUSTOMIZE_DONE).toBe(CHRISTMAS_COPY.customizer.done);
+    expect(CHRISTMAS_E2E_WISH_TEXT_LABEL).toBe(CHRISTMAS_COPY.wish.textLabel);
+    expect(CHRISTMAS_E2E_WISH_SUBMIT).toBe(CHRISTMAS_COPY.wish.submit);
+    expect(CHRISTMAS_E2E_LIGHT_PRESET_STORAGE_KEY).toBe(LIGHT_PRESET_STORAGE_KEY);
   });
 });
