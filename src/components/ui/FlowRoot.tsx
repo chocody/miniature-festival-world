@@ -11,7 +11,7 @@ import { isRitualBumped } from "@/core/ritual";
 import { getReleaseCreation } from "@/services/api/releaseCreation";
 import { getZonePagination } from "@/services/api/zonePagination";
 import { installMyCreationsRecorder } from "@/services/auth/myCreationsVault";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { CustomizerPanel } from "./CustomizerPanel";
 import { EventCopyProvider } from "./EventCopyContext";
 import { DayNightSwitch } from "./DayNightSwitch";
@@ -38,9 +38,11 @@ const ChristmasSceneViewport = lazy(() =>
 /** Renders the current step of the user flow from useUIStore. */
 export interface FlowRootProps {
   readonly eventId: FestivalEventId;
+  /** Server-rendered owner-only preview chooser (MFW-155), shown in the HUD corner column; absent on production. */
+  readonly chooser?: ReactNode;
 }
 
-export function FlowRoot({ eventId }: FlowRootProps) {
+export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
   const flowState = useUIStore((s) => s.flowState);
   const dispatch = useUIStore((s) => s.dispatch);
   const qualityTier = useDeviceStore((s) => s.qualityTier);
@@ -109,6 +111,7 @@ export function FlowRoot({ eventId }: FlowRootProps) {
           <DayNightSwitch />
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && <WorldRotateButton onRotate={requestViewRotate} />}
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && <SkyLaunchSwitch />}
+          {chooser}
         </OverlaySlot>
       )}
       {flowState === "SHARED_WORLD_EXPLORE" && (

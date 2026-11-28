@@ -2,7 +2,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ACTIVE_EVENT_OVERRIDE_ENV } from "@/config/activeEvent.config";
 import { findNearestWindow } from "@/core/events";
-import { isServerActiveEvent, resolveServerActiveEvent, selectActiveEventOverride } from "./activeEvent";
+import {
+  isServerActiveEvent,
+  resolvePageActiveEvent,
+  resolveServerActiveEvent,
+  selectActiveEventOverride,
+  type PageSearchParams,
+} from "./activeEvent";
 
 const DEC1 = Date.parse("2026-12-01T12:00:00+07:00");
 const XMAS = Date.parse("2026-12-22T12:00:00+07:00");
@@ -97,5 +103,80 @@ describe("server active event resolver", () => {
     expect(selectActiveEventOverride({}, null)).toBeNull();
     expect(selectActiveEventOverride({ [ENV]: " x " }, null)).toBe("x");
     expect(selectActiveEventOverride({ VERCEL_ENV: "production", [ENV]: "x" }, "loy_krathong")).toBe("loy_krathong");
+  });
+});
+
+const q = (o: PageSearchParams) => Promise.resolve(o);
+const ids = (r: { chooser: { options: readonly { eventId: string }[] } | null }) =>
+  r.chooser!.options.map((o) => o.eventId);
+const current = (r: { chooser: { options: readonly { current: boolean }[] } | null }) =>
+  r.chooser!.options.map((o) => o.current);
+
+describe("page active event resolver (MFW-155)", () => {
+  it("AE9 production ignores the query", async () => {
+    for (const vercel of ["production", " production "]) {
+      const env = { VERCEL_ENV: vercel, [ENV]: "christmas" };
+      const then = vi.fn();
+      const spy = { then } as unknown as Promise<PageSearchParams>;
+      expect(await resolvePageActiveEvent(DEC1, spy, { env, constantOverride: "loy_krathong" })).toEqual({
+        resolution: LOY,
+        chooser: null,
+      });
+      expect(then).not.toHaveBeenCalled();
+      expect(await resolvePageActiveEvent(XMAS, spy, { env, constantOverride: null })).toEqual({
+        resolution: { kind: "active", eventId: "christmas", source: "date" },
+        chooser: null,
+      });
+      expect(await resolvePageActiveEvent(DEC1, spy, { env, constantOverride: null })).toEqual({
+        resolution: { kind: "none", nearest: findNearestWindow(DEC1) },
+        chooser: null,
+      });
+      expect(then).not.toHaveBeenCalled();
+    }
+  });
+
+  it("AE10 the query beats env and constant", async () => {
+    for (const vercel of ["preview", "development", undefined]) {
+      const deps = { env: { VERCEL_ENV: vercel, [ENV]: "loy_krathong" }, constantOverride: "loy_krathong" as const };
+      const r = await resolvePageActiveEvent(DEC1, q({ event: "christmas" }), deps);
+      expect(r.resolution).toEqual(CHRISTMAS_OVERRIDE);
+      expect(ids(r)).toEqual(["loy_krathong", "christmas"]);
+      expect(current(r)).toEqual([false, true]);
+      const back = await resolvePageActiveEvent(
+        DEC1,
+        q({ event: "loy_krathong" }),
+        { env: { VERCEL_ENV: vercel, [ENV]: "christmas" }, constantOverride: "loy_krathong" },
+      );
+      expect(back.resolution).toEqual(LOY);
+    }
+  });
+
+  it("AE11 an absent or blank query falls back", async () => {
+    for (const query of [{}, { event: "" }, { other: "christmas" }]) {
+      const a = await resolvePageActiveEvent(DEC1, q(query), { env: { [ENV]: "christmas" }, constantOverride: "loy_krathong" });
+      expect(a.resolution).toEqual(CHRISTMAS_OVERRIDE);
+      expect(current(a)).toEqual([false, true]);
+      const b = await resolvePageActiveEvent(DEC1, q(query), { env: {}, constantOverride: "loy_krathong" });
+      expect(b.resolution).toEqual(LOY);
+      expect(current(b)).toEqual([true, false]);
+      const c = await resolvePageActiveEvent(XMAS, q(query), { env: {}, constantOverride: null });
+      expect(c.resolution).toEqual({ kind: "active", eventId: "christmas", source: "date" });
+      expect(c.chooser).not.toBeNull();
+      expect(current(c)).toEqual([false, true]);
+    }
+  });
+
+  it("AE12 unknown, disabled and repeated ids fail closed", async () => {
+    const bad: (string | string[])[] = [
+      "nope", "halloween", "__proto__", "toString", "Christmas", " christmas", "christmas ", "<b>x</b>",
+      ["christmas", "loy_krathong"],
+    ];
+    for (const event of bad) {
+      const r = await resolvePageActiveEvent(DEC1, q({ event }), { env: { [ENV]: "christmas" }, constantOverride: "loy_krathong" });
+      expect(r.resolution).toEqual({ kind: "none", nearest: findNearestWindow(DEC1) });
+      expect(r.chooser).not.toBeNull();
+      expect(current(r).every((c) => !c)).toBe(true);
+      if (event === "nope" || event === "<b>x</b>") expect(JSON.stringify(r)).not.toContain(event as string);
+    }
   });
 });

@@ -47,6 +47,17 @@ Outside CI it reuses a server already running on a port. Chromium runs with soft
 `E2E_PORT=<port>` changes the base port (parallel worktrees); `PW_CHROMIUM_PATH=<executable>` uses a pre-installed
 Chromium (cloud sessions — never `playwright install` there). CI sets neither.
 
+## Preview links per festival
+
+- On a PR preview or on staging, open `<preview-url>/?event=christmas` or `<preview-url>/?event=loy_krathong`. The DRAFT
+  button at the end of the top-left HUD column lists the enabled festivals (New Year appears once 17.2 enables its flag) and reloads with `?event=`.
+- With no `?event=`, the preview opens what `MFW_ACTIVE_EVENT_OVERRIDE` says, then the code constant, then the dates.
+- An empty `?event=` counts as absent and falls back to the order above, by design.
+- An unknown or disabled id shows the calm no-event screen.
+- Production ignores `?event=` and shows no chooser (code constant and date rules only).
+- Creating on a festival picked only by `?event=` may be refused (`event_closed`), because `POST /api/creations` does not read the
+  query (open question, MFW-155 option a). For a full create flow, set `MFW_ACTIVE_EVENT_OVERRIDE` on that preview.
+
 ## Adding a festival project
 
 For example 17.3 (`new-year`):

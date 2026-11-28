@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 const root = process.cwd();
 const files = [
-  ...["types", "sockets", "krathongAppearance", "ornamentAppearance", "starAppearance", "krathongBuilder", "krathongAssetKeys", "krathongAssembler", "krathongInstanceBuckets", "appearanceRegistry", "krathongChoices", "partChangeBounce", "krathongMeshData", "flameFlicker", "krathongDesignGlb", "krathongDesign", "index"].map(
+  ...["types", "sockets", "krathongAppearance", "ornamentAppearance", "starAppearance", "krathongBuilder", "krathongAssetKeys", "krathongAssembler", "krathongInstanceBuckets", "appearanceRegistry", "krathongChoices", "partChangeBounce", "krathongMeshData", "flameFlicker", "krathongDesignGlb", "krathongDesign", "starMeshData", "index"].map(
     (name) => `src/core/customization/${name}.ts`,
   ),
   "src/config/events/loyKrathong.config.ts",
@@ -14,6 +14,7 @@ const files = [
   "src/config/krathongDesigns.config.ts",
   "src/config/ornamentDesigns.config.ts",
   "src/config/starDesigns.config.ts",
+  "src/config/starModels.config.ts",
 ];
 
 describe("server-usable customization modules", () => {
