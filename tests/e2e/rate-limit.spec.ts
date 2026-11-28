@@ -8,7 +8,7 @@ import {
   E2E_RETRY_AFTER_SECONDS,
 } from "./fixtures/rateLimitFixtures";
 import { completeWishStep } from "./helpers/wishStep";
-import { waitForActiveEvent } from "./helpers/activeEvent";
+import { openCustomizer } from "./helpers/activeEvent";
 import { E2E_SWIFTSHADER_3D_VIEWPORT } from "./fixtures/stageFixtures";
 import { expectWorldAfterRelease } from "./helpers/release";
 import { locateKrathongById } from "./helpers/sceneProbe";
@@ -30,10 +30,10 @@ const root = (page: Page) => page.locator("[data-flow-state]");
 const releaseButton = (page: Page) => page.getByRole("button", { name: "ปล่อยกระทง" });
 const bubble = (page: Page) => page.getByTestId(E2E_WISH_BUBBLE_TESTID);
 
-/** The one place that knows how the flow starts (MFW-154 changes it). */
+/** The one place that knows how the flow starts: land in the world, press the start button (MFW-154). */
 async function toRitual(page: Page) {
   await page.goto("/");
-  await waitForActiveEvent(page);
+  await openCustomizer(page);
   await page.getByRole("button", { name: "ถัดไป" }).click();
   await completeWishStep(page);
   await expect(root(page)).toHaveAttribute("data-flow-state", "RITUAL_RELEASE");

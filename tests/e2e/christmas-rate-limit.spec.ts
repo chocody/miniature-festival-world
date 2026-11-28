@@ -10,15 +10,18 @@ import {
 } from "./fixtures/rateLimitFixtures";
 import { CLEAN_WISH } from "./fixtures/wishCopy";
 import { routeChristmasWorld, waitForChristmasEvent } from "./helpers/christmas";
+import { E2E_CHRISTMAS_START_CREATE_LABEL } from "./fixtures/landingFixtures";
 
 /** MFW-121 (Christmas): a 429 on the hang shows the calm line and the hang button waits out Retry-After. */
 const root = (page: Page) => page.locator("[data-flow-state]");
 const hangButton = (page: Page) => page.getByRole("button", { name: E2E_CHRISTMAS_HANG_BUTTON });
 
-/** The one place that knows how the flow starts (MFW-154 changes it). */
+/** The one place that knows how the flow starts: land in the world, press the start button (MFW-154). */
 async function toRitual(page: Page) {
   await page.goto("/");
   await waitForChristmasEvent(page);
+  await expect(root(page)).toHaveAttribute("data-flow-state", "SHARED_WORLD_EXPLORE");
+  await page.getByRole("button", { name: E2E_CHRISTMAS_START_CREATE_LABEL, exact: true }).click();
   await expect(root(page)).toHaveAttribute("data-flow-state", "CUSTOMIZE_OBJECT");
   await page.getByRole("button", { name: E2E_CHRISTMAS_NEXT }).click();
   await page.getByRole("textbox", { name: E2E_CHRISTMAS_WISH_TEXT_LABEL }).fill(CLEAN_WISH);
