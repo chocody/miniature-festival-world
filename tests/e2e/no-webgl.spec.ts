@@ -45,7 +45,10 @@ test("E1: no WebGL shows the notice and nothing else, with no page error", async
       for (const r of records) {
         for (const n of r.addedNodes) {
           if (!(n instanceof Element)) continue;
-          if (n.matches(CONTROL) || n.querySelector(CONTROL)) w.__sawControl!.push(n.tagName);
+          // The festival chooser is an owner-only preview tool outside production (MFW-155); nothing else is exempt.
+          const inChooser = (c: Element) => c.closest('[data-testid="preview-event-chooser"]') !== null;
+          const hits = [...(n.matches(CONTROL) ? [n] : []), ...n.querySelectorAll(CONTROL)];
+          if (hits.some((c) => !inChooser(c))) w.__sawControl!.push(n.tagName);
         }
       }
     }).observe(document, { childList: true, subtree: true });

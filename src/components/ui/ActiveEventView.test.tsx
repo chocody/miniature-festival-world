@@ -5,7 +5,11 @@ import { NO_ACTIVE_EVENT_COPY } from "@/config/noActiveEvent.config";
 import { ActiveEventView } from "./ActiveEventView";
 
 vi.mock("./FlowRoot", () => ({
-  FlowRoot: ({ eventId }: { eventId: string }) => <div data-testid="flow-root" data-event={eventId} />,
+  FlowRoot: ({ eventId, chooser }: { eventId: string; chooser?: React.ReactNode }) => (
+    <div data-testid="flow-root" data-event={eventId}>
+      {chooser}
+    </div>
+  ),
 }));
 
 afterEach(cleanup);
@@ -29,5 +33,32 @@ describe("ActiveEventView", () => {
     render(<ActiveEventView resolution={{ kind: "none", nearest: null }} />);
     expect(screen.getByText(NO_ACTIVE_EVENT_COPY.lead)).toBeInTheDocument();
     expect(screen.queryByRole("heading")).toBeNull();
+  });
+
+  const chooser = {
+    options: [{ eventId: "loy_krathong" as const, nameTh: "ลอยกระทง", name: "Loy Krathong", current: true }],
+  };
+  const active = { kind: "active", eventId: "loy_krathong", source: "override" } as const;
+  const none = { kind: "none", nearest: null } as const;
+
+  it("AV1 no chooser without the prop or with null", () => {
+    for (const resolution of [active, none]) {
+      const a = render(<ActiveEventView resolution={resolution} />);
+      expect(screen.queryByTestId("preview-event-chooser")).toBeNull();
+      a.unmount();
+      render(<ActiveEventView resolution={resolution} chooser={null} />);
+      expect(screen.queryByTestId("preview-event-chooser")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("AV2 the chooser renders beside the view", () => {
+    render(<ActiveEventView resolution={active} chooser={chooser} />);
+    expect(screen.getByTestId("flow-root")).toBeInTheDocument();
+    expect(screen.getByTestId("preview-event-chooser")).toBeInTheDocument();
+    cleanup();
+    render(<ActiveEventView resolution={none} chooser={chooser} />);
+    expect(screen.getByTestId("no-active-event")).toBeInTheDocument();
+    expect(screen.getByTestId("preview-event-chooser")).toBeInTheDocument();
   });
 });
