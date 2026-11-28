@@ -1,7 +1,12 @@
 import { REPORT_REQUEST_TIMEOUT_MS } from "@/config/inspect.config";
 import { REPORT_ENDPOINT_PATH, type ReportRequestBody } from "./reportTypes";
+import { HTTP_TOO_MANY_REQUESTS, parseRetryAfterSeconds } from "./retryAfter";
 
-export type ReportSubmitOutcome = "received" | "failed";
+export interface ReportRateLimited {
+  readonly kind: "rate_limited";
+  readonly retryAfterSeconds: number;
+}
+export type ReportSubmitOutcome = "received" | "failed" | ReportRateLimited;
 export type ReportFetch = (input: string, init: RequestInit) => Promise<Response>;
 
 /** In-memory, per page session. NEVER persisted (no LocalStorage): which wishes a device reported is not stored (plan §11 Q2). */
@@ -14,7 +19,12 @@ export interface ReportSession {
 const HTTP_ACCEPTED = 202;
 const defaultFetch: ReportFetch = (input, init) => fetch(input, init); // looks up the global at call time
 
-async function postReport(creationId: string, fetchImpl: ReportFetch, timeoutMs: number): Promise<ReportSubmitOutcome> {
+async function postReport(
+  creationId: string,
+  fetchImpl: ReportFetch,
+  timeoutMs: number,
+  now: () => number,
+): Promise<ReportSubmitOutcome> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -27,6 +37,12 @@ async function postReport(creationId: string, fetchImpl: ReportFetch, timeoutMs:
       credentials: "same-origin",
       signal: controller.signal,
     });
+    if (response.status === HTTP_TOO_MANY_REQUESTS) {
+      return {
+        kind: "rate_limited",
+        retryAfterSeconds: parseRetryAfterSeconds(response.headers.get("Retry-After"), now()),
+      };
+    }
     return response.status === HTTP_ACCEPTED ? "received" : "failed";
   } catch {
     return "failed"; // never log: the id and the error stay out of the console
@@ -38,9 +54,11 @@ async function postReport(creationId: string, fetchImpl: ReportFetch, timeoutMs:
 export function createReportSession(
   fetchImpl: ReportFetch = defaultFetch,
   timeoutMs: number = REPORT_REQUEST_TIMEOUT_MS,
+  now: () => number = Date.now,
 ): ReportSession {
   const received = new Set<string>();
   const inFlight = new Map<string, Promise<ReportSubmitOutcome>>();
+  let rateLimitedUntilMs: number | null = null; // in memory only; the limit is per IP, so it covers the session
   return {
     hasReported: (creationId) => received.has(creationId),
     submit(creationId) {
@@ -48,9 +66,16 @@ export function createReportSession(
       if (received.has(creationId)) return Promise.resolve("received");
       const pending = inFlight.get(creationId);
       if (pending) return pending;
-      const started = postReport(creationId, fetchImpl, timeoutMs).then((outcome) => {
+      if (rateLimitedUntilMs !== null && now() < rateLimitedUntilMs) {
+        return Promise.resolve({
+          kind: "rate_limited",
+          retryAfterSeconds: Math.ceil((rateLimitedUntilMs - now()) / 1000),
+        });
+      }
+      const started = postReport(creationId, fetchImpl, timeoutMs, now).then((outcome) => {
         inFlight.delete(creationId);
         if (outcome === "received") received.add(creationId);
+        else if (typeof outcome === "object") rateLimitedUntilMs = now() + outcome.retryAfterSeconds * 1000;
         return outcome;
       });
       inFlight.set(creationId, started);

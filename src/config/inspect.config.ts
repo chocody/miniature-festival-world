@@ -15,6 +15,7 @@ export const INSPECT_POPUP_COPY = Object.freeze({
   reportReceived: "ได้รับรายงานแล้ว ขอบคุณที่แจ้งให้ทราบ",
   reportFailed: "ส่งรายงานไม่สำเร็จ",
   reportRetry: "ลองอีกครั้ง",
+  reportRateLimited: "รอสักครู่นะ แล้วลองส่งรายงานอีกครั้ง",
 });
 
 /** A report request that takes longer than this counts as failed (the user can retry). Lead decision, MFW-28. */

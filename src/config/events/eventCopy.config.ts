@@ -41,6 +41,7 @@ export interface EventInspectCopy {
   readonly wishHeading: string;
   readonly fromLabel: string;
   readonly close: string;
+  readonly reportRateLimited: string;
 }
 export interface EventMyCreationsCopy {
   readonly openButton: string;

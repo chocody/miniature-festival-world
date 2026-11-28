@@ -53,6 +53,7 @@ export function createReleaseCreation(deps: ReleaseCreationDeps = {}): ReleaseCr
     const ui = useUIStore.getState();
     // 1. Guard (festivals without an adapter are stubs).
     if (ui.flowState !== "RITUAL_RELEASE" || ui.ritual.phase !== "IDLE") return "ignored";
+    if (ui.ritual.retryAtMs !== null && now() < ui.ritual.retryAtMs) return "ignored"; // 429: wait out Retry-After (MFW-121)
     const adapter = ui.selectedEventId === null ? undefined : adapters.get(ui.selectedEventId);
     if (adapter === undefined || !adapter.acceptsOrigin(origin)) return "ignored";
     // 2. Wish: re-evaluate, never trust the stored composition blindly.
@@ -167,6 +168,16 @@ export function createReleaseCreation(deps: ReleaseCreationDeps = {}): ReleaseCr
       useUIStore.getState().dispatchRitual({ type: "RESET" });
       useUIStore.getState().dispatch({ type: "REVISE_WISH" });
       return "revise_wish";
+    }
+    if (result.reason === "rate_limited") {
+      // 10a. Rate limited: calm retry after Retry-After; the wish stays.
+      useUIStore.getState().dispatchRitual({
+        type: "SAVE_FAILED",
+        attempt,
+        error: { kind: "rate_limited" },
+        retryAtMs: receivedAt + (result.retryAfterSeconds ?? 0) * 1000,
+      });
+      return "failed";
     }
     // 10. Any other failure: the wish stays for the retry.
     const kind: RitualErrorKind = result.reason === "aborted" ? "network" : result.reason;

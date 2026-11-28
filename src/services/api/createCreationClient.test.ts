@@ -133,3 +133,32 @@ describe("toCreatedPublicCreation displayName (MFW-62)", () => {
     expect(r).toMatchObject({ ok: false, reason: "invalid_response" });
   });
 });
+
+describe("rate limit (MFW-121)", () => {
+  const limited = (headers: Record<string, string>, body: BodyInit | null) =>
+    new Response(body, { status: 429, headers });
+
+  it("CC-RL1 maps 429 with Retry-After seconds", async () => {
+    const r = await submitCreation(BODY, {
+      fetch: fake(limited({ "Retry-After": "7" }, JSON.stringify({ error: "rate_limited" }))) as unknown as typeof fetch,
+    });
+    expect(r).toEqual({ ok: false, reason: "rate_limited", moderationBody: null, retryAfterSeconds: 7 });
+  });
+
+  it("CC-RL2 a 429 without the header and a non-JSON body still maps", async () => {
+    const r = await submitCreation(BODY, { fetch: fake(limited({}, "<html>slow down</html>")) as unknown as typeof fetch });
+    expect(r).toMatchObject({ ok: false, reason: "rate_limited", retryAfterSeconds: 0 });
+  });
+
+  it("CC-RL3 reads an HTTP-date with the injected clock; other failures carry no retryAfterSeconds", async () => {
+    const now = Date.parse("2026-12-20T00:00:00.000Z");
+    const r = await submitCreation(BODY, {
+      fetch: fake(limited({ "Retry-After": "Sun, 20 Dec 2026 00:00:12 GMT" }, null)) as unknown as typeof fetch,
+      now: () => now,
+    });
+    expect(r).toMatchObject({ reason: "rate_limited", retryAfterSeconds: 12 });
+    const other = await submitCreation(BODY, { fetch: fake(json(400, {})) as unknown as typeof fetch });
+    expect(other).toMatchObject({ ok: false, reason: "rejected" });
+    expect("retryAfterSeconds" in other).toBe(false);
+  });
+});

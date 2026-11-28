@@ -47,5 +47,6 @@ export const RITUAL_COPY = Object.freeze({
     rejected: "บันทึกกระทงไม่สำเร็จ ลองอีกครั้ง",
     invalid_response: "บันทึกกระทงไม่สำเร็จ ลองอีกครั้ง",
     unexpected: "บันทึกกระทงไม่สำเร็จ ลองอีกครั้ง",
+    rate_limited: "รอสักครู่นะ แล้วกดปล่อยกระทงอีกครั้ง",
   }),
 });
