@@ -6,6 +6,7 @@ import type { MyCreationEntry } from "@/services/auth/myCreationsVault";
 import { INITIAL_WORLD_STATE, useWorldStore } from "@/store/useWorldStore";
 import { formatPickerDate, formatPickerTime, MyCreationsDrawer } from "./MyCreationsDrawer";
 import { CHRISTMAS_COPY } from "@/config/events/christmas.copy";
+import { NEW_YEAR_COPY } from "@/config/events/newYear.copy";
 import { EventCopyProvider } from "./EventCopyContext";
 
 const NOW = Date.parse("2026-11-26T13:30:00.000Z");
@@ -216,6 +217,25 @@ describe("MyCreationsDrawer (MFW-74 picker)", () => {
     for (const row of rows()) {
       expect(row.querySelector('svg[data-glyph="ornament"]')).not.toBeNull();
       expect(row.querySelector('svg[data-glyph="krathong"]')).toBeNull();
+    }
+    await act(async () => fireEvent.click(rows()[0]));
+    expect(status()).toHaveTextContent(c.notFound);
+  });
+
+  it("CC6 (MFW-134): new_year copy: list name, star icon rows, not-found status", async () => {
+    find.mockResolvedValue("not_found");
+    render(
+      <EventCopyProvider eventId="new_year">
+        <MyCreationsDrawer vault={vault} finder={{ find }} now={() => NOW} />
+      </EventCopyProvider>,
+    );
+    const c = NEW_YEAR_COPY.myCreations;
+    fireEvent.click(findMyButton());
+    expect(screen.getByTestId("my-creations-list")).toHaveAttribute("aria-label", c.title);
+    for (const row of rows()) {
+      expect(row.querySelector('svg[data-glyph="star"]')).not.toBeNull();
+      expect(row.querySelector('svg[data-glyph="krathong"]')).toBeNull();
+      expect(row.querySelector('svg[data-glyph="ornament"]')).toBeNull();
     }
     await act(async () => fireEvent.click(rows()[0]));
     expect(status()).toHaveTextContent(c.notFound);

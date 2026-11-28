@@ -25,7 +25,7 @@ describe("EventCopyContext", () => {
 
   it("EP3: an event without a row, or null, falls back to Loy", () => {
     render(
-      <EventCopyProvider eventId="new_year">
+      <EventCopyProvider eventId="songkran">
         <Probe />
       </EventCopyProvider>,
     );
@@ -37,5 +37,14 @@ describe("EventCopyContext", () => {
       </EventCopyProvider>,
     );
     expect(screen.getByTestId("probe")).toHaveTextContent("แต่งกระทง");
+  });
+
+  it("EP4: new_year shows its own copy", () => {
+    render(
+      <EventCopyProvider eventId="new_year">
+        <Probe />
+      </EventCopyProvider>,
+    );
+    expect(screen.getByTestId("probe")).toHaveTextContent("แต่งดาวแห่งการเริ่มต้น");
   });
 });
