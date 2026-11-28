@@ -1,0 +1,136 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { ORNAMENT_BATCH_CAPACITY } from "@/config/events/christmas.ornaments.config";
+import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
+import { ORNAMENT_DESIGN_IDS, type OrnamentDesignId } from "@/config/ornamentDesigns.config";
+import type { PublicCreation } from "@/services/api/creationTypes";
+import { slotsOfBand, treeCoordToWorld } from "@/core/world/growingTree";
+import { collectOrnamentInstances, type OrnamentInstancePlan, type TreeOrnamentPlacement } from "@/core/world/treeOrnaments";
+import { createOrnamentAssets } from "@/components/models/christmas/ornamentAssets";
+import { ORNAMENT_DESIGN_USERDATA_KEY } from "@/components/models/christmas/OrnamentModel";
+import { loadOrnamentGlbFromDisk, readOrnamentGlb } from "../../../../tests/unit/fixtures/ornamentGlbLoader";
+import {
+  applyChristmasOrnaments,
+  christmasOrnamentBatchName,
+  christmasOrnamentDrawCalls,
+  createChristmasOrnamentBatches,
+  ORNAMENT_LOD_USERDATA_KEY,
+  ORNAMENT_SOURCE_USERDATA_KEY,
+} from "./christmasOrnamentBatches";
+
+const TREE = CHRISTMAS_TREE;
+const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+
+function item(id: string, band: number, slot: number, design: OrnamentDesignId): PublicCreation {
+  return {
+    id,
+    eventId: "christmas",
+    zoneId: band,
+    appearance: { design },
+    coord: { ...slotsOfBand(TREE, band)[slot] },
+    publicWishText: null,
+    createdAt: "2026-12-20T00:00:00.000Z",
+    expiresAt: "2027-01-20T00:00:00.000Z",
+    displayName: null,
+  };
+}
+const fullBand = (b: number) => slotsOfBand(TREE, b).map((_, i) => item(`b${b}-${i}`, b, i, ORNAMENT_DESIGN_IDS[i % 6]));
+
+function applyM(m: ArrayLike<number>, o: number, v: { x: number; y: number; z: number }) {
+  return {
+    x: m[o] * v.x + m[o + 4] * v.y + m[o + 8] * v.z + m[o + 12],
+    y: m[o + 1] * v.x + m[o + 5] * v.y + m[o + 9] * v.z + m[o + 13],
+    z: m[o + 2] * v.x + m[o + 6] * v.y + m[o + 10] * v.z + m[o + 14],
+  };
+}
+
+describe("christmasOrnamentBatches (MFW-104)", () => {
+  it("BA1 six fallback batches before any load; the loaded medium design after a re-apply, hook on the slot", async () => {
+    const assets = createOrnamentAssets({ loadDesign: loadOrnamentGlbFromDisk });
+    const b = createChristmasOrnamentBatches(assets);
+    for (const d of ORNAMENT_DESIGN_IDS) {
+      const m = b.meshes[d];
+      expect(m.geometry).toBe(assets.fallbackGeometry);
+      expect(m.material).toBe(assets.fallbackMaterial(d));
+      expect(m.userData[ORNAMENT_SOURCE_USERDATA_KEY]).toBe("fallback");
+      expect(m.userData[ORNAMENT_DESIGN_USERDATA_KEY]).toBe(d);
+      expect(m.name).toBe(christmasOrnamentBatchName(d));
+      expect(m.instanceMatrix.count).toBe(ORNAMENT_BATCH_CAPACITY);
+      expect(ORNAMENT_BATCH_CAPACITY).toBe(400);
+      expect(m.count).toBe(0);
+    }
+    const plan = collectOrnamentInstances(TREE, [12], { 12: fullBand(12) });
+    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "medium" });
+    expect(b.meshes.ball_01.userData[ORNAMENT_SOURCE_USERDATA_KEY]).toBe("fallback");
+    for (const d of ORNAMENT_DESIGN_IDS) assets.requestDesign(d, "medium");
+    await flush();
+    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "medium" });
+    for (const d of ORNAMENT_DESIGN_IDS) {
+      const m = b.meshes[d];
+      expect(m.geometry).toBe(assets.design(d, "medium")?.geometry);
+      expect(m.material).toBe(assets.designMaterial);
+      expect(m.userData[ORNAMENT_SOURCE_USERDATA_KEY]).toBe("glb");
+      expect(m.userData[ORNAMENT_LOD_USERDATA_KEY]).toBe("medium");
+      expect(m.count).toBe(plan.byDesign[d].length);
+      const hook = readOrnamentGlb(d, "medium").hook;
+      expect(hook).not.toBeNull();
+      const first = plan.byDesign[d][0];
+      const slot = slotsOfBand(TREE, 12)[fullBand(12).findIndex((x) => x.id === first.id)];
+      const got = applyM(m.instanceMatrix.array, 0, hook!);
+      const want = treeCoordToWorld(TREE, slot, 12);
+      expect(Math.abs(got.x - want.x)).toBeLessThan(1e-5);
+      expect(Math.abs(got.y - want.y)).toBeLessThan(1e-5);
+      expect(Math.abs(got.z - want.z)).toBeLessThan(1e-5);
+    }
+    b.dispose();
+    assets.dispose();
+  });
+
+  it("BA2 no ornament shadows; each dispose() call disposes each mesh once and no asset geometry or material", () => {
+    const assets = createOrnamentAssets({ loadDesign: loadOrnamentGlbFromDisk });
+    const b = createChristmasOrnamentBatches(assets);
+    for (const d of ORNAMENT_DESIGN_IDS) {
+      expect(b.meshes[d].castShadow).toBe(false);
+      expect(b.meshes[d].receiveShadow).toBe(false);
+    }
+    const meshCounts = ORNAMENT_DESIGN_IDS.map(() => 0);
+    ORNAMENT_DESIGN_IDS.forEach((d, i) => b.meshes[d].addEventListener("dispose", () => (meshCounts[i] += 1)));
+    let assetDisposals = 0;
+    for (const g of assets.listGeometries()) g.addEventListener("dispose", () => (assetDisposals += 1));
+    for (const m of assets.listMaterials()) m.addEventListener("dispose", () => (assetDisposals += 1));
+    b.dispose();
+    expect(meshCounts).toEqual([1, 1, 1, 1, 1, 1]);
+    b.dispose(); // no latch: a second call disposes again
+    expect(meshCounts).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(assetDisposals).toBe(0);
+    assets.dispose();
+  });
+
+  it("BA3 more instances than the capacity throw; creationIds follow the plan order", () => {
+    const assets = createOrnamentAssets({ loadDesign: loadOrnamentGlbFromDisk });
+    const b = createChristmasOrnamentBatches(assets);
+    const p: TreeOrnamentPlacement = collectOrnamentInstances(TREE, [12], { 12: fullBand(12) }).byDesign.ball_01[0];
+    const empty = Object.fromEntries(ORNAMENT_DESIGN_IDS.map((d) => [d, []])) as unknown as OrnamentInstancePlan["byDesign"];
+    const tooMany: OrnamentInstancePlan = {
+      bands: [12],
+      byDesign: { ...empty, ball_01: Array.from({ length: ORNAMENT_BATCH_CAPACITY + 1 }, () => p) },
+      total: ORNAMENT_BATCH_CAPACITY + 1,
+    };
+    expect(() => applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan: tooMany, lod: "medium" })).toThrow(RangeError);
+    const atCap: OrnamentInstancePlan = { ...tooMany, byDesign: { ...empty, ball_01: tooMany.byDesign.ball_01.slice(1) } };
+    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan: atCap, lod: "medium" });
+    expect(b.meshes.ball_01.count).toBe(ORNAMENT_BATCH_CAPACITY);
+
+    const plan = collectOrnamentInstances(TREE, [12, 11], { 12: fullBand(12), 11: fullBand(11) });
+    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "medium" });
+    for (const d of ORNAMENT_DESIGN_IDS) {
+      expect(b.creationIds[d]).toEqual(plan.byDesign[d].map((x) => x.id));
+      expect(b.creationIds[d]).toHaveLength(b.meshes[d].count);
+    }
+    expect(b.creationIds.ball_01[0]).toBe("b12-0");
+    expect(b.creationIds.ball_01.at(-1)!.startsWith("b11-")).toBe(true);
+    expect(christmasOrnamentDrawCalls(plan)).toBe(6);
+    b.dispose();
+    assets.dispose();
+  });
+});
