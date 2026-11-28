@@ -80,10 +80,10 @@ export function propSheetPath(preset) {
 }
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const ORIGIN = "http://mfw-shots.invalid";
+export const ORIGIN = "http://mfw-shots.invalid";
 const CONTENT_TYPES = { ".js": "text/javascript", ".glb": "model/gltf-binary" };
 
-const PAGE_HTML = `<!doctype html><html><head><meta charset="utf-8">
+export const PAGE_HTML = `<!doctype html><html><head><meta charset="utf-8">
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 <style>html,body{margin:0;overflow:hidden}canvas{display:block}</style></head><body>
 <script type="module">
@@ -123,7 +123,7 @@ window.__harnessReady = true;
 </script></body></html>`;
 
 /** Serves `<prefix>**` from `dir` (no path escape), else null. */
-function fileUnder(dir, rest) {
+export function fileUnder(dir, rest) {
   const path = normalize(join(dir, rest));
   if (!path.startsWith(dir + sep) || !existsSync(path)) return null;
   return path;
