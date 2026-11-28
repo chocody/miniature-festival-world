@@ -3,6 +3,7 @@ import { PREVIEW_EVENT_CHOOSER_COPY } from "../../src/config/previewEventChooser
 import { CHRISTMAS_E2E_EVENT_ID } from "./fixtures/christmasFixtures";
 import { mockCreateCreation } from "./fixtures/ritualRoutes";
 import { E2E_EVENT_ID, makeZoneBody } from "./fixtures/zoneFixtures";
+import { openCustomizer } from "./helpers/activeEvent";
 import { lowTier } from "./helpers/ownKrathongPopup";
 import { expectWorldAfterRelease } from "./helpers/release";
 import { E2E_PINNED_TIER_URL } from "./helpers/sceneProbe";
@@ -107,6 +108,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.goto("/");
     await expectActive(page, E2E_EVENT_ID);
+    await openCustomizer(page); // MFW-154: the customizer opens from the landing's start button
     const probe = async (selector: string) => {
       const els = page.locator(selector);
       const n = await els.count();
@@ -149,6 +151,7 @@ for (const [width, height] of [
     await mockCreateCreation(page, { zoneId: 1 }); // after the GET route: it only intercepts POST and falls through otherwise
     await page.goto(E2E_PINNED_TIER_URL);
     await expectActive(page, E2E_EVENT_ID);
+    await openCustomizer(page); // MFW-154: the customizer opens from the landing's start button
     await page.getByRole("button", { name: "ถัดไป" }).click();
     await completeWishStep(page);
     await page.getByRole("button", { name: "ปล่อยกระทง" }).click();
