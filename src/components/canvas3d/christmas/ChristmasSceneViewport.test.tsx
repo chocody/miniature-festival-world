@@ -1,11 +1,17 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrthographicCamera } from "three";
+import { SCENE_CAMERA_ZOOM } from "@/config/camera.config";
+import { CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_STAR_HEIGHT } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
+import { PINCH_ZOOM_MAX, PINCH_ZOOM_MIN } from "@/config/interaction.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
+import { bandHeight } from "@/core/world/growingTree";
 import { growingTreeLayout } from "@/core/world/growingTreeLayout";
+import type { TravelDirection } from "@/services/api/zonePagination";
 import { useDeviceStore } from "@/store/useDeviceStore";
+import { useUIStore } from "@/store/useUIStore";
 import { INITIAL_WORLD_STATE, useWorldStore } from "@/store/useWorldStore";
 import { CHRISTMAS_CAMERA_OFFSET } from "./christmasCamera";
 import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
@@ -53,8 +59,20 @@ vi.mock("@react-three/fiber", async () => {
   };
 });
 
-const pagination = vi.hoisted(() => ({ setStreamRadius: vi.fn() }));
+const pagination = vi.hoisted(() => ({
+  setStreamRadius: vi.fn(),
+  setCurrentStretch: vi.fn(),
+  unregisterTravel: vi.fn(),
+  registerTravelDriver: vi.fn(),
+}));
 vi.mock("@/services/api/zonePagination", () => ({ getZonePagination: () => pagination }));
+
+// TreeCameraRig's spring: flights only record api.start (no frames run here); reduced motion cuts through api.set.
+const spring = vi.hoisted(() => ({
+  springs: { yawRad: { get: () => 0 }, depth: { get: () => 0 } },
+  api: { set: () => {}, start: () => {}, stop: () => {} },
+}));
+vi.mock("@react-spring/three", () => ({ useSpring: () => [spring.springs, spring.api] }));
 
 const created = vi.hoisted(() => ({ assets: [] as ChristmasTreeAssets[] }));
 vi.mock("./christmasTreeMeshes", async (importOriginal) => {
@@ -70,13 +88,40 @@ vi.mock("./christmasTreeMeshes", async (importOriginal) => {
 });
 
 const section = () => screen.getByRole("region", { name: CHRISTMAS_SCENE_SECTION_LABEL });
-const focusYOf = (n: number) =>
-  growingTreeLayout(CHRISTMAS_TREE, { bandCount: n, band: n }, ZONE_STREAM_LOAD_RADIUS, CHRISTMAS_STAR_HEIGHT).focusY;
+const focusYOf = (n: number, band: number = n) =>
+  growingTreeLayout(CHRISTMAS_TREE, { bandCount: n, band }, ZONE_STREAM_LOAD_RADIUS, CHRISTMAS_STAR_HEIGHT).focusY;
+const ELEVATION_RAD = (CHRISTMAS_TREE_RIG.elevationDeg * Math.PI) / 180;
+const EPS = 1e-9;
+const camera = () => r3f.camera!;
+const pos = () => camera().position.clone();
+function stubCapture(el: HTMLElement) {
+  el.setPointerCapture = vi.fn();
+  el.hasPointerCapture = vi.fn(() => false);
+  el.releasePointerCapture = vi.fn();
+}
+function drag(el: HTMLElement, dx: number, dy: number) {
+  fireEvent.pointerDown(el, { pointerId: 1, clientX: 100, clientY: 100 });
+  fireEvent.pointerMove(el, { pointerId: 1, clientX: 100 + dx, clientY: 100 + dy });
+  fireEvent.pointerUp(el, { pointerId: 1, clientX: 100 + dx, clientY: 100 + dy });
+}
+function expectCameraAtHero(focusY: number) {
+  const p = camera().position;
+  expect(Math.abs(p.x - CHRISTMAS_CAMERA_OFFSET[0])).toBeLessThanOrEqual(EPS);
+  expect(Math.abs(p.y - (focusY + CHRISTMAS_CAMERA_OFFSET[1]))).toBeLessThanOrEqual(EPS);
+  expect(Math.abs(p.z - CHRISTMAS_CAMERA_OFFSET[2])).toBeLessThanOrEqual(EPS);
+}
 
 beforeEach(() => {
   useDeviceStore.setState({ ...useDeviceStore.getInitialState(), profiled: true, webglAvailable: true, qualityTier: "HIGH" }, true);
   useWorldStore.setState({ ...INITIAL_WORLD_STATE }, true);
   pagination.setStreamRadius.mockClear();
+  pagination.setCurrentStretch.mockClear();
+  pagination.unregisterTravel.mockClear();
+  pagination.registerTravelDriver.mockReset();
+  pagination.registerTravelDriver.mockImplementation(() => pagination.unregisterTravel);
+  spring.api.set = vi.fn();
+  spring.api.start = vi.fn();
+  spring.api.stop = vi.fn();
   created.assets.length = 0;
   r3f.camera = null;
 });
@@ -187,5 +232,111 @@ describe("ChristmasSceneViewport (MFW-100)", () => {
     const b = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
     expect(b.container.innerHTML).toBe("");
     expect(pagination.setStreamRadius).not.toHaveBeenCalled();
+  });
+});
+
+describe("ChristmasSceneViewport tree camera (MFW-103)", () => {
+  beforeEach(() => useWorldStore.setState({ zoneCount: 12, currentZoneId: 12 }));
+
+  it("CV11 a horizontal drag orbits the trunk: height and radius kept, the camera swings to −x, band 12, not locked", () => {
+    render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    const el = section();
+    stubCapture(el);
+    const before = pos();
+    drag(el, 60, 0);
+    const after = pos();
+    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(EPS);
+    expect(Math.abs(Math.hypot(after.x, after.z) - Math.hypot(before.x, before.z))).toBeLessThanOrEqual(EPS);
+    expect(after.x).toBeLessThan(0);
+    expect(el).toHaveAttribute("data-tree-current-band", "12");
+    expect(el).toHaveAttribute("data-camera-locked", "false");
+    expect(el.dataset.sceneInput).toBe("PAN_END");
+  });
+
+  it("CV12 a +60 px vertical drag raises the camera by 60 / (zoom · cos α)", () => {
+    render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    const el = section();
+    stubCapture(el);
+    const before = pos();
+    drag(el, 0, 60);
+    expect(Math.abs(pos().y - before.y - 60 / (SCENE_CAMERA_ZOOM * Math.cos(ELEVATION_RAD)))).toBeLessThanOrEqual(EPS);
+  });
+
+  it("CV13 in CUSTOMIZE drags leave the camera where it is; the tree never locks the camera", () => {
+    render(<ChristmasSceneViewport mode="CUSTOMIZE" />);
+    const el = section();
+    stubCapture(el);
+    const before = pos();
+    drag(el, 60, 0);
+    drag(el, 0, 60);
+    expect(pos().toArray()).toEqual(before.toArray());
+    expect(el).toHaveAttribute("data-camera-locked", "false");
+  });
+
+  it("CV14 the wheel zooms within the pinch clamp in WORLD_EXPLORE only", () => {
+    const { unmount } = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    fireEvent.wheel(section(), { deltaY: -10_000 });
+    expect(camera().zoom).toBeCloseTo(SCENE_CAMERA_ZOOM * PINCH_ZOOM_MAX, 9);
+    fireEvent.wheel(section(), { deltaY: 10_000 });
+    expect(camera().zoom).toBeCloseTo(SCENE_CAMERA_ZOOM * PINCH_ZOOM_MIN, 9);
+    unmount();
+    render(<ChristmasSceneViewport mode="CUSTOMIZE" />);
+    fireEvent.wheel(section(), { deltaY: -10_000 });
+    expect(camera().zoom).toBe(SCENE_CAMERA_ZOOM);
+  });
+
+  it("CV15 reduced motion: the rotate button turns the view by one step at once; not in CUSTOMIZE", () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    const { unmount } = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    act(() => useUIStore.getState().requestViewRotate());
+    expect(Math.abs(Math.atan2(camera().position.x, camera().position.z) - Math.PI / 4)).toBeLessThanOrEqual(EPS);
+    unmount();
+    render(<ChristmasSceneViewport mode="CUSTOMIZE" />);
+    const before = pos();
+    act(() => useUIStore.getState().requestViewRotate());
+    expect(pos().toArray()).toEqual(before.toArray());
+  });
+
+  it("CV16 the travel driver is registered once in WORLD_EXPLORE and moves the camera one band", () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    const { unmount } = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    expect(pagination.registerTravelDriver).toHaveBeenCalledTimes(1);
+    const driver = pagination.registerTravelDriver.mock.calls[0][0] as (d: TravelDirection) => void;
+    act(() => driver(-1));
+    expect(Math.abs(camera().position.y - (focusYOf(12, 11) + CHRISTMAS_CAMERA_OFFSET[1]))).toBeLessThanOrEqual(EPS);
+    expect(pagination.setCurrentStretch).toHaveBeenCalledWith(11);
+    expect(pagination.unregisterTravel).not.toHaveBeenCalled();
+    unmount();
+    expect(pagination.unregisterTravel).toHaveBeenCalledTimes(1);
+  });
+
+  it("CV17 growth keeps the depth: 3 → 4 bands at band 2 raises the camera by exactly one skirt band", () => {
+    useWorldStore.setState({ zoneCount: 3, currentZoneId: 2 });
+    render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    const y3 = camera().position.y;
+    act(() => useWorldStore.setState({ zoneCount: 4 }));
+    expect(section()).toHaveAttribute("data-tree-current-band", "2");
+    expect(Math.abs(camera().position.y - y3 - bandHeight(CHRISTMAS_TREE, 2))).toBeLessThanOrEqual(1e-12);
+  });
+
+  it("CV18 reduced motion: an outside band change (12 → 9) moves the camera to band 9 at once", () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    act(() => useWorldStore.setState({ currentZoneId: 9 }));
+    expect(Math.abs(camera().position.y - (focusYOf(12, 9) + CHRISTMAS_CAMERA_OFFSET[1]))).toBeLessThanOrEqual(EPS);
+  });
+
+  it("CV19 reduced motion: entering CUSTOMIZE after a drag and a wheel restores the hero framing and zoom × 1", () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    const { rerender } = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    const el = section();
+    stubCapture(el);
+    drag(el, 60, 40);
+    fireEvent.wheel(el, { deltaY: -200 });
+    expect(camera().zoom).not.toBe(SCENE_CAMERA_ZOOM);
+    expect(Math.abs(camera().position.x)).toBeGreaterThan(EPS);
+    rerender(<ChristmasSceneViewport mode="CUSTOMIZE" />);
+    expectCameraAtHero(focusYOf(12));
+    expect(camera().zoom).toBe(SCENE_CAMERA_ZOOM);
   });
 });

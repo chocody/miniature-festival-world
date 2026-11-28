@@ -1,4 +1,4 @@
-import { FESTIVAL_EVENT_IDS, type FestivalEventId } from "@/config/events";
+import { FESTIVAL_EVENT_IDS, type FestivalEventId } from "@/config/events/types";
 
 /**
  * App-level user flow (backlog 1.1): the flow starts in the shared world (MFW-154); START_CREATE opens

@@ -94,7 +94,7 @@ const OFFSET_Z = Number(CAMERA_FLIGHT_OFFSET[2]);
 /** Module scratch (never escapes): keeps the per-event / per-frame paths allocation-free. */
 const scratchOffset: MutableXYZ = { x: 0, y: 0, z: 0 };
 const scratchDelta: MutableXZ = { x: 0, z: 0 };
-const scratchAxis = { value: 0, velocity: 0 };
+const scratchAxis: CoastAxis = { value: 0, velocity: 0 };
 /** Focus / delta / velocity in the bounds' axes (frame space when bounds.frame is set, else world x/z). */
 const scratchFocus: MutableXZ = { x: 0, z: 0 };
 const scratchVelocity: MutableXZ = { x: 0, z: 0 };
@@ -374,15 +374,24 @@ export function endPan(rig: CameraRigState, timeMs: number | null, bounds: Camer
   return false;
 }
 
-/** Integrates one axis of a coast into scratchAxis (closed-form, exact at any frame rate). */
-function stepAxis(value: number, velocity: number, min: number, max: number, decay: number): void {
+/** One coasting axis: position and velocity (units, units per second). */
+export interface CoastAxis {
+  value: number;
+  velocity: number;
+}
+
+/**
+ * Integrates one axis of a coast into `out` (closed-form, exact at any frame rate) and returns it. Outside [min, max] the value
+ * eases back to the bound with no velocity; ±Infinity bounds never clamp. No allocation.
+ */
+export function coastAxisInto(value: number, velocity: number, min: number, max: number, decay: number, out: CoastAxis): CoastAxis {
   if (value < min || value > max) {
     const bound = value < min ? min : max;
     let v = bound + (value - bound) * decay;
     if (Math.abs(v - bound) <= CAMERA_PAN_REST_EPSILON) v = bound;
-    scratchAxis.value = v;
-    scratchAxis.velocity = 0;
-    return;
+    out.value = v;
+    out.velocity = 0;
+    return out;
   }
   let v = value + velocity * (CAMERA_PAN_EASE_TIME_CONSTANT_MS / MS_PER_SECOND) * (1 - decay);
   let nextVelocity = velocity * decay;
@@ -394,8 +403,14 @@ function stepAxis(value: number, velocity: number, min: number, max: number, dec
     nextVelocity = 0;
   }
   if (Math.abs(nextVelocity) < CAMERA_PAN_STOP_SPEED) nextVelocity = 0;
-  scratchAxis.value = v;
-  scratchAxis.velocity = nextVelocity;
+  out.value = v;
+  out.velocity = nextVelocity;
+  return out;
+}
+
+/** Integrates one axis of a coast into scratchAxis. */
+function stepAxis(value: number, velocity: number, min: number, max: number, decay: number): void {
+  coastAxisInto(value, velocity, min, max, decay, scratchAxis);
 }
 
 /** Advances a COAST by dtMs. Returns true while the camera is still moving. */
