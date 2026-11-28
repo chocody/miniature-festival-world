@@ -1,6 +1,6 @@
 import type { FestivalEventId } from "@/config/events/types";
 import type { PersistableCoord } from "@/core/coordinates/types";
-import type { ReleaseOrigin, RitualSpot } from "@/core/ritual";
+import type { ReleaseOrigin, RitualHint, RitualSpot } from "@/core/ritual";
 import type { BuilderState } from "@/store/useBuilderStore";
 import type { AppearanceJson, PublicCreation } from "./creationTypes";
 
@@ -23,10 +23,12 @@ export interface ServerMoveInput {
   readonly sent: PersistableCoord; // body.coord
   readonly final: PersistableCoord; // the 201 creation.coord
   readonly finalZoneId: number; // the 201 creation.zoneId
+  readonly sentZoneId?: number | null; // the zone the client was sending into; null/absent = unknown
 }
 /** Per-event part of the release pipeline. A new event adds one adapter to the registry. */
 export interface ReleaseEventAdapter {
   readonly eventId: FestivalEventId;
+  readonly rejectHint: RitualHint; // the hint a rejected gesture shows
   acceptsOrigin(origin: ReleaseOrigin): boolean; // guard
   defaultCandidate(ctx: ReleaseLandingContext): RitualSpot; // for origin "pier"
   resolveLanding(candidate: RitualSpot, ctx: ReleaseLandingContext): ReleaseLandingResult | Promise<ReleaseLandingResult>; // never rejects; sync when nothing is awaited

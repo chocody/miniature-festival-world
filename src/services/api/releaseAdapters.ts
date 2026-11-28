@@ -1,4 +1,5 @@
 import { createChristmasReleaseAdapter } from "./christmasReleaseAdapter";
+import { createNewYearReleaseAdapter } from "./newYearReleaseAdapter";
 import { createLoyReleaseAdapter, type LoyReleaseAdapterDeps } from "./loyReleaseAdapter";
 import type { ReleaseAdapterRegistry } from "./releaseAdapter";
 
@@ -7,5 +8,6 @@ export function createDefaultReleaseAdapters(deps?: LoyReleaseAdapterDeps): Rele
   return new Map([
     ["loy_krathong", createLoyReleaseAdapter(deps)],
     ["christmas", createChristmasReleaseAdapter()],
+    ["new_year", createNewYearReleaseAdapter()],
   ]);
 }

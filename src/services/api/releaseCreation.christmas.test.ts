@@ -132,7 +132,7 @@ describe("christmas release", () => {
   it("RC6: guards", async () => {
     const { releaser, submit } = harness();
     expect(await releaser.release({ kind: "drop", candidate: { laneId: 1, progress: 0.3, lateralOffset: 0 } })).toBe("ignored");
-    useUIStore.setState({ selectedEventId: "new_year" });
+    useUIStore.setState({ selectedEventId: "halloween" });
     expect(await releaser.release(PIER)).toBe("ignored");
     useUIStore.setState({ selectedEventId: "loy_krathong" });
     expect(await releaser.release({ kind: "hang", candidate: slot(1, 0) })).toBe("ignored");

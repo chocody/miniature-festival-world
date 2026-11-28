@@ -122,6 +122,8 @@ export function createReleaseCreation(deps: ReleaseCreationDeps = {}): ReleaseCr
       return "failed";
     }
 
+    const sentZoneId = ctx.readZone().zone?.zoneId ?? null;
+
     // 7. Send.
     const sentAt = now();
     const result = await submit(body);
@@ -145,6 +147,7 @@ export function createReleaseCreation(deps: ReleaseCreationDeps = {}): ReleaseCr
           sent: coord,
           final: c.coord,
           finalZoneId: c.zoneId,
+          sentZoneId,
         }),
       };
       useUIStore.getState().dispatchRitual({ type: "SAVED", attempt, saved });
