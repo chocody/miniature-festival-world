@@ -108,6 +108,15 @@ vi.mock("@/components/canvas3d", async () => {
   };
 });
 
+/** MFW-100: the Christmas scene chunk is stubbed so the christmas cases never load three. */
+vi.mock("@/components/canvas3d/christmas/ChristmasSceneViewport", async () => {
+  const React = await import("react");
+  return {
+    ChristmasSceneViewport: ({ mode }: { mode: string | null }) =>
+      React.createElement("div", { "data-testid": "christmas-scene-viewport", "data-mode": mode ?? "" }),
+  };
+});
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
