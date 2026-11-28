@@ -16,7 +16,7 @@ beforeEach(() => {
   useBuilderStore.setState(useBuilderStore.getInitialState(), true);
 });
 
-function setup(props: { eventId?: "loy_krathong" | "christmas"; withView?: boolean } = {}) {
+function setup(props: { eventId?: "loy_krathong" | "christmas" | "new_year"; withView?: boolean } = {}) {
   const onDone = vi.fn();
   const onCancel = vi.fn();
   const handle = { rotate: vi.fn(), zoom: vi.fn() };
@@ -131,14 +131,14 @@ describe("CustomizerPanel", () => {
     }
   });
 
-  it("CP4: other events get the bar without the design row", () => {
-    setup({ eventId: "christmas" });
+  it("CP4: an event without a design picker gets the bar without the design row (christmas has one since MFW-106)", () => {
+    setup({ eventId: "new_year" });
     expect(screen.queryByRole("group", { name: CUSTOMIZER_COPY.designGroupLabel })).toBeNull();
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(btn("ถัดไป")).toBeInTheDocument();
   });
 
-  it("CC1 (MFW-91): christmas copy: panel, gesture hint, buttons, no design group", () => {
+  it("CC1 (MFW-91): christmas copy: panel, gesture hint, buttons, own design group label (MFW-106)", () => {
     const ref = { current: { rotate: vi.fn(), zoom: vi.fn() } as CustomizeViewControl | null };
     render(
       <EventCopyProvider eventId="christmas">
@@ -150,7 +150,7 @@ describe("CustomizerPanel", () => {
     expect(screen.getByText(c.gestureHint)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: c.rotateLeft })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: c.done })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: c.designGroupLabel })).toBeNull();
+    expect(screen.getByRole("group", { name: c.designGroupLabel })).toBeInTheDocument();
   });
 
   it.each([true, false])("CP1 (MFW-154) the DRAFT close control fires onCancel only (view mounted: %s)", (withView) => {

@@ -1,8 +1,10 @@
 "use client";
 
 import type { FestivalEventId } from "@/config/events";
+import { ORNAMENT_DEFAULT_DESIGN } from "@/config/ornamentDesigns.config";
 import { EVENT_WORLDS } from "@/config/events/eventWorld.config";
 import { getInteractionMode, type CustomizeViewControl } from "@/core/interaction";
+import { useBuilderStore } from "@/store/useBuilderStore";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
 import { isRitualBumped } from "@/core/ritual";
@@ -50,6 +52,7 @@ export function FlowRoot({ eventId }: FlowRootProps) {
   const ritual = useUIStore((s) => s.ritual);
   const ritualPhase = ritual.phase;
   const viewControlRef = useRef<CustomizeViewControl | null>(null);
+  const ornamentDesign = useBuilderStore((s) => s.ornamentAppearance?.design ?? ORNAMENT_DEFAULT_DESIGN);
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
   const show3D = profiled && webglAvailable;
   // MFW-71: the stage shows a notice; MFW-154: the flow overlays (start button, customizer, wish, ritual) still work over it.
@@ -162,7 +165,7 @@ export function FlowRoot({ eventId }: FlowRootProps) {
           {show3D && interactionMode !== null && (
             <Suspense fallback={null}>
               {EVENT_WORLDS[eventId].scene === "TREE" ? (
-                <ChristmasSceneViewport mode={interactionMode} />
+                <ChristmasSceneViewport mode={interactionMode} viewControlRef={viewControlRef} heroDesign={ornamentDesign} />
               ) : (
                 <SceneViewport
                   mode={interactionMode}

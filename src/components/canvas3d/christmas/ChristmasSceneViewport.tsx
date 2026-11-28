@@ -1,19 +1,21 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type JSX, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type JSX, type PointerEvent, type Ref } from "react";
 import { OrthographicCamera } from "three";
 import { SCENE_CAMERA_FAR, SCENE_CAMERA_NEAR, SCENE_CAMERA_ZOOM } from "@/config/camera.config";
 import { CHRISTMAS_FRAME_VIEW_SIZE } from "@/config/events/christmas.camera.config";
 import { CHRISTMAS_STAR_HEIGHT } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { LIGHT_PRESETS } from "@/config/look.config";
+import { ORNAMENT_DEFAULT_DESIGN, type OrnamentDesignId } from "@/config/ornamentDesigns.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { useResolvedLightPreset } from "@/components/ui/useResolvedLightPreset";
 import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
 import {
   capturesOnPointerDown,
   createInputSeparator,
+  type CustomizeViewControl,
   type InputSeparator,
   type InteractionAction,
   type InteractionMode,
@@ -28,13 +30,16 @@ import { SceneLightRig } from "../SceneLightRig";
 import { CANVAS_GL_OPTIONS } from "../sceneLook";
 import { getSceneRenderSettings } from "../sceneRenderSettings";
 import { applyChristmasCameraFraming, CHRISTMAS_CAMERA_OFFSET } from "./christmasCamera";
+import { ChristmasHeroOrnament } from "./ChristmasHeroOrnament";
 import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
 import { ChristmasTreeScene } from "./ChristmasTreeScene";
+import { useChristmasHeroView } from "./useChristmasHeroView";
 
 /*
  * MFW-100: the Christmas 3D viewport, its own lazy chunk (FlowRoot). It reuses the shared render settings, light rig and input
  * separator, and never imports the river scene (canvas3d/index.tsx), models/loyKrathong/ or the `@/core/world` barrel
- * (tests/unit/christmas-scene-import-graph.test.ts). Gestures (the camera rig and hang mode) are later L16 cards.
+ * (tests/unit/christmas-scene-import-graph.test.ts). MFW-106: in CUSTOMIZE the chosen ornament is a full-LOD hero in front of the tree
+ * (drag / pinch / buttons rotate and zoom it). The camera rig and hang mode are later L16 cards.
  */
 
 /** Stable `<Canvas camera>` options (module level: a re-render never re-applies them). */
@@ -59,7 +64,15 @@ function fillPointSample(event: PointerEvent<HTMLElement>, out: PointerSample): 
   return out;
 }
 
-export function ChristmasSceneViewport({ mode }: { readonly mode: InteractionMode | null }): JSX.Element | null {
+export interface ChristmasSceneViewportProps {
+  readonly mode: InteractionMode | null;
+  /** The customizer's rotate / zoom buttons (CUSTOMIZE only). */
+  readonly viewControlRef?: Ref<CustomizeViewControl>;
+  /** The customizer hero design; default ORNAMENT_DEFAULT_DESIGN. The store is read by FlowRoot (this chunk never imports it). */
+  readonly heroDesign?: OrnamentDesignId;
+}
+
+export function ChristmasSceneViewport({ mode, viewControlRef, heroDesign }: ChristmasSceneViewportProps): JSX.Element | null {
   const profiled = useDeviceStore((s) => s.profiled);
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
   const qualityTier = useDeviceStore((s) => s.qualityTier);
@@ -122,10 +135,13 @@ export function ChristmasSceneViewport({ mode }: { readonly mode: InteractionMod
     return () => observer.disconnect();
   }, [sceneShown, reframe]);
 
+  const hero = useChristmasHeroView(mode, viewControlRef);
+
   const onAction = useCallback((action: InteractionAction) => {
+    hero.handleAction(action);
     const el = sectionRef.current;
     if (el) el.dataset.sceneInput = action.type; // gestures: the later L16 rig and hang-mode cards
-  }, []);
+  }, [hero]);
 
   const canvasDpr = useMemo(
     () => (sceneShown ? getCanvasDprRange(qualityTier, typeof screen === "undefined" ? 0 : screen.width * screen.height) : null),
@@ -198,6 +214,7 @@ export function ChristmasSceneViewport({ mode }: { readonly mode: InteractionMod
       >
         <SceneLightRig preset={lightPreset} shadows={settings.shadows} shadowMapSizePx={settings.shadowMapSizePx} />
         <ChristmasTreeScene layout={layout} shadows={settings.shadows} />
+        {mode === "CUSTOMIZE" && <ChristmasHeroOrnament design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} focusY={focusY} control={hero.control} />}
       </Canvas>
     </section>
   );
