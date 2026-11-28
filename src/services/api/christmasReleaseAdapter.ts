@@ -20,6 +20,7 @@ import type { ReleaseEventAdapter } from "./releaseAdapter";
 export function createChristmasReleaseAdapter(tree: GrowingTreeConfig = CHRISTMAS_TREE): ReleaseEventAdapter {
   return {
     eventId: "christmas",
+    rejectHint: "TAP_ON_TREE",
     acceptsOrigin: (origin) => origin.kind === "pier" || origin.kind === "hang",
     defaultCandidate: () => slotsOfBand(tree, ZONE_ID_MIN)[0],
     async resolveLanding(candidate, ctx) {
