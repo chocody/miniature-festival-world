@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { MeshLambertMaterial } from "three";
 import { describe, expect, it } from "vitest";
 import { ORNAMENT_BATCH_CAPACITY } from "@/config/events/christmas.ornaments.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
@@ -60,11 +61,11 @@ describe("christmasOrnamentBatches (MFW-104)", () => {
       expect(m.count).toBe(0);
     }
     const plan = collectOrnamentInstances(TREE, [12], { 12: fullBand(12) });
-    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "medium" });
+    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "medium", bodyMaterial: "standard" });
     expect(b.meshes.ball_01.userData[ORNAMENT_SOURCE_USERDATA_KEY]).toBe("fallback");
     for (const d of ORNAMENT_DESIGN_IDS) assets.requestDesign(d, "medium");
     await flush();
-    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "medium" });
+    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "medium", bodyMaterial: "standard" });
     for (const d of ORNAMENT_DESIGN_IDS) {
       const m = b.meshes[d];
       expect(m.geometry).toBe(assets.design(d, "medium")?.geometry);
@@ -98,10 +99,14 @@ describe("christmasOrnamentBatches (MFW-104)", () => {
     let assetDisposals = 0;
     for (const g of assets.listGeometries()) g.addEventListener("dispose", () => (assetDisposals += 1));
     for (const m of assets.listMaterials()) m.addEventListener("dispose", () => (assetDisposals += 1));
+    let lambert = 0;
+    b.lambertBodyMaterial.addEventListener("dispose", () => (lambert += 1));
     b.dispose();
     expect(meshCounts).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(lambert).toBe(1);
     b.dispose(); // no latch: a second call disposes again
     expect(meshCounts).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(lambert).toBe(2);
     expect(assetDisposals).toBe(0);
     assets.dispose();
   });
@@ -116,13 +121,13 @@ describe("christmasOrnamentBatches (MFW-104)", () => {
       byDesign: { ...empty, ball_01: Array.from({ length: ORNAMENT_BATCH_CAPACITY + 1 }, () => p) },
       total: ORNAMENT_BATCH_CAPACITY + 1,
     };
-    expect(() => applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan: tooMany, lod: "medium" })).toThrow(RangeError);
+    expect(() => applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan: tooMany, lod: "medium", bodyMaterial: "standard" })).toThrow(RangeError);
     const atCap: OrnamentInstancePlan = { ...tooMany, byDesign: { ...empty, ball_01: tooMany.byDesign.ball_01.slice(1) } };
-    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan: atCap, lod: "medium" });
+    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan: atCap, lod: "medium", bodyMaterial: "standard" });
     expect(b.meshes.ball_01.count).toBe(ORNAMENT_BATCH_CAPACITY);
 
     const plan = collectOrnamentInstances(TREE, [12, 11], { 12: fullBand(12), 11: fullBand(11) });
-    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "medium" });
+    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "medium", bodyMaterial: "standard" });
     for (const d of ORNAMENT_DESIGN_IDS) {
       expect(b.creationIds[d]).toEqual(plan.byDesign[d].map((x) => x.id));
       expect(b.creationIds[d]).toHaveLength(b.meshes[d].count);
@@ -130,6 +135,25 @@ describe("christmasOrnamentBatches (MFW-104)", () => {
     expect(b.creationIds.ball_01[0]).toBe("b12-0");
     expect(b.creationIds.ball_01.at(-1)!.startsWith("b11-")).toBe(true);
     expect(christmasOrnamentDrawCalls(plan)).toBe(6);
+    b.dispose();
+    assets.dispose();
+  });
+
+  it("BA4 bodyMaterial lambert draws the loaded designs with the batch set's Lambert vertex-colour material; fallbacks keep their tint", async () => {
+    const assets = createOrnamentAssets({ loadDesign: loadOrnamentGlbFromDisk });
+    const b = createChristmasOrnamentBatches(assets);
+    expect(b.lambertBodyMaterial).toBeInstanceOf(MeshLambertMaterial);
+    expect(b.lambertBodyMaterial.vertexColors).toBe(true);
+    expect(b.lambertBodyMaterial.color.getHexString()).toBe(assets.designMaterial.color.getHexString());
+    const plan = collectOrnamentInstances(TREE, [12], { 12: fullBand(12) });
+    assets.requestDesign("ball_01", "low");
+    await flush();
+    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "low", bodyMaterial: "lambert" });
+    expect(b.meshes.ball_01.material).toBe(b.lambertBodyMaterial);
+    expect(b.meshes.ball_01.userData[ORNAMENT_SOURCE_USERDATA_KEY]).toBe("glb");
+    expect(b.meshes.bell_01.material).toBe(assets.fallbackMaterial("bell_01")); // not loaded yet
+    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "low", bodyMaterial: "standard" });
+    expect(b.meshes.ball_01.material).toBe(assets.designMaterial);
     b.dispose();
     assets.dispose();
   });

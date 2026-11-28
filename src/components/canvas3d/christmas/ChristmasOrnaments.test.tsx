@@ -190,19 +190,24 @@ describe("ChristmasOrnaments (MFW-104)", () => {
     for (const d of ORNAMENT_DESIGN_IDS) expect(lastBatches().meshes[d].userData[ORNAMENT_SOURCE_USERDATA_KEY]).toBe("fallback");
   });
 
-  it("CO5 LOW hangs bands 12, 11 only; no ornament shadows on HIGH", async () => {
+  it("CO5 LOW hangs the current band only with the Lambert body; HIGH keeps the standard body; no ornament shadows", async () => {
     setTier("LOW");
     setStreamed(stream([8, 9, 10, 11, 12]));
     const { unmount } = render(<ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} />);
     await flushLoads();
-    expect(lastApplied().plan.bands).toEqual([12, 11]);
+    expect(lastApplied().plan.bands).toEqual([12]);
     expect(lastApplied().lod).toBe("low");
-    expect(totalCount(lastBatches())).toBe(156);
+    expect(lastApplied().bodyMaterial).toBe("lambert");
+    expect(totalCount(lastBatches())).toBe(78);
+    for (const d of ORNAMENT_DESIGN_IDS) expect(lastBatches().meshes[d].material).toBe(lastBatches().lambertBodyMaterial);
     unmount();
     setTier("HIGH");
     render(<ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} />);
     await flushLoads();
+    expect(lastApplied().bodyMaterial).toBe("standard");
+    const assets = created.assets[created.assets.length - 1];
     for (const d of ORNAMENT_DESIGN_IDS) {
+      expect(lastBatches().meshes[d].material).toBe(assets.designMaterial);
       expect(lastBatches().meshes[d].castShadow).toBe(false);
       expect(lastBatches().meshes[d].receiveShadow).toBe(false);
     }
@@ -215,15 +220,16 @@ describe("ChristmasOrnaments (MFW-104)", () => {
     await flushLoads();
     rerender(<ChristmasOrnaments layout={layoutOf(12, 10)} loadDesign={loader} />);
     const b = lastBatches();
-    expect(lastApplied().plan.bands).toEqual([10, 9, 11]);
+    expect(lastApplied().plan.bands).toEqual([10]);
     const ids = ORNAMENT_DESIGN_IDS.flatMap((d) => b.creationIds[d]);
     expect(ids.some((id) => id.startsWith("b12-"))).toBe(false);
-    expect(totalCount(b)).toBe(234);
+    expect(ids.every((id) => id.startsWith("b10-"))).toBe(true);
+    expect(totalCount(b)).toBe(78);
     const next = { ...useWorldStore.getState().streamedZoneItems };
-    delete next[11];
+    delete next[10];
     act(() => setStreamed(next));
-    expect(totalCount(b)).toBe(156);
-    expect(ORNAMENT_DESIGN_IDS.flatMap((d) => b.creationIds[d]).some((id) => id.startsWith("b11-"))).toBe(false);
+    expect(totalCount(b)).toBe(0);
+    expect(ORNAMENT_DESIGN_IDS.flatMap((d) => b.creationIds[d])).toEqual([]);
     expect(created.batches).toHaveLength(1);
   });
 

@@ -34,7 +34,7 @@ function ChristmasOrnamentBatchesView({ layout }: { readonly layout: GrowingTree
   const renderedBandMax = TREE_RENDERED_BAND_MAX[qualityTier];
   const bands = useMemo(() => ornamentBands(layout, renderedBandMax), [layout, renderedBandMax]);
   const plan = useMemo(() => collectOrnamentInstances(CHRISTMAS_TREE, bands, streamedZoneItems), [bands, streamedZoneItems]);
-  const lod = ORNAMENT_TIERS[qualityTier].lod;
+  const { lod, bodyMaterial } = ORNAMENT_TIERS[qualityTier];
 
   // One batch set per asset set; no-latch dispose (MFW-100 pattern), so StrictMode's simulated unmount is harmless.
   const batches = useMemo(() => createChristmasOrnamentBatches(assets), [assets]);
@@ -50,9 +50,9 @@ function ChristmasOrnamentBatchesView({ layout }: { readonly layout: GrowingTree
 
   const bandCount = layout.bandCount;
   useLayoutEffect(() => {
-    applyChristmasOrnaments(batches, assets, { tree: CHRISTMAS_TREE, bandCount, plan, lod });
+    applyChristmasOrnaments(batches, assets, { tree: CHRISTMAS_TREE, bandCount, plan, lod, bodyMaterial });
     invalidate();
-  }, [batches, assets, plan, bandCount, lod, designVersion, invalidate]);
+  }, [batches, assets, plan, bandCount, lod, bodyMaterial, designVersion, invalidate]);
 
   const userData = useMemo(() => ({ [ORNAMENT_BANDS_USERDATA_KEY]: bands.join(",") }), [bands]);
 

@@ -5,6 +5,7 @@ import { ORNAMENT_HERO_LOD, ORNAMENT_LODS, ORNAMENT_MODEL_RADIUS } from "@/confi
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import {
   ORNAMENT_BATCH_CAPACITY,
+  ORNAMENT_BODY_MATERIALS,
   ORNAMENT_DEFAULT_HOOK,
   ORNAMENT_TIERS,
   TREE_ORNAMENT_LOW_MAX_TRIANGLES,
@@ -13,8 +14,14 @@ import {
 
 describe("Christmas tree ornaments config (MFW-104, DRAFT row 64)", () => {
   it("OC1 pins every value and every object is frozen", () => {
-    expect(TREE_RENDERED_BAND_MAX).toEqual({ HIGH: 5, MEDIUM: 5, LOW: 3 });
-    expect(ORNAMENT_TIERS).toEqual({ HIGH: { lod: "medium" }, MEDIUM: { lod: "medium" }, LOW: { lod: "low" } });
+    expect(TREE_RENDERED_BAND_MAX).toEqual({ HIGH: 5, MEDIUM: 5, LOW: 1 });
+    expect(ORNAMENT_TIERS).toEqual({
+      HIGH: { lod: "medium", bodyMaterial: "standard" },
+      MEDIUM: { lod: "medium", bodyMaterial: "standard" },
+      LOW: { lod: "low", bodyMaterial: "lambert" },
+    });
+    expect(ORNAMENT_BODY_MATERIALS).toEqual(["standard", "lambert"]);
+    expect(Object.isFrozen(ORNAMENT_BODY_MATERIALS)).toBe(true);
     expect(ORNAMENT_BATCH_CAPACITY).toBe(400);
     expect(TREE_ORNAMENT_LOW_MAX_TRIANGLES).toBe(24_000);
     expect(ORNAMENT_DEFAULT_HOOK).toEqual({ x: 0, y: ORNAMENT_MODEL_RADIUS, z: 0 });

@@ -1,7 +1,11 @@
-import { InstancedMesh } from "three";
-import { ORNAMENT_BATCH_CAPACITY, ORNAMENT_DEFAULT_HOOK } from "@/config/events/christmas.ornaments.config";
+import { InstancedMesh, MeshLambertMaterial } from "three";
+import {
+  ORNAMENT_BATCH_CAPACITY,
+  ORNAMENT_DEFAULT_HOOK,
+  type OrnamentBodyMaterial,
+} from "@/config/events/christmas.ornaments.config";
 import { ORNAMENT_DESIGN_IDS, type OrnamentDesignId } from "@/config/ornamentDesigns.config";
-import { ORNAMENT_WORLD_SCALE, type OrnamentLod } from "@/config/ornamentModels.config";
+import { ORNAMENT_DESIGN_BODY_MATERIAL, ORNAMENT_WORLD_SCALE, type OrnamentLod } from "@/config/ornamentModels.config";
 import type { GrowingTreeConfig } from "@/core/world/growingTree";
 import { treeTierBaseYs, writeTreeOrnamentMatrix, type OrnamentInstancePlan } from "@/core/world/treeOrnaments";
 import type { OrnamentAssets } from "@/components/models/christmas/ornamentAssets";
@@ -27,7 +31,9 @@ export interface ChristmasOrnamentBatches {
   readonly meshes: Readonly<Record<OrnamentDesignId, InstancedMesh>>;
   /** [i] = creation id of instance i; arrays are reused, length = the mesh count. */
   readonly creationIds: Readonly<Record<OrnamentDesignId, string[]>>;
-  /** Disposes the six InstancedMeshes, once per call (no latch); never the assets' geometry or material. */
+  /** The cheaper vertex-colour body material of the tiers whose bodyMaterial is "lambert" (one per batch set). */
+  readonly lambertBodyMaterial: MeshLambertMaterial;
+  /** Disposes the six InstancedMeshes and the Lambert body material, once per call (no latch); never the assets' geometry or material. */
   dispose(): void;
 }
 
@@ -48,11 +54,15 @@ export function createChristmasOrnamentBatches(assets: OrnamentAssets): Christma
     meshes[d] = mesh;
     creationIds[d] = [];
   }
+  const { color, vertexColors } = ORNAMENT_DESIGN_BODY_MATERIAL;
+  const lambertBodyMaterial = new MeshLambertMaterial({ color, vertexColors });
   return {
     meshes: Object.freeze(meshes),
     creationIds: Object.freeze(creationIds),
+    lambertBodyMaterial,
     dispose() {
       for (const d of ORNAMENT_DESIGN_IDS) meshes[d].dispose();
+      lambertBodyMaterial.dispose();
     },
   };
 }
@@ -62,15 +72,17 @@ export interface ChristmasOrnamentsInput {
   readonly bandCount: number;
   readonly plan: OrnamentInstancePlan;
   readonly lod: OrnamentLod;
+  /** Material of the loaded design bodies (ORNAMENT_TIERS[tier].bodyMaterial); the fallback spheres keep their tint material. */
+  readonly bodyMaterial: OrnamentBodyMaterial;
 }
 
 /**
- * Rewrites every design batch from the plan: the loaded design at `lod` (shared vertex-colour material) or the fallback sphere,
+ * Rewrites every design batch from the plan: the loaded design at `lod` (vertex-colour body material of the tier) or the fallback sphere,
  * one instance matrix per placement (hook on the slot, +Z along the normal, locked world scale). Called when items, N, bands,
  * tier or a load change; never per frame. More instances of one design than the batch capacity → RangeError.
  */
 export function applyChristmasOrnaments(b: ChristmasOrnamentBatches, assets: OrnamentAssets, input: ChristmasOrnamentsInput): void {
-  const { tree, bandCount, plan, lod } = input;
+  const { tree, bandCount, plan, lod, bodyMaterial } = input;
   for (const d of ORNAMENT_DESIGN_IDS) {
     const count = plan.byDesign[d].length;
     if (count > ORNAMENT_BATCH_CAPACITY) {
@@ -84,7 +96,7 @@ export function applyChristmasOrnaments(b: ChristmasOrnamentBatches, assets: Orn
     const asset = assets.design(d, lod);
     if (asset) {
       mesh.geometry = asset.geometry;
-      mesh.material = assets.designMaterial;
+      mesh.material = bodyMaterial === "lambert" ? b.lambertBodyMaterial : assets.designMaterial;
     } else {
       mesh.geometry = assets.fallbackGeometry;
       mesh.material = assets.fallbackMaterial(d);

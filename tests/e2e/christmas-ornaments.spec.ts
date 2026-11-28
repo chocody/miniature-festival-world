@@ -17,7 +17,7 @@ const SCENE = "[data-christmas-scene]";
 const PHONE = { width: 390, height: 844 } as const;
 const TIERS = {
   HIGH: { memory: 8, cores: 8, bands: "12,11,10", lod: "medium" },
-  LOW: { memory: 2, cores: 2, bands: "12,11", lod: "low" },
+  LOW: { memory: 2, cores: 2, bands: "12", lod: "low" },
 } as const;
 
 const twoFrames = (page: Page) =>
@@ -37,7 +37,7 @@ test("CE1 LOW: the 12-band tree full of all six designs stays above the drop-to-
   const newest = await measureRenderFps(page);
 
   await travelUpToBand(page, 3);
-  await waitForOrnaments(page, { bands: "3,2,4", lod: TIERS.LOW.lod });
+  await waitForOrnaments(page, { bands: "3", lod: TIERS.LOW.lod });
   const travelled = await measureRenderFps(page);
 
   await testInfo.attach("christmas-ornaments-fps.json", {

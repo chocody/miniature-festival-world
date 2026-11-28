@@ -59,7 +59,7 @@ describe("christmas ornament budgets (MFW-104)", () => {
     for (let b = 1; b <= 12; b++) expect(bandCapacity(TREE, b)).toBeLessThanOrEqual(ZONE_ITEM_CAP);
   });
 
-  it("OB2 ornament bands ≤ TREE_RENDERED_BAND_MAX (worst 5 / 5 / 3); the batch capacity holds every slot", () => {
+  it("OB2 ornament bands ≤ TREE_RENDERED_BAND_MAX (worst 5 / 5 / 1); the batch capacity holds every slot", () => {
     const worst: Record<QualityTier, number> = { HIGH: 0, MEDIUM: 0, LOW: 0 };
     for (const n of [...Array.from({ length: 12 }, (_, i) => i + 1), 50, 250]) {
       for (const b of new Set([1, Math.ceil(n / 2), n])) {
@@ -70,7 +70,7 @@ describe("christmas ornament budgets (MFW-104)", () => {
         }
       }
     }
-    expect(worst).toEqual({ HIGH: 5, MEDIUM: 5, LOW: 3 });
+    expect(worst).toEqual({ HIGH: 5, MEDIUM: 5, LOW: 1 });
     expect(ORNAMENT_BATCH_CAPACITY).toBeGreaterThanOrEqual(Math.max(...QUALITY_TIERS.map((t) => TREE_RENDERED_BAND_MAX[t])) * ZONE_ITEM_CAP);
   });
 
@@ -82,7 +82,7 @@ describe("christmas ornament budgets (MFW-104)", () => {
     expect(high).toBeLessThanOrEqual(HIGH_RIVER_KRATHONG_ZONE_MAX_TRIANGLES);
     expect(medium).toBeLessThanOrEqual(HIGH_RIVER_KRATHONG_ZONE_MAX_TRIANGLES);
     expect(low).toBeLessThanOrEqual(TREE_ORNAMENT_LOW_MAX_TRIANGLES);
-    expect([high, medium, low]).toEqual([160_000, 160_000, 24_000]);
+    expect([high, medium, low]).toEqual([160_000, 160_000, 8_000]);
   });
 
   it("OB4 ornament draw calls ≤ 6: six for five full bands, one for one design, zero when empty", () => {
