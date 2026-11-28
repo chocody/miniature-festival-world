@@ -1,5 +1,6 @@
 import type { FestivalEventId } from "@/config/events/types";
 import { FESTIVAL_EVENT_IDS } from "@/config/events/types";
+import { eventZoneTopology } from "@/config/events/eventWorld.config";
 import { WORLD_INITIAL_ZONE_POLICY, ZONE_ID_MIN, type InitialZonePolicy } from "@/config/world.config";
 import {
   LINEAR_ZONE_ANCHOR,
@@ -27,8 +28,11 @@ export interface ZonePaginationOptions {
   readonly fetch?: typeof fetch;
   readonly store?: WorldStoreLike; // default useWorldStore
   readonly initialZonePolicy?: InitialZonePolicy; // default WORLD_INITIAL_ZONE_POLICY
-  /** MFW-99: default "ring" (Loy endless river). "linear": tree bands, band = zone id, no wrap. */
-  readonly topology?: ZoneTopology;
+  /**
+   * MFW-99: default "ring" (Loy endless river). "linear": tree bands, band = zone id, no wrap. MFW-100: a function resolves the
+   * topology per world session in enterWorld (an unknown result → "invalid", store untouched).
+   */
+  readonly topology?: ZoneTopology | ((eventId: FestivalEventId) => ZoneTopology);
 }
 
 export type TravelDirection = -1 | 1;
@@ -55,6 +59,10 @@ export interface ZonePagination {
 
 type StreamedZones = Readonly<Record<number, readonly PublicCreation[]>>;
 
+function isZoneTopology(value: unknown): value is ZoneTopology {
+  return typeof value === "string" && (ZONE_TOPOLOGIES as readonly string[]).includes(value);
+}
+
 function withoutZone(map: StreamedZones, zoneId: number): StreamedZones {
   if (!(zoneId in map)) return map;
   const next: Record<number, readonly PublicCreation[]> = { ...map };
@@ -69,9 +77,11 @@ function withZone(map: StreamedZones, zoneId: number, items: readonly PublicCrea
 export function createZonePagination(options: ZonePaginationOptions = {}): ZonePagination {
   const store: WorldStoreLike = options.store ?? useWorldStore;
   const policy = options.initialZonePolicy ?? WORLD_INITIAL_ZONE_POLICY;
-  const topology: ZoneTopology = options.topology ?? "ring";
-  if (!(ZONE_TOPOLOGIES as readonly string[]).includes(topology)) throw new RangeError("unknown zone topology");
-  const linear = topology === "linear";
+  const topologyOption = options.topology ?? "ring";
+  const resolveTopology = typeof topologyOption === "function" ? topologyOption : null;
+  if (resolveTopology === null && !isZoneTopology(topologyOption)) throw new RangeError("unknown zone topology");
+  /** The topology of the current world session (fixed for a string option; resolved per enterWorld for a function). */
+  let linear = topologyOption === "linear";
   const fetchImpl = options.fetch;
   let generation = 0;
   let controller: AbortController | null = null;
@@ -204,6 +214,11 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
 
   async function enterWorld(eventId: FestivalEventId): Promise<ZoneLoadOutcome> {
     if (!(FESTIVAL_EVENT_IDS as readonly string[]).includes(eventId)) return "invalid";
+    if (resolveTopology !== null) {
+      const resolved: unknown = resolveTopology(eventId);
+      if (!isZoneTopology(resolved)) return "invalid";
+      linear = resolved === "linear";
+    }
     const { gen, signal } = begin();
     abortStreams();
     mainZoneInFlight = null;
@@ -323,7 +338,7 @@ let singleton: ZonePagination | null = null;
 
 /** App singleton (useWorldStore + global fetch), created on first call. */
 export function getZonePagination(): ZonePagination {
-  singleton ??= createZonePagination();
+  singleton ??= createZonePagination({ topology: eventZoneTopology }); // MFW-100: per-event topology (EVENT_WORLDS)
   return singleton;
 }
 
