@@ -266,3 +266,44 @@ export const LIVING_WORLD_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{
     MEDIUM: Object.freeze({ maxDrawCalls: 5, maxTriangles: 750 }),
     LOW: Object.freeze({ maxDrawCalls: 4, maxTriangles: 200 }),
   });
+
+// Technical numbers (lead decision, MFW-100). Christmas scene.
+/** MFW-124's Christmas prop model ids, as literals (its config is not imported here). */
+export const CHRISTMAS_PROP_IDS = Object.freeze(["gift_pile_01", "snowman_01"] as const);
+export type ChristmasPropId = (typeof CHRISTMAS_PROP_IDS)[number];
+
+export interface ChristmasPropBudgetLine {
+  readonly instances: number;
+  readonly drawCalls: number;
+  readonly trianglesPerInstance: Readonly<Record<RenderTier, number>>;
+}
+
+/**
+ * Budget lines of the Christmas props placed by 16.19: the 16.38 DRAFT triangle guards (medium model on HIGH / MEDIUM, low model
+ * on LOW) and row 52's 2 snowmen. One draw call per prop kind.
+ */
+export const CHRISTMAS_PROP_BUDGET_LINES: Readonly<Record<ChristmasPropId, ChristmasPropBudgetLine>> = Object.freeze({
+  gift_pile_01: Object.freeze({
+    instances: 1,
+    drawCalls: 1,
+    trianglesPerInstance: Object.freeze({ HIGH: 1_500, MEDIUM: 1_500, LOW: 600 }),
+  }),
+  snowman_01: Object.freeze({
+    instances: 2,
+    drawCalls: 1,
+    trianglesPerInstance: Object.freeze({ HIGH: 1_500, MEDIUM: 1_500, LOW: 600 }),
+  }),
+});
+
+/**
+ * Christmas environment render budget per tier, main pass: the worst mounted tree window (trunk, crown, one skirt InstancedMesh,
+ * star, snow ground) plus the prop lines above. Measured 5 424 / 5 424 / 2 724 triangles, rounded up to 100; checked by
+ * christmasEnvironmentBudget.test.ts.
+ */
+export const CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS: Readonly<
+  Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>
+> = Object.freeze({
+  HIGH: Object.freeze({ maxDrawCalls: 7, maxTriangles: 5_500 }),
+  MEDIUM: Object.freeze({ maxDrawCalls: 7, maxTriangles: 5_500 }),
+  LOW: Object.freeze({ maxDrawCalls: 7, maxTriangles: 2_800 }),
+});

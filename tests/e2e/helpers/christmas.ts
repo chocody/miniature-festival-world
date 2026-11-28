@@ -5,6 +5,9 @@ import {
   CHRISTMAS_E2E_EVENT_ID,
   CHRISTMAS_E2E_FIRST_BAND,
   CHRISTMAS_E2E_ZONES_PATH,
+  CHRISTMAS_E2E_CUSTOMIZE_DONE,
+  CHRISTMAS_E2E_WISH_SUBMIT,
+  CHRISTMAS_E2E_WISH_TEXT_LABEL,
   makeChristmasBandBody,
   makeChristmasDirectoryBody,
 } from "../fixtures/christmasFixtures";
@@ -45,4 +48,27 @@ export async function routeChristmasWorld(
     },
   );
   return { requestedBands };
+}
+
+/** Pinned-tier start URL (= E2E_PINNED_TIER_URL): the FPS profiler keeps the forced tier. */
+const PINNED_TIER_URL = "/?pinTier=1";
+const CHRISTMAS_E2E_WISH = "ขอให้ต้นคริสต์มาสสวยงาม";
+
+/**
+ * MFW-100: opens the Christmas tree scene with `bandCount` bands. Accepts either start state: CUSTOMIZE_OBJECT (customizer done →
+ * wish → submit, which enters the world) or SHARED_WORLD_EXPLORE (after MFW-154, nothing to do).
+ */
+export async function openChristmasTree(page: Page, bandCount: number): Promise<ChristmasWorldRoutes> {
+  const routes = await routeChristmasWorld(page, { bandCount });
+  await page.goto(PINNED_TIER_URL);
+  await waitForChristmasEvent(page);
+  const flow = page.locator("[data-flow-state]");
+  if ((await flow.getAttribute("data-flow-state")) === "CUSTOMIZE_OBJECT") {
+    await page.getByRole("button", { name: CHRISTMAS_E2E_CUSTOMIZE_DONE }).click();
+    await page.getByRole("textbox", { name: CHRISTMAS_E2E_WISH_TEXT_LABEL }).fill(CHRISTMAS_E2E_WISH);
+    await page.getByRole("button", { name: CHRISTMAS_E2E_WISH_SUBMIT }).click();
+    await expect(flow).toHaveAttribute("data-flow-state", "RITUAL_RELEASE");
+  }
+  await expect(page.locator(`[data-christmas-scene][data-tree-band-count="${bandCount}"]`)).toBeVisible();
+  return routes;
 }

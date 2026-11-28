@@ -22,8 +22,8 @@ import {
   SCENE_CAMERA_NEAR,
   SCENE_CAMERA_ZOOM,
 } from "@/config/camera.config";
-import type { EffectPoolCaps, RenderTier } from "@/config/performance.config";
-import { EFFECT_POOL_CAPS, FIREWORK_SPARKS_PER_BURST, TIER_ANTIALIAS, TIER_BUDGETS } from "@/config/performance.config";
+import type { EffectPoolCaps } from "@/config/performance.config";
+import { EFFECT_POOL_CAPS, FIREWORK_SPARKS_PER_BURST } from "@/config/performance.config";
 import { CHIMNEY_SMOKE_PUFFS_PER_TAP, FALLING_LEAVES_PER_TAP } from "@/config/performance.config";
 import { getCanvasDprRange } from "@/core/performance/renderPixelRatio";
 import { LOY_KRATHONG_RIVER_ENVIRONMENT, RIVER_ENVIRONMENT_PARTS } from "@/config/events/loyKrathong.river.config";
@@ -39,7 +39,6 @@ import { type SceneTargetKind } from "@/config/gimmicks.config";
 import { findInspectedCreation, inspectTapOutcome } from "@/components/ui/inspectedCreation";
 import { SCENE_EFFECT_CLOCK, SceneEffects, type SceneEffectsHandle, type SceneGimmickKind } from "./effects/SceneEffects";
 import { createObjectPoolManager, type NudgeSource } from "@/core/effects";
-import { MOON_SHADOW_MAP_SIZE_PX } from "@/config/scene.config";
 import { BLOB_SHADOW_TIER_GEOMETRY, LIGHT_PRESETS, type LightPresetId } from "@/config/look.config";
 import {
   applyCameraRigPose,
@@ -100,6 +99,7 @@ import { RiverStretch } from "./RiverStretch";
 import { SCENE_OBJECT_NAMES } from "./sceneObjectNames";
 import { CANVAS_GL_OPTIONS } from "./sceneLook";
 import { SceneLighting } from "./SceneLighting";
+import { getSceneRenderSettings } from "./sceneRenderSettings";
 import { getSceneMarks } from "./sceneMarks";
 import { AmbientTicker } from "./AmbientLife";
 import { useResolvedLightPreset } from "./useLightPreset";
@@ -127,24 +127,7 @@ export const TOY_SCENE_CANVAS_CAMERA = {
   far: TOY_SCENE_CAMERA.far,
 };
 
-export interface SceneRenderSettings {
-  dpr: [number, number];
-  shadows: boolean;
-  maxTextureSize: number;
-  antialias: boolean;
-  shadowMapSizePx: number;
-}
-
-export function getSceneRenderSettings(tier: RenderTier): SceneRenderSettings {
-  const budget = TIER_BUDGETS[tier];
-  return {
-    dpr: [1, budget.pixelRatioCap],
-    shadows: budget.shadows,
-    maxTextureSize: budget.maxTextureSize,
-    antialias: TIER_ANTIALIAS[tier],
-    shadowMapSizePx: Math.min(MOON_SHADOW_MAP_SIZE_PX, budget.maxTextureSize),
-  };
-}
+export { getSceneRenderSettings, type SceneRenderSettings } from "./sceneRenderSettings";
 
 /** No river krathongs (stable empty list). */
 export const NO_RIVER_ITEMS: readonly RiverFlowItem[] = Object.freeze([]);

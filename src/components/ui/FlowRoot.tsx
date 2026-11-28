@@ -1,6 +1,7 @@
 "use client";
 
 import type { FestivalEventId } from "@/config/events";
+import { EVENT_WORLDS } from "@/config/events/eventWorld.config";
 import type { FlowEvent, FlowState } from "@/core/flow";
 import { getInteractionMode, type CustomizeViewControl } from "@/core/interaction";
 import { useDeviceStore } from "@/store/useDeviceStore";
@@ -26,6 +27,10 @@ import { ZoneNavigator } from "./ZoneNavigator";
 /** three / R3F / react-spring live only in this async chunk, fetched once a 3D tier and a canvas mode are known (MFW-44). */
 const SceneViewport = lazy(() =>
   import("@/components/canvas3d").then((m) => ({ default: m.SceneViewport })),
+);
+/** MFW-100: the Christmas tree scene is its own async chunk; it never fetches the river chunk above. */
+const ChristmasSceneViewport = lazy(() =>
+  import("@/components/canvas3d/christmas/ChristmasSceneViewport").then((m) => ({ default: m.ChristmasSceneViewport })),
 );
 
 /** Event that advances each placeholder step; the terminal step has none. */
@@ -132,15 +137,19 @@ export function FlowRoot({ eventId }: FlowRootProps) {
         <div data-testid="stage-layer" className={STAGE_LAYOUT_CLASSES.stage}>
           {show3D && interactionMode !== null && (
             <Suspense fallback={null}>
-              <SceneViewport
-                mode={interactionMode}
-                viewControlRef={viewControlRef}
-                onReleaseDrop={
-                  interactionMode === "RITUAL_RELEASE"
-                    ? (candidate) => void getReleaseCreation().release({ kind: "drop", candidate })
-                    : undefined
-                }
-              />
+              {EVENT_WORLDS[eventId].scene === "TREE" ? (
+                <ChristmasSceneViewport mode={interactionMode} />
+              ) : (
+                <SceneViewport
+                  mode={interactionMode}
+                  viewControlRef={viewControlRef}
+                  onReleaseDrop={
+                    interactionMode === "RITUAL_RELEASE"
+                      ? (candidate) => void getReleaseCreation().release({ kind: "drop", candidate })
+                      : undefined
+                  }
+                />
+              )}
             </Suspense>
           )}
           {noScene && <NoWebglNotice />}
