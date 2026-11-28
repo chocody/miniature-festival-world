@@ -1,0 +1,204 @@
+"use client";
+
+import { Canvas } from "@react-three/fiber";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type JSX, type PointerEvent } from "react";
+import { OrthographicCamera } from "three";
+import { SCENE_CAMERA_FAR, SCENE_CAMERA_NEAR, SCENE_CAMERA_ZOOM } from "@/config/camera.config";
+import { CHRISTMAS_FRAME_VIEW_SIZE } from "@/config/events/christmas.camera.config";
+import { CHRISTMAS_STAR_HEIGHT } from "@/config/events/christmas.scene.config";
+import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
+import { LIGHT_PRESETS } from "@/config/look.config";
+import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
+import { useResolvedLightPreset } from "@/components/ui/useResolvedLightPreset";
+import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
+import {
+  capturesOnPointerDown,
+  createInputSeparator,
+  type InputSeparator,
+  type InteractionAction,
+  type InteractionMode,
+  type PointerSample,
+} from "@/core/interaction";
+import { getCanvasDprRange } from "@/core/performance/renderPixelRatio";
+import { growingTreeLayout, growingTreeView } from "@/core/world/growingTreeLayout";
+import { getZonePagination } from "@/services/api/zonePagination";
+import { useDeviceStore } from "@/store/useDeviceStore";
+import { useWorldStore } from "@/store/useWorldStore";
+import { SceneLightRig } from "../SceneLightRig";
+import { CANVAS_GL_OPTIONS } from "../sceneLook";
+import { getSceneRenderSettings } from "../sceneRenderSettings";
+import { applyChristmasCameraFraming, CHRISTMAS_CAMERA_OFFSET } from "./christmasCamera";
+import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
+import { ChristmasTreeScene } from "./ChristmasTreeScene";
+
+/*
+ * MFW-100: the Christmas 3D viewport, its own lazy chunk (FlowRoot). It reuses the shared render settings, light rig and input
+ * separator, and never imports the river scene (canvas3d/index.tsx), models/loyKrathong/ or the `@/core/world` barrel
+ * (tests/unit/christmas-scene-import-graph.test.ts). Gestures (the camera rig and hang mode) are later L16 cards.
+ */
+
+/** Stable `<Canvas camera>` options (module level: a re-render never re-applies them). */
+const CHRISTMAS_CANVAS_CAMERA = Object.freeze({
+  position: [...CHRISTMAS_CAMERA_OFFSET] as [number, number, number],
+  zoom: SCENE_CAMERA_ZOOM,
+  near: SCENE_CAMERA_NEAR,
+  far: SCENE_CAMERA_FAR,
+});
+
+function pointSample(event: PointerEvent<HTMLElement>): PointerSample {
+  return { pointerId: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, target: null };
+}
+
+/** Fills a reused sample (pointer moves: no allocation per event). The separator never retains it. */
+function fillPointSample(event: PointerEvent<HTMLElement>, out: PointerSample): PointerSample {
+  out.pointerId = event.pointerId;
+  out.x = event.clientX;
+  out.y = event.clientY;
+  out.time = event.timeStamp;
+  out.target = null;
+  return out;
+}
+
+export function ChristmasSceneViewport({ mode }: { readonly mode: InteractionMode | null }): JSX.Element | null {
+  const profiled = useDeviceStore((s) => s.profiled);
+  const webglAvailable = useDeviceStore((s) => s.webglAvailable);
+  const qualityTier = useDeviceStore((s) => s.qualityTier);
+  const reducedMotion = useDeviceStore((s) => s.reducedMotion);
+  const zoneCount = useWorldStore((s) => s.zoneCount);
+  const currentZoneId = useWorldStore((s) => s.currentZoneId);
+  const lightPreset = useResolvedLightPreset();
+  const sceneShown = profiled && webglAvailable;
+
+  const view = useMemo(() => growingTreeView(CHRISTMAS_TREE, zoneCount, currentZoneId), [zoneCount, currentZoneId]);
+  const { bandCount, band } = view;
+  const layout = useMemo(
+    () => growingTreeLayout(CHRISTMAS_TREE, { bandCount, band }, ZONE_STREAM_LOAD_RADIUS, CHRISTMAS_STAR_HEIGHT),
+    [bandCount, band],
+  );
+  const focusY = layout.focusY;
+
+  const sectionRef = useRef<HTMLElement>(null);
+  const cameraRef = useRef<OrthographicCamera | null>(null);
+  const invalidateRef = useRef<(() => void) | null>(null);
+  const zoomRef = useRef(SCENE_CAMERA_ZOOM);
+  const focusYRef = useRef(focusY);
+  const moveSampleRef = useRef<PointerSample | null>(null);
+  const inputSeparatorRef = useRef<{ mode: InteractionMode; input: InputSeparator } | null>(null);
+
+  const reframe = useCallback(() => {
+    const camera = cameraRef.current;
+    if (!camera) return;
+    applyChristmasCameraFraming(camera, focusYRef.current, zoomRef.current);
+    invalidateRef.current?.();
+  }, []);
+
+  useLayoutEffect(() => {
+    focusYRef.current = focusY;
+    reframe();
+  }, [focusY, reframe]);
+
+  // The tree streams the bands of ZONE_STREAM_LOAD_RADIUS on each side while the scene is mounted (0 after).
+  useEffect(() => {
+    if (!sceneShown) return;
+    const pagination = getZonePagination();
+    pagination.setStreamRadius(ZONE_STREAM_LOAD_RADIUS);
+    return () => pagination.setStreamRadius(0);
+  }, [sceneShown]);
+
+  // The framed zoom follows the viewport size; applied imperatively, never through React state.
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!sceneShown || !el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const box = entries[entries.length - 1]?.contentRect;
+      if (!box) return;
+      const next = getFramedCameraZoom({ width: box.width, height: box.height }, CHRISTMAS_FRAME_VIEW_SIZE);
+      el.dataset.cameraZoom = String(next); // direct DOM write: no React re-render per resize (e2e hook)
+      if (next === zoomRef.current) return;
+      zoomRef.current = next;
+      reframe();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [sceneShown, reframe]);
+
+  const onAction = useCallback((action: InteractionAction) => {
+    const el = sectionRef.current;
+    if (el) el.dataset.sceneInput = action.type; // gestures: the later L16 rig and hang-mode cards
+  }, []);
+
+  const canvasDpr = useMemo(
+    () => (sceneShown ? getCanvasDprRange(qualityTier, typeof screen === "undefined" ? 0 : screen.width * screen.height) : null),
+    [sceneShown, qualityTier],
+  );
+
+  if (!sceneShown) return null;
+
+  function handlePointerDown(event: PointerEvent<HTMLElement>) {
+    if (!mode) return;
+    if (inputSeparatorRef.current?.mode !== mode) {
+      inputSeparatorRef.current = { mode, input: createInputSeparator(mode, onAction) };
+    }
+    inputSeparatorRef.current.input.pointerDown(pointSample(event));
+    if (capturesOnPointerDown(mode)) event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handlePointerMove(event: PointerEvent<HTMLElement>) {
+    if (inputSeparatorRef.current?.mode !== mode) return;
+    const sample = (moveSampleRef.current ??= { pointerId: 0, x: 0, y: 0, time: 0, target: null });
+    inputSeparatorRef.current.input.pointerMove(fillPointSample(event, sample));
+  }
+
+  function handlePointerUp(event: PointerEvent<HTMLElement>) {
+    if (inputSeparatorRef.current?.mode !== mode) return;
+    inputSeparatorRef.current.input.pointerUp(pointSample(event));
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+
+  function handlePointerCancel(event: PointerEvent<HTMLElement>) {
+    if (inputSeparatorRef.current?.mode === mode) inputSeparatorRef.current.input.pointerCancel(event.pointerId);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+
+  const settings = getSceneRenderSettings(qualityTier);
+
+  return (
+    <section
+      ref={sectionRef}
+      aria-label={CHRISTMAS_SCENE_SECTION_LABEL}
+      className="relative h-full w-full touch-none select-none overflow-hidden"
+      style={{ backgroundColor: LIGHT_PRESETS[lightPreset].background }}
+      data-christmas-scene=""
+      data-tree-band-count={layout.bandCount}
+      data-tree-current-band={layout.band}
+      data-tree-mounted-bands={layout.mountedBands.join(",")}
+      data-quality-tier={qualityTier}
+      data-light-preset={lightPreset}
+      data-reduced-motion={reducedMotion ? "true" : "false"}
+      data-interaction-mode={mode ?? undefined}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+    >
+      <Canvas
+        key={settings.antialias ? "aa-on" : "aa-off"}
+        aria-label={CHRISTMAS_SCENE_CANVAS_LABEL}
+        orthographic
+        camera={CHRISTMAS_CANVAS_CAMERA}
+        dpr={canvasDpr ?? settings.dpr}
+        gl={settings.antialias ? CANVAS_GL_OPTIONS.on : CANVAS_GL_OPTIONS.off}
+        shadows={settings.shadows}
+        frameloop="demand"
+        onCreated={({ camera, invalidate }) => {
+          cameraRef.current = camera instanceof OrthographicCamera ? camera : null;
+          invalidateRef.current = invalidate;
+          reframe();
+        }}
+      >
+        <SceneLightRig preset={lightPreset} shadows={settings.shadows} shadowMapSizePx={settings.shadowMapSizePx} />
+        <ChristmasTreeScene layout={layout} shadows={settings.shadows} />
+      </Canvas>
+    </section>
+  );
+}

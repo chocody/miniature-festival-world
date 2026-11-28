@@ -21,7 +21,10 @@ const ALLOWED: Record<string, readonly string[]> = {
     "@/store/useWorldStore",
     "./creationTypes", // MFW-58: type-only (the streamed zone map)
     "./zoneClient",
+    "@/config/events/eventWorld.config", // MFW-100: per-event zone topology (type-only imports itself, see below)
   ],
+  // MFW-100: the per-event world table imports types only.
+  "src/config/events/eventWorld.config.ts": ["./types", "@/core/world/riverStretches"],
   // MFW-58: three-free zone ↔ stretch mapping; its frame import is type-only.
   "src/core/world/riverStretches.ts": ["@/config/world.config", "@/core/coordinates/endlessRiverFrame"],
   "src/core/world/zoneManager.ts": ["@/config/world.config"],
@@ -57,7 +60,7 @@ describe("world / zone import boundary", () => {
   });
 
   it("type-only modules have no value imports", () => {
-    for (const file of ["src/services/api/creationTypes.ts", "src/config/world.config.ts"]) {
+    for (const file of ["src/services/api/creationTypes.ts", "src/config/world.config.ts", "src/config/events/eventWorld.config.ts"]) {
       expect(read(file)).not.toMatch(/^import (?!type\b)/m);
     }
   });

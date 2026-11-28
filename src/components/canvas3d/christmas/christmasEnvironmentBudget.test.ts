@@ -1,0 +1,109 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { FrontSide, MeshStandardMaterial } from "three";
+import { CHRISTMAS_STAR_HEIGHT } from "@/config/events/christmas.scene.config";
+import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
+import {
+  CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS,
+  CHRISTMAS_PROP_BUDGET_LINES,
+  CHRISTMAS_PROP_IDS,
+  QUALITY_TIERS,
+  type RenderTier,
+} from "@/config/performance.config";
+import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
+import { growingTreeLayout, type GrowingTreeLayout } from "@/core/world/growingTreeLayout";
+import { countTriangles } from "../geometry";
+import { christmasTreeDrawCalls, createChristmasTreeAssets } from "./christmasTreeMeshes";
+
+const ASSETS = createChristmasTreeAssets(CHRISTMAS_TREE);
+const TRI = {
+  skirt: countTriangles(ASSETS.skirt.geometry),
+  crown: countTriangles(ASSETS.crown.geometry),
+  trunk: countTriangles(ASSETS.trunk.geometry),
+  star: countTriangles(ASSETS.star.geometry),
+  ground: countTriangles(ASSETS.ground.geometry),
+};
+
+const layoutOf = (n: number, b: number): GrowingTreeLayout =>
+  growingTreeLayout(CHRISTMAS_TREE, { bandCount: n, band: b }, ZONE_STREAM_LOAD_RADIUS, CHRISTMAS_STAR_HEIGHT);
+
+/** Main pass of the mounted window plus the prop lines (16.19 places the props). */
+function summary(layout: GrowingTreeLayout, tier: RenderTier) {
+  let drawCalls = christmasTreeDrawCalls(layout);
+  let triangles =
+    (layout.baseMounted ? TRI.trunk + TRI.ground : 0) +
+    (layout.crownMounted ? TRI.crown + TRI.star : 0) +
+    layout.skirtTierBaseYs.length * TRI.skirt;
+  for (const id of CHRISTMAS_PROP_IDS) {
+    const line = CHRISTMAS_PROP_BUDGET_LINES[id];
+    drawCalls += line.drawCalls;
+    triangles += line.instances * line.trianglesPerInstance[tier];
+  }
+  return { drawCalls, triangles };
+}
+
+function worst(tier: RenderTier) {
+  let out = { drawCalls: 0, triangles: 0 };
+  for (let n = 1; n <= 12; n++) {
+    for (let b = 1; b <= n; b++) {
+      const s = summary(layoutOf(n, b), tier);
+      out = { drawCalls: Math.max(out.drawCalls, s.drawCalls), triangles: Math.max(out.triangles, s.triangles) };
+    }
+  }
+  return out;
+}
+
+describe("Christmas environment budget (MFW-100)", () => {
+  it.each(QUALITY_TIERS)("EB1 %s: every window of 1..12 bands fits the budget", (tier) => {
+    const w = worst(tier);
+    expect(w.drawCalls).toBeLessThanOrEqual(CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS[tier].maxDrawCalls);
+    expect(w.triangles).toBeLessThanOrEqual(CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS[tier].maxTriangles);
+  });
+
+  it("EB2 the pinned worst case", () => {
+    expect(worst("HIGH")).toEqual({ drawCalls: 7, triangles: 5424 });
+    expect(worst("MEDIUM")).toEqual({ drawCalls: 7, triangles: 5424 });
+    expect(worst("LOW")).toEqual({ drawCalls: 7, triangles: 2724 });
+  });
+
+  it("EB3 tree draw calls do not depend on the band count", () => {
+    for (const n of [12, 50, 250]) {
+      expect(christmasTreeDrawCalls(layoutOf(n, n)), `N${n} b=N`).toBe(3);
+      expect(christmasTreeDrawCalls(layoutOf(n, 1)), `N${n} b=1`).toBe(3);
+      expect(christmasTreeDrawCalls(layoutOf(n, Math.ceil(n / 2))), `N${n} b=N/2`).toBe(1);
+    }
+    for (let n = 1; n <= CHRISTMAS_TREE.maxBands; n++) {
+      for (const b of [1, Math.ceil(n / 2), n]) {
+        expect(christmasTreeDrawCalls(layoutOf(n, b))).toBeLessThanOrEqual(CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS.LOW.maxDrawCalls - 2);
+      }
+    }
+  });
+
+  it("EB4 prop lines", () => {
+    expect(CHRISTMAS_PROP_IDS).toEqual(["gift_pile_01", "snowman_01"]);
+    expect(Object.isFrozen(CHRISTMAS_PROP_IDS)).toBe(true);
+    expect(CHRISTMAS_PROP_BUDGET_LINES).toEqual({
+      gift_pile_01: { instances: 1, drawCalls: 1, trianglesPerInstance: { HIGH: 1500, MEDIUM: 1500, LOW: 600 } },
+      snowman_01: { instances: 2, drawCalls: 1, trianglesPerInstance: { HIGH: 1500, MEDIUM: 1500, LOW: 600 } },
+    });
+    for (const id of CHRISTMAS_PROP_IDS) {
+      expect(Object.isFrozen(CHRISTMAS_PROP_BUDGET_LINES[id])).toBe(true);
+      expect(Object.isFrozen(CHRISTMAS_PROP_BUDGET_LINES[id].trianglesPerInstance)).toBe(true);
+    }
+    expect(Object.isFrozen(CHRISTMAS_PROP_BUDGET_LINES)).toBe(true);
+    expect(Object.isFrozen(CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS)).toBe(true);
+  });
+
+  it("EB5 triangles per mesh", () => {
+    expect(TRI).toEqual({ skirt: 48, crown: 240, trunk: 24, star: 36, ground: 48 });
+  });
+
+  it("EB6 every material is the one lit matte program", () => {
+    expect(ASSETS.materials).toHaveLength(4);
+    for (const m of ASSETS.materials) {
+      expect(m).toBeInstanceOf(MeshStandardMaterial);
+      expect([m.flatShading, m.vertexColors, m.toneMapped, m.transparent, m.side]).toEqual([false, false, true, false, FrontSide]);
+    }
+    expect(ASSETS.skirt.material).toBe(ASSETS.crown.material);
+  });
+});
