@@ -1,5 +1,6 @@
 import type { FestivalEventId } from "@/config/events/types";
 import { DEFAULT_KRATHONG_APPEARANCE, parseKrathongAppearance } from "./krathongAppearance";
+import { krathongDesignForAppearance } from "./krathongDesign";
 import { DEFAULT_ORNAMENT_APPEARANCE, parseOrnamentAppearance } from "./ornamentAppearance";
 import { DEFAULT_STAR_APPEARANCE, parseStarAppearance } from "./starAppearance";
 import type { AppearanceParseResult, EventAppearance, KrathongAppearance } from "./types";
@@ -35,4 +36,9 @@ export function defaultEventAppearance(eventId: FestivalEventId): EventAppearanc
  */
 export function isKrathongAppearance(a: EventAppearance): a is KrathongAppearance {
   return Object.prototype.hasOwnProperty.call(a, "base");
+}
+
+/** The design id of any event appearance: the krathong design (legacy default when absent) or the ornament / star `design`. */
+export function appearanceDesignId(a: EventAppearance): string {
+  return isKrathongAppearance(a) ? krathongDesignForAppearance(a) : a.design;
 }

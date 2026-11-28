@@ -139,6 +139,8 @@ export const HUD_GLYPH_COLORS = Object.freeze({
   skyLantern: Object.freeze({ body: LOOK_PALETTE.lanternGlow, stroke: LOOK_PALETTE.doorWood, flame: LOOK_PALETTE.flameCore }),
   // MFW-91: Find My row icon for Christmas. DRAFT art.
   ornament: Object.freeze({ body: LOOK_PALETTE.flowerCoral, cap: LOOK_PALETTE.flowerYellow, hook: LOOK_PALETTE.doorWood }),
+  // MFW-134: Find My row icon for New Year. DRAFT art.
+  star: Object.freeze({ fill: LOOK_PALETTE.lanternGlow, stroke: LOOK_PALETTE.doorWood }),
 });
 
 export type LookToneMappingId = "NEUTRAL" | "ACES_FILMIC" | "AGX";

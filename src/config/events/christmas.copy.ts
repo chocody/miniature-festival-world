@@ -108,4 +108,5 @@ export const CHRISTMAS_COPY: EventCopy = Object.freeze({
   }),
   findMyIcon: "ornament",
   create: Object.freeze({ start: "ประดับต้นคริสต์มาส", cancel: "กลับไปดูต้นคริสต์มาส" }),
+  countdown: null,
 });

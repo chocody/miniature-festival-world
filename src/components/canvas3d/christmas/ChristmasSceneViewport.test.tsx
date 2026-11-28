@@ -1,12 +1,14 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrthographicCamera } from "three";
 import { SCENE_CAMERA_ZOOM } from "@/config/camera.config";
-import { CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
-import { CHRISTMAS_STAR_HEIGHT } from "@/config/events/christmas.scene.config";
+import { CHRISTMAS_STAR_HEIGHT, CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { PINCH_ZOOM_MAX, PINCH_ZOOM_MIN } from "@/config/interaction.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
+import { ORNAMENT_DEFAULT_DESIGN } from "@/config/ornamentDesigns.config";
+import type { CustomizeViewControl } from "@/core/interaction";
 import { bandHeight } from "@/core/world/growingTree";
 import { growingTreeLayout } from "@/core/world/growingTreeLayout";
 import type { TravelDirection } from "@/services/api/zonePagination";
@@ -14,6 +16,7 @@ import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
 import { INITIAL_WORLD_STATE, useWorldStore } from "@/store/useWorldStore";
 import { CHRISTMAS_CAMERA_OFFSET } from "./christmasCamera";
+import { christmasHeroPosition } from "./christmasHero";
 import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
 import type { ChristmasTreeAssets } from "./christmasTreeMeshes";
 import { ChristmasSceneViewport } from "./ChristmasSceneViewport";
@@ -58,6 +61,9 @@ vi.mock("@react-three/fiber", async () => {
     useThree: (selector: (state: { invalidate: () => void }) => unknown) => selector({ invalidate: noop }),
   };
 });
+
+const loader = vi.hoisted(() => ({ load: vi.fn(() => new Promise<never>(() => {})) }));
+vi.mock("@/components/models/christmas/ornamentDesignLoader", () => ({ loadOrnamentDesign: loader.load }));
 
 const pagination = vi.hoisted(() => ({
   setStreamRadius: vi.fn(),
@@ -122,6 +128,7 @@ beforeEach(() => {
   spring.api.set = vi.fn();
   spring.api.start = vi.fn();
   spring.api.stop = vi.fn();
+  loader.load.mockClear();
   created.assets.length = 0;
   r3f.camera = null;
 });
@@ -338,5 +345,60 @@ describe("ChristmasSceneViewport tree camera (MFW-103)", () => {
     rerender(<ChristmasSceneViewport mode="CUSTOMIZE" />);
     expectCameraAtHero(focusYOf(12));
     expect(camera().zoom).toBe(SCENE_CAMERA_ZOOM);
+  });
+
+  it("CV20 (MFW-103 × MFW-106) the settled CUSTOMIZE camera looks along the hero axis: christmasHeroPosition is on it", () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    useWorldStore.setState({ zoneCount: 12, currentZoneId: 9 });
+    const { rerender } = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    const el = section();
+    stubCapture(el);
+    drag(el, 80, -30);
+    rerender(<ChristmasSceneViewport mode="CUSTOMIZE" />);
+    const focusY = focusYOf(12, 9);
+    const c = camera().position;
+    const [hx, hy, hz] = christmasHeroPosition(focusY);
+    // camera − focus and hero − focus are parallel (zero cross product) and point the same way.
+    const a = [c.x, c.y - focusY, c.z];
+    const b = [hx, hy - focusY, hz];
+    const cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    for (const v of cross) expect(Math.abs(v)).toBeLessThanOrEqual(EPS);
+    expect(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).toBeGreaterThan(0);
+    expect(camera().zoom).toBe(SCENE_CAMERA_ZOOM);
+  });
+});
+
+const HERO = 'primitive[name="christmas-hero-ornament"]';
+
+describe("ChristmasSceneViewport hero (MFW-106)", () => {
+  it("VP1 only CUSTOMIZE renders the hero", () => {
+    const a = render(<ChristmasSceneViewport mode="CUSTOMIZE" />);
+    expect(a.container.querySelectorAll(HERO)).toHaveLength(1);
+    a.unmount();
+    for (const mode of ["WORLD_EXPLORE", null] as const) {
+      const b = render(<ChristmasSceneViewport mode={mode} />);
+      expect(b.container.querySelectorAll(HERO)).toHaveLength(0);
+      b.unmount();
+    }
+  });
+
+  it("VP2 the view ref gets a handle that does nothing outside CUSTOMIZE", () => {
+    const ref = createRef<CustomizeViewControl>();
+    const { container } = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" viewControlRef={ref} />);
+    expect(ref.current).not.toBeNull();
+    expect(() => {
+      ref.current!.rotate(1);
+      ref.current!.zoom(1);
+    }).not.toThrow();
+    expect(container.querySelectorAll(HERO)).toHaveLength(0);
+  });
+
+  it("VP3 heroDesign picks the loaded design, default ORNAMENT_DEFAULT_DESIGN", () => {
+    render(<ChristmasSceneViewport mode="CUSTOMIZE" heroDesign="gift_01" />);
+    expect(loader.load).toHaveBeenCalledWith("gift_01", "full");
+    cleanup();
+    loader.load.mockClear();
+    render(<ChristmasSceneViewport mode="CUSTOMIZE" />);
+    expect(loader.load).toHaveBeenCalledWith(ORNAMENT_DEFAULT_DESIGN, "full");
   });
 });

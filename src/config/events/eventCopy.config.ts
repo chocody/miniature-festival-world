@@ -5,8 +5,9 @@ import type { FlowState } from "@/core/flow";
 import type { RitualErrorKind } from "@/core/ritual/ritualStateMachine";
 import { CHRISTMAS_COPY } from "./christmas.copy";
 import { LOY_KRATHONG_COPY } from "./loyKrathong.copy";
+import { NEW_YEAR_COPY } from "./newYear.copy";
 
-export type EventFindMyIconId = "krathong" | "ornament";
+export type EventFindMyIconId = "krathong" | "ornament" | "star";
 export interface EventCustomizerCopy {
   readonly panelLabel: string;
   readonly designGroupLabel: string;
@@ -92,6 +93,13 @@ export interface EventCreateCopy {
   readonly start: string;
   readonly cancel: string;
 }
+/** `{days}`, `{time}` and `{seconds}` are placeholders the countdown UI (17.21) fills; this card only stores the strings. */
+export interface EventCountdownCopy {
+  readonly chip: string;
+  readonly finalMinute: string;
+  readonly thaiTimeNote: string;
+  readonly greeting: string;
+}
 export interface EventCopy {
   readonly flowSteps: Readonly<Record<FlowState, FlowStepCopy>>;
   readonly customizer: EventCustomizerCopy;
@@ -105,15 +113,18 @@ export interface EventCopy {
   readonly zoneNav: EventZoneNavCopy;
   readonly findMyIcon: EventFindMyIconId;
   readonly create: EventCreateCopy;
+  /** `null` = the event has no countdown. */
+  readonly countdown: EventCountdownCopy | null;
 }
 
 /**
  * One entry per event; adding an event = one `<event>.copy.ts` file + one row here. An event without a row falls back to Loy
- * (today's behaviour; New Year gets its row in 17.9).
+ * (today's behaviour, e.g. Songkran).
  */
 export const EVENT_COPY: Readonly<Partial<Record<FestivalEventId, EventCopy>>> = Object.freeze({
   loy_krathong: LOY_KRATHONG_COPY,
   christmas: CHRISTMAS_COPY,
+  new_year: NEW_YEAR_COPY,
 });
 
 export function getEventCopy(eventId: FestivalEventId | null): EventCopy {
