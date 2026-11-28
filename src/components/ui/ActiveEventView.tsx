@@ -1,17 +1,31 @@
 import { describeFestivalWindow, type ActiveEventResolution } from "@/core/events";
+import type { PreviewChooserModel } from "@/core/events/previewChooser";
 import { FlowRoot } from "./FlowRoot";
 import { NoActiveEventScreen } from "./NoActiveEventScreen";
+import { PreviewEventChooser } from "./PreviewEventChooser";
 
 export interface ActiveEventViewProps {
   readonly resolution: ActiveEventResolution;
+  /** Non-null only off production (MFW-155). */
+  readonly chooser?: PreviewChooserModel | null;
 }
 
 /** Opens straight into the active event, or the calm screen when none is on (MFW-53). */
-export function ActiveEventView({ resolution }: ActiveEventViewProps) {
-  if (resolution.kind === "active") return <FlowRoot eventId={resolution.eventId} />;
+export function ActiveEventView({ resolution, chooser = null }: ActiveEventViewProps) {
+  const picker = chooser === null ? null : <PreviewEventChooser chooser={chooser} />;
+  // Active: the chooser is rendered inside FlowRoot's HUD corner column (shares the overlay stacking context, so
+  // panels and dialogs cover it). It is a server-rendered node passed as a prop, so no client file imports it.
+  if (resolution.kind === "active") return <FlowRoot eventId={resolution.eventId} chooser={picker} />;
   return (
-    <NoActiveEventScreen
-      festival={resolution.nearest === null ? null : describeFestivalWindow(resolution.nearest)}
-    />
+    <>
+      <NoActiveEventScreen
+        festival={resolution.nearest === null ? null : describeFestivalWindow(resolution.nearest)}
+      />
+      {picker !== null && (
+        <div className="fixed top-[max(var(--spacing-gutter),env(safe-area-inset-top))] left-[max(var(--spacing-gutter),env(safe-area-inset-left))] z-10">
+          {picker}
+        </div>
+      )}
+    </>
   );
 }

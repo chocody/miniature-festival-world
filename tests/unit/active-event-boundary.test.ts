@@ -3,7 +3,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ACTIVE_EVENT_OVERRIDE, ACTIVE_EVENT_OVERRIDE_ENV } from "../../src/config/activeEvent.config";
-import { resolveServerActiveEvent } from "../../src/services/api/activeEvent";
+import { PREVIEW_EVENT_QUERY_PARAM } from "../../src/config/previewEventChooser.config";
+import { resolvePageActiveEvent, resolveServerActiveEvent } from "../../src/services/api/activeEvent";
 import { E2E_EVENT_ID } from "../e2e/fixtures/zoneFixtures";
 
 const STATIC_IMPORT = /(?:^|[\n;])\s*(import|export)\s+([^;"']*?)\s*from\s*["']([^"']+)["']/g;
@@ -76,6 +77,9 @@ describe("active event boundary", () => {
       "src/app/page.tsx",
       "src/components/ui/ActiveEventView.tsx",
       "src/components/ui/NoActiveEventScreen.tsx",
+      "src/components/ui/PreviewEventChooser.tsx",
+      "src/config/previewEventChooser.config.ts",
+      "src/core/events/previewChooser.ts",
     ]) {
       expect(read(f).trimStart().startsWith('"use client"')).toBe(false);
     }
@@ -103,7 +107,7 @@ describe("active event boundary", () => {
     expect(resolveServerActiveEvent(t)).toMatchObject({ kind: "active", eventId: "christmas" });
   });
 
-  it("the override comes only from env and the constant, never from the request", () => {
+  it("the resolver never reads the request itself", () => {
     expect(read("src/services/api/activeEvent.ts")).not.toMatch(
       /next\/headers|cookies\(|headers\(|searchParams|nextUrl|Request\b/,
     );
@@ -127,6 +131,9 @@ describe("active event boundary", () => {
     const reached = new Set([...seen].map(rel));
     expect(reached.has("src/services/api/activeEvent.ts")).toBe(false);
     expect(reached.has("src/config/activeEvent.config.ts")).toBe(false);
+    expect(reached.has("src/components/ui/PreviewEventChooser.tsx")).toBe(false);
+    expect(reached.has("src/core/events/previewChooser.ts")).toBe(false);
+    for (const f of clientFiles) expect(readFileSync(f, "utf8"), rel(f)).not.toContain("PreviewEventChooser");
     expect(reached.has("src/components/ui/FlowRoot.tsx")).toBe(true);
     expect(reached.has("src/services/api/zoneClient.ts")).toBe(true);
   });
@@ -139,5 +146,51 @@ describe("active event boundary", () => {
 
   it("e2e active event matches the override", () => {
     expect(E2E_EVENT_ID).toBe(ACTIVE_EVENT_OVERRIDE);
+  });
+
+  it("AEB1 production ignores the query and renders no chooser", async () => {
+    const t = Date.parse("2026-12-01T12:00:00+07:00");
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv(ACTIVE_EVENT_OVERRIDE_ENV, "christmas");
+    expect(await resolvePageActiveEvent(t, Promise.resolve({ event: "christmas" }))).toEqual({
+      resolution: { kind: "active", eventId: ACTIVE_EVENT_OVERRIDE, source: "override" },
+      chooser: null,
+    });
+  });
+
+  it("AEB2 preview honours the query", async () => {
+    const t = Date.parse("2026-12-01T12:00:00+07:00");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv(ACTIVE_EVENT_OVERRIDE_ENV, "");
+    const r = await resolvePageActiveEvent(t, Promise.resolve({ event: "christmas" }));
+    expect(r.resolution).toMatchObject({ kind: "active", eventId: "christmas" });
+    expect(r.chooser).not.toBeNull();
+  });
+
+  it("AEB3 unknown ids fail closed", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const r = await resolvePageActiveEvent(Date.now(), Promise.resolve({ event: "nope" }));
+    expect(r.resolution.kind).toBe("none");
+  });
+
+  it("AEB4 only page.tsx reads the query", () => {
+    const importers = ["src/app/page.tsx", "src/services/api/createCreation.ts"];
+    const reading = importers.filter((f) => read(f).includes("searchParams") && read(f).includes("resolvePageActiveEvent"));
+    expect(reading).toEqual(["src/app/page.tsx"]);
+    expect(read("src/services/api/createCreation.ts")).not.toMatch(/searchParams|resolvePageActiveEvent/);
+  });
+
+  it("AEB6 docs/ci.md explains preview links per festival", () => {
+    const doc = read("docs/ci.md");
+    expect(doc).toContain("## Preview links per festival");
+    expect(doc).toContain("?event=christmas");
+    expect(doc).toContain("?event=loy_krathong");
+  });
+
+  it("AEB7 the query param is not public", () => {
+    expect(PREVIEW_EVENT_QUERY_PARAM).toBe("event");
+    for (const f of ["src/components/ui/PreviewEventChooser.tsx", "src/config/previewEventChooser.config.ts", "src/core/events/previewChooser.ts"]) {
+      expect(read(f), f).not.toMatch(/NEXT_PUBLIC|process\.env/);
+    }
   });
 });

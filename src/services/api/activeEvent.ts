@@ -1,6 +1,8 @@
 import { ACTIVE_EVENT_OVERRIDE, ACTIVE_EVENT_OVERRIDE_ENV } from "@/config/activeEvent.config";
 import { FESTIVAL_EVENT_IDS, type FestivalEventId } from "@/config/events/types";
+import { PREVIEW_EVENT_QUERY_PARAM } from "@/config/previewEventChooser.config";
 import { findNearestWindow, resolveActiveEvent, type ActiveEventResolution } from "@/core/events";
+import { listPreviewChooserOptions, type PreviewChooserModel } from "@/core/events/previewChooser";
 import { isProductionDeployment, type BackendEnv } from "./creationRepositoryFactory";
 
 export interface ServerActiveEventDeps {
@@ -20,17 +22,52 @@ export function selectActiveEventOverride(env: BackendEnv, constantOverride: Fes
 }
 
 /**
- * The ONE resolver the page and POST /api/creations share (MFW-53, MFW-88). Server-only: never import from a
- * "use client" module. Precedence: env (non-production only) > code constant > date. Unknown ids fail closed.
+ * The resolver POST /api/creations and the page share (MFW-53, MFW-88). Server-only: never import from a
+ * "use client" module. It never sees a request choice.
+ * Precedence: non-production: env > code constant > date; production: code constant > date (env ignored).
+ * Unknown ids fail closed. The page alone adds a request choice off production, through `resolvePageActiveEvent`.
  */
 export function resolveServerActiveEvent(nowMs: number, deps: ServerActiveEventDeps = {}): ActiveEventResolution {
   const env = deps.env ?? process.env;
   const constantOverride = "constantOverride" in deps ? (deps.constantOverride ?? null) : ACTIVE_EVENT_OVERRIDE;
-  const selected = selectActiveEventOverride(env, constantOverride);
+  return resolveSelected(nowMs, selectActiveEventOverride(env, constantOverride));
+}
+
+function resolveSelected(nowMs: number, selected: string | null): ActiveEventResolution {
   if (selected !== null && !(FESTIVAL_EVENT_IDS as readonly string[]).includes(selected)) {
     return { kind: "none", nearest: findNearestWindow(nowMs) };
   }
   return resolveActiveEvent(nowMs, { override: selected as FestivalEventId | null });
+}
+
+export type PageSearchParams = Readonly<Record<string, string | string[] | undefined>>;
+
+export interface PageActiveEvent {
+  readonly resolution: ActiveEventResolution;
+  /** null on production: the page renders no chooser. */
+  readonly chooser: PreviewChooserModel | null;
+}
+
+/**
+ * The page's resolver (MFW-155). Production never awaits `query`. Off production the order is
+ * query > env override > code constant > date; an invalid query fails closed and never falls back.
+ */
+export async function resolvePageActiveEvent(
+  nowMs: number,
+  query: Promise<PageSearchParams>,
+  deps: ServerActiveEventDeps = {},
+): Promise<PageActiveEvent> {
+  const env = deps.env ?? process.env;
+  if (isProductionDeployment(env)) return { resolution: resolveServerActiveEvent(nowMs, deps), chooser: null };
+  const raw = (await query)[PREVIEW_EVENT_QUERY_PARAM];
+  let resolution: ActiveEventResolution;
+  if (raw === undefined || raw === "") resolution = resolveServerActiveEvent(nowMs, deps);
+  else if (typeof raw !== "string") resolution = { kind: "none", nearest: findNearestWindow(nowMs) };
+  else resolution = resolveSelected(nowMs, raw);
+  return {
+    resolution,
+    chooser: { options: listPreviewChooserOptions(resolution.kind === "active" ? resolution.eventId : null) },
+  };
 }
 
 export function isServerActiveEvent(eventId: FestivalEventId, nowMs: number, deps: ServerActiveEventDeps = {}): boolean {
