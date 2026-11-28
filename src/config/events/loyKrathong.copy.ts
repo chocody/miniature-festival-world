@@ -39,4 +39,5 @@ export const LOY_KRATHONG_COPY: EventCopy = Object.freeze({
   zoneNav: Object.freeze({ ...ZONE_NAV_COPY, vertical: null }),
   findMyIcon: "krathong",
   create: CREATE_ENTRY_COPY,
+  countdown: null,
 });

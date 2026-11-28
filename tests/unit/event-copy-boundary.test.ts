@@ -14,6 +14,7 @@ describe("per-event copy import boundary (MFW-91)", () => {
     "src/config/events/eventCopy.config.ts",
     "src/config/events/loyKrathong.copy.ts",
     "src/config/events/christmas.copy.ts",
+    "src/config/events/newYear.copy.ts",
     "src/components/ui/EventCopyContext.tsx",
   ];
 

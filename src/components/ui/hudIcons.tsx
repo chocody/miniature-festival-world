@@ -126,6 +126,16 @@ export function OrnamentIcon({ className }: HudIconProps): JSX.Element {
   );
 }
 
+/** MFW-134: a five-point star (the New Year Find My icon). DRAFT art. */
+export function StarIcon({ className }: HudIconProps): JSX.Element {
+  const { fill, stroke } = HUD_GLYPH_COLORS.star;
+  return (
+    <Svg glyph="star" className={className}>
+      <path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z" fill={fill} stroke={stroke} strokeWidth="1.5" />
+    </Svg>
+  );
+}
+
 /** Per-event Find My row icon (MFW-91). The exhaustive switch makes a new icon id a type error until it is drawn. */
 export function FindMyIcon({ icon, className }: HudIconProps & { readonly icon: EventFindMyIconId }): JSX.Element {
   switch (icon) {
@@ -133,6 +143,8 @@ export function FindMyIcon({ icon, className }: HudIconProps & { readonly icon: 
       return <KrathongIcon className={className} />;
     case "ornament":
       return <OrnamentIcon className={className} />;
+    case "star":
+      return <StarIcon className={className} />;
     default: {
       const unreachable: never = icon;
       return unreachable;
