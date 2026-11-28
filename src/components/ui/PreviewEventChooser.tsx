@@ -7,9 +7,9 @@ export interface PreviewEventChooserProps {
 }
 
 export const PREVIEW_EVENT_CHOOSER_CLASSES: Readonly<{ root: string; summary: string; menu: string }> = Object.freeze({
-  root: "relative",
+  root: "relative w-11",
   summary:
-    "inline-flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-full border border-line bg-paper px-3 text-caption font-semibold text-ink shadow-float [&::-webkit-details-marker]:hidden",
+    "inline-flex min-h-11 min-w-11 w-max cursor-pointer list-none items-center justify-center rounded-full border border-line bg-paper px-3 text-caption font-semibold text-ink shadow-float [&::-webkit-details-marker]:hidden",
   menu: "absolute top-full left-0 z-10 mt-2 flex w-max flex-col gap-2 rounded-card bg-veil p-2 shadow-float",
 });
 
