@@ -10,8 +10,9 @@ import { CREASE_DEG } from "./krathong-models.designs.mjs";
  * @typedef {"body" | "cap" | "bow" | "cuff" | "ribbon" | "hat" | "scarf" | "eye" | "button" | "nose" | "sage" | "cream" | "terracotta" | "mustard"} OrnamentRegion
  * @typedef {{ region: OrnamentRegion, color: string, shape: import("./krathong-models-lib.mjs").Shape }} OrnamentRule
  * @typedef {import("./christmas-models-lib.mjs").OrnamentFrame} OrnamentFrame
- * @typedef {{ id: string, sourceFile: string, referenceImage: string, hook: boolean, rules: OrnamentRule[],
+ * @typedef {{ id: string, sourceId?: string, sourceFile: string, referenceImage: string, hook: boolean, rules: OrnamentRule[],
  *   frame?: OrnamentFrame, lods?: ("full" | "medium" | "low")[] }} OrnamentDesignSpec
+ *   sourceId: decimated source basename; default id
  *   hook: write extras.ornamentHook = [0, max y, 0] (the hanging point at the top of the bbox centre axis)
  *   frame: rotate the source so that +Y = up and +Z = out before the rules run (none = no rotation)
  *   lods: the LODs built for this design (default: all of the pack's LODs)
