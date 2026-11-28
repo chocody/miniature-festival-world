@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FESTIVAL_EVENT_IDS } from "@/config/events/types";
-import { defaultEventAppearance, isKrathongAppearance, parseEventAppearance } from "./appearanceRegistry";
+import { appearanceDesignId, defaultEventAppearance, isKrathongAppearance, parseEventAppearance } from "./appearanceRegistry";
+import { KRATHONG_DEFAULT_DESIGN } from "@/config/krathongDesigns.config";
 import { DEFAULT_KRATHONG_APPEARANCE, parseKrathongAppearance } from "./krathongAppearance";
 import { DEFAULT_ORNAMENT_APPEARANCE, parseOrnamentAppearance } from "./ornamentAppearance";
 import { DEFAULT_STAR_APPEARANCE, parseStarAppearance } from "./starAppearance";
@@ -72,5 +73,16 @@ describe("defaultEventAppearance / isKrathongAppearance", () => {
     expect(isKrathongAppearance(DEFAULT_KRATHONG_APPEARANCE)).toBe(true);
     expect(isKrathongAppearance(DEFAULT_ORNAMENT_APPEARANCE)).toBe(false);
     expect(isKrathongAppearance(DEFAULT_STAR_APPEARANCE)).toBe(false);
+  });
+});
+
+describe("appearanceDesignId (MFW-106)", () => {
+  it("AR1b returns the design of a krathong, a legacy krathong, an ornament and a star appearance", () => {
+    expect(appearanceDesignId(DEFAULT_KRATHONG_APPEARANCE)).toBe(DEFAULT_KRATHONG_APPEARANCE.design);
+    const { design: _design, ...legacy } = DEFAULT_KRATHONG_APPEARANCE;
+    void _design;
+    expect(appearanceDesignId(legacy)).toBe(KRATHONG_DEFAULT_DESIGN);
+    expect(appearanceDesignId({ design: "gift_01" })).toBe("gift_01");
+    expect(appearanceDesignId(DEFAULT_STAR_APPEARANCE)).toBe(DEFAULT_STAR_APPEARANCE.design);
   });
 });

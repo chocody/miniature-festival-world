@@ -84,6 +84,17 @@ describe("christmas scene import graph (MFW-100)", () => {
     }
   });
 
+  it("IG4 the hero ornament, its model and the hero view control are in the walk (MFW-106)", () => {
+    const files = [...reachable(ENTRY)].map(rel);
+    for (const f of [
+      "src/components/models/christmas/OrnamentModel.tsx",
+      "src/components/canvas3d/christmas/ChristmasHeroOrnament.tsx",
+      "src/core/interaction/heroView.ts",
+    ]) {
+      expect(files).toContain(f);
+    }
+  });
+
   it("IG2 no reached file holds the river canvas marker; the river scene does", () => {
     for (const f of reachable(ENTRY)) {
       expect({ f: rel(f), marker: readFileSync(f, "utf8").includes(CHRISTMAS_E2E_RIVER_CHUNK_MARKER) }).toEqual({ f: rel(f), marker: false });
