@@ -5,6 +5,7 @@ import type { CoordMode } from "@/core/coordinates/types";
 export const EVENT_COORD_MODES: Readonly<Partial<Record<FestivalEventId, CoordMode>>> = Object.freeze({
   loy_krathong: "SPLINE_PATH",
   christmas: "CYLINDRICAL_SURFACE",
+  new_year: "PLANAR_ZONE",
 });
 
 export function coordModeForEvent(eventId: FestivalEventId): CoordMode | null {
