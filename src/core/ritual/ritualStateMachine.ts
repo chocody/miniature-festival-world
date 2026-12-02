@@ -1,12 +1,21 @@
 import type { NormalizedCylindricalCoord } from "@/core/coordinates/CylindricalCoord";
+import type { PlanarZoneCoord } from "@/core/coordinates/PlanarGridCoord";
 import type { PersistableCoord } from "@/core/coordinates/types";
 import type { RiverSpot } from "@/core/world/riverCollision";
 
 export type RitualPhase = "IDLE" | "RELEASING" | "RELEASED";
 /** A lattice slot of the growing tree (snapped, parametric): the hang target. Never a world position (A). */
 export type TreeSlot = NormalizedCylindricalCoord;
-/** Where a creation lands: a river spot (Loy) or a tree slot (Christmas). */
-export type RitualSpot = RiverSpot | TreeSlot;
+/** A star slot of the sky (snapped, parametric). Never a world position (A). */
+export type SkySlot = PlanarZoneCoord;
+/** Where a creation lands: a river spot (Loy), a tree slot (Christmas) or a sky slot (New Year). */
+export type RitualSpot = RiverSpot | TreeSlot | SkySlot;
+export function isSkySlot(spot: RitualSpot): spot is SkySlot {
+  return "mode" in spot && spot.mode === "PLANAR_ZONE";
+}
+export function isRiverSpot(spot: RitualSpot): spot is RiverSpot {
+  return !("mode" in spot);
+}
 export function isTreeSlot(spot: RitualSpot): spot is TreeSlot {
   return "mode" in spot && spot.mode === "CYLINDRICAL_SURFACE";
 }
@@ -14,7 +23,8 @@ export function isTreeSlot(spot: RitualSpot): spot is TreeSlot {
 export type ReleaseOrigin =
   | { readonly kind: "pier" } // the release button: the event's default candidate
   | { readonly kind: "drop"; readonly candidate: RiverSpot }
-  | { readonly kind: "hang"; readonly candidate: TreeSlot }; // a tap on the tree (16.21)
+  | { readonly kind: "hang"; readonly candidate: TreeSlot } // a tap on the tree (16.21)
+  | { readonly kind: "send"; readonly candidate: SkySlot }; // a flick or the ส่งดาว button, at the ghost (17.16)
 export const RITUAL_ERROR_KINDS = Object.freeze([
   "network",
   "timeout",
@@ -29,7 +39,7 @@ export type RitualErrorKind = (typeof RITUAL_ERROR_KINDS)[number];
 export interface RitualError {
   readonly kind: RitualErrorKind;
 }
-export type RitualHint = "DROP_ON_WATER" | "TAP_ON_TREE";
+export type RitualHint = "DROP_ON_WATER" | "TAP_ON_TREE" | "FLICK_TO_SKY";
 
 /** What the client keeps of a saved creation: public, parametric, no wish text (invariant C). */
 export interface SavedRelease {

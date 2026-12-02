@@ -1,7 +1,8 @@
-# Owner-supplied models (krathong MFW-65 / MFW-76, house MFW-66, ornaments MFW-101, MFW-124)
+# Owner-supplied models (krathong MFW-65 / MFW-76, house MFW-66, ornaments MFW-101, MFW-124, wish stars MFW-139)
 
 Sections 1–9: the krathong designs (MFW-65 / MFW-76, backlog 13.1 / 13.7). Section 10: the riverside house (MFW-66, backlog 13.2). Section 11: the
 design picker (MFW-78). Section 12: the Christmas ornaments (MFW-101, backlog 16.15). Section 13: ornaments part 2 and props (MFW-124, backlog 16.38).
+Section 14: the New Year wish stars (MFW-139, backlog 17.14).
 
 The krathong is drawn from owner-supplied 3D models instead of the procedural parts. Each model is decimated **once,
 offline** into three levels of detail and coloured by a committed, deterministic Node script with pastel vertex colours by
@@ -643,3 +644,86 @@ frame (bbox centre at the origin, bounding radius `ORNAMENT_MODEL_RADIUS`) and a
 snowman medium and low on the top row, gift pile medium and low below). Thumbnails for all six designs are written to `public/ui/ornament-designs/`.
 
 **Deviation (same as §12i):** the customize-view screenshots wait for the customizer (16.20); these are harness renders under the Loy presets.
+
+## 14. New Year wish stars (MFW-139, backlog 17.14)
+
+The three star designs of `STAR_DESIGN_IDS` (`src/config/starDesigns.config.ts`) get geometry behind one design-source
+registry, `STAR_DESIGN_SOURCES` in `src/config/starModels.config.ts` (three-free): `star_classic_01` is a GLB from the
+owner's model, `star_sparkle_01` and `star_comet_01` are procedural until the owner supplies models (supplying one flips its
+entry to `glb`; nothing else changes). Nothing is mounted in the app: the sky is 17.13, the picker 17.15. Every art value is
+DRAFT (owner review, open question 86 / N3).
+
+### 14a. star_classic_01: the owner's star_01, recoloured gold
+
+- **Sources:** the decimated `assets/christmas/decimated/star_01.<lod>.glb` of §12c (owner file `model-1.glb`, sha256 in §12a),
+  reused in place: no new decimation, no new file under `assets/`.
+- **Pipeline:** the unchanged 16.15 `buildOrnamentLod` (§12d–§12f) with one rule, body `#DDAC56` `any` (DRAFT gold: the
+  MFW-76 marigold yellow, `MARIGOLD.YELLOW` in `scripts/krathong-models.designs.mjs`), `hook: false` (no `meshes[0].extras`),
+  no `frame` (star_01 already has +Y up and faces ±Z, §12f).
+- **Pipeline additions (Christmas and krathong outputs stay byte-identical):** a design may name its decimated source with
+  `sourceId` (default `id`; `scripts/model-pack-cli.mjs`), and `buildOrnamentLod(bytes, design, lod, { generator })` writes its
+  own `asset.generator` (default `mfw scripts/christmas-models.mjs`). The New Year pack writes `mfw scripts/new-year-models.mjs`.
+- **Data:** `scripts/new-year-models.designs.mjs` (`STAR_CLASSIC_GOLD`, `NEW_YEAR_MODEL_DESIGNS`).
+- **Outputs:** `public/models/new-year/star_classic_01.<lod>.glb`: the owner geometry of `public/models/christmas/star_01.<lod>.glb`
+  with the gold colour (NA8).
+
+| LOD | Triangles | Vertices | Bytes |
+|---|---|---|---|
+| full | 4 000 | 2 021 | 81 524 |
+| medium | 400 | 211 | 9 236 |
+| low | 100 | 99 | 4 292 |
+
+### 14b. star_sparkle_01 and star_comet_01: procedural
+
+Built at runtime by `src/core/customization/starMeshData.ts` (pure, no three, React or randomness) in the design-body
+contract (`DesignMeshData`: positions, smooth normals, linear RGBA vertex colours, uint16 indices). No GLB is committed.
+
+- **Pillow star** (`buildPillowStarMeshData`): an outline of 2·points·edgeSegments vertices at z = 0 (tips at radius 1 from
+  `firstTipDeg`, valleys at `innerRatio` halfway between, straight edges split into `edgeSegments`); rings j = 1…rings are the
+  outline scaled by s = j/rings at z = ±depthRatio·√(1 − s²), sharing the outer ring; centres (0, 0, ±depthRatio) fan to ring 1.
+  A closed solid, CCW seen from outside; triangles 4·points·edgeSegments·(2·rings − 1).
+- **Comet tail** (`buildCometTailMeshData`): a lathe cone (`buildLatheMeshData`) of radius radiusRatio·(1 − t)² along
+  lengthRatio from the head centre, turned so that its axis points to `directionDeg` in the XY plane; triangles 2·segments·rings.
+- **Design body** (`buildStarDesignMeshData`): head (+ tail for the comet, `mergeMeshData`) → bbox centre at the origin,
+  bounding radius `STAR_MODEL_RADIUS` (`normaliseToModelRadius`, the TS twin of `normaliseToBoundingRadius`) → area-weighted
+  smooth normals → head vertices get `color`, tail vertices `tail.color`.
+
+| Design | DRAFT shape (ratios to a tip radius of 1) | Colours | Triangles full / medium / low | GLB bytes if written (full / medium / low) |
+|---|---|---|---|---|
+| `star_sparkle_01` | 4 points, innerRatio 0.3, depthRatio 0.25, first tip 90°; detail {8,8} / {2,3} / {1,2} | `#F2D585` (look `flowerYellow`) | 1 920 / 160 / 48 | 39 292 / 4 076 / 1 836 |
+| `star_comet_01` | head 5 points, innerRatio 0.5, depthRatio 0.3, first tip 90°, detail {6,6} / {2,2} / {1,2}; tail lengthRatio 1.8, radiusRatio 0.3, direction 270°, detail {16,6} / {8,3} / {6,2} | head `#EBDFC4` (look `flowerCream`), tail `#ACC3C7` (look `waterLight`) | 1 512 / 168 / 84 | 31 248 / 4 360 / 2 676 |
+
+The tail points to 270° (the lower valley of the head) because stars are flicked upward (N4). The byte column is the size
+`writeGlb` gives the in-memory build of the shot script; nothing is served.
+
+### 14c. Registry, budgets and commands
+
+- `STAR_DESIGN_SOURCES` (`glb` / `procedural`, `fallbackColor` = the main colour), `STAR_GLB_DESIGN_IDS`,
+  `STAR_PROCEDURAL_DESIGN_IDS`, `starDesignUrl` (null for a procedural design), `STAR_PROCEDURAL_SHAPES`.
+- LODs, triangle guards (DRAFT 4 000 / 400 / 100), asset budget, model radius (1), the design-body material and the thumbnail
+  size and byte guard alias the ornament config (§12): neither the plan nor `performance.config.ts` has star numbers yet. With
+  400 mounted stars 17.13 may need lower medium and low guards.
+- Commands: `node scripts/new-year-models.mjs [--design <id>] [--check]` (exit 0 / 1 differs / 2 usage or missing source) and
+  `node scripts/star-model-shots.mjs` (Node ≥ 22.15; it loads `starMeshData.ts` through a Node `registerHooks` resolver and
+  type stripping; honours `PW_CHROMIUM_PATH`).
+- Tests: `src/config/starModels.config.test.ts` (SR), `src/core/customization/starMeshData.test.ts` (SM),
+  `tests/unit/new-year-model-assets.test.ts` (NA), `tests/unit/star-design-thumbnails.test.ts` (ST).
+
+### 14d. Screenshots and thumbnails
+
+`node scripts/star-model-shots.mjs` renders with the §12i harness (same page, camera, material and tone mapping) under the
+Loy NIGHT preset only (New Year is night-only, N6 / open question 89):
+
+- `docs/design/screenshots/mfw-139/<id>-hero-night.png` (390 × 844, DPR 1), one per design at the full LOD;
+- `docs/design/screenshots/mfw-139/stars-lod-sheet-night.png` (800 × 800, hero camera; rows = classic, sparkle, comet; columns =
+  full, medium, low);
+- `public/ui/star-designs/<id>.png` (112 × 112), cropped from the NIGHT heroes like MFW-78 (`THUMBNAIL_CROP` of §12i);
+- `docs/design/screenshots/mfw-139/thumbnails-sheet.png` (336 × 112): the three thumbnails in a row in design order.
+
+**Deviation:** these are harness renders under the Loy NIGHT preset; the customize-view shots come in 17.15 (and the New
+Year look in 17.11).
+
+### 14e. Licence
+
+`star_classic_01` and its thumbnail are the owner's Hunyuan3D star_01 and fall under [NOTICE.md](../../NOTICE.md) §8 (terms
+unverified). `star_sparkle_01` and `star_comet_01` are project code (LICENSE.md).

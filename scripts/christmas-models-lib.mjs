@@ -93,9 +93,10 @@ export function normaliseToBoundingRadius(positions, radius) {
  * @param {Uint8Array} sourceBytes decimated source GLB
  * @param {import("./christmas-models.designs.mjs").OrnamentDesignSpec} design
  * @param {"full" | "medium" | "low"} lod
+ * @param {{ generator?: string }} [options] generator: asset.generator of the output (default CHRISTMAS_GLB_GENERATOR)
  * @returns {Uint8Array}
  */
-export function buildOrnamentLod(sourceBytes, design, lod) {
+export function buildOrnamentLod(sourceBytes, design, lod, options = {}) {
   const crease = /** @type {Record<string, number | undefined>} */ (ORNAMENT_CREASE_DEG)[lod];
   if (crease === undefined) throw new Error(`unknown lod ${lod}`);
   const source = readGlbMesh(sourceBytes);
@@ -110,5 +111,5 @@ export function buildOrnamentLod(sourceBytes, design, lod) {
     for (let i = 1; i < normalised.length; i += 3) maxY = Math.max(maxY, normalised[i]);
     extras = { ornamentHook: [0, roundAnchor(maxY), 0] };
   }
-  return writeGlb(welded, { generator: CHRISTMAS_GLB_GENERATOR, extras });
+  return writeGlb(welded, { generator: options.generator ?? CHRISTMAS_GLB_GENERATOR, extras });
 }
