@@ -33,7 +33,9 @@ import {
   CHRISTMAS_E2E_SKIRT_TIERS_PER_BAND,
   CHRISTMAS_E2E_UPSTREAM_LABEL,
   christmasE2eBandSlots,
+  CHRISTMAS_E2E_RECORD_FPS_ENV,
   makeChristmasFullBandBody,
+  recordsFpsOnly,
 } from "../e2e/fixtures/christmasOrnamentFixtures";
 
 const plainRows = (rows: readonly { heightRatio: number; count: number; angleOffsetDeg: number }[]) =>
@@ -87,6 +89,24 @@ describe("christmas ornament e2e fixtures (MFW-104)", () => {
       expect([...designs].sort()).toEqual([...ORNAMENT_DESIGN_IDS].sort());
       const json = JSON.stringify(body);
       expect(json).not.toMatch(/owner_token|private_wish_text|ownerToken|privateWishText/);
+    }
+  });
+
+  it("OF4 CE1 records FPS without asserting only on GitHub Actions (GITHUB_ACTIONS=true); CI=1 alone still asserts", () => {
+    expect(CHRISTMAS_E2E_RECORD_FPS_ENV).toBe("GITHUB_ACTIONS");
+    expect(recordsFpsOnly({ GITHUB_ACTIONS: "true" })).toBe(true);
+    expect(recordsFpsOnly({ GITHUB_ACTIONS: "true", CI: "true" })).toBe(true);
+    for (const env of [
+      {},
+      { CI: "1" },
+      { CI: "true" },
+      { GITHUB_ACTIONS: "1" },
+      { GITHUB_ACTIONS: "false" },
+      { GITHUB_ACTIONS: "" },
+      { GITHUB_ACTIONS: "TRUE" },
+      { GITHUB_ACTIONS: undefined, CI: "1", PERF_AUDIT_RECORD_ONLY: "1" },
+    ]) {
+      expect(recordsFpsOnly(env)).toBe(false);
     }
   });
 });
