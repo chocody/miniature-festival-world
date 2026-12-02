@@ -4,9 +4,9 @@ import { Canvas } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef, type JSX, type PointerEvent, type Ref } from "react";
 import { OrthographicCamera } from "three";
 import { SCENE_CAMERA_FAR, SCENE_CAMERA_NEAR, SCENE_CAMERA_ZOOM } from "@/config/camera.config";
+import { CHRISTMAS_LIGHT_PRESETS } from "@/config/events/christmas.look.config";
 import { CHRISTMAS_STAR_HEIGHT } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
-import { LIGHT_PRESETS } from "@/config/look.config";
 import { ORNAMENT_DEFAULT_DESIGN, type OrnamentDesignId } from "@/config/ornamentDesigns.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { useResolvedLightPreset } from "@/components/ui/useResolvedLightPreset";
@@ -164,7 +164,7 @@ export function ChristmasSceneViewport({ mode, viewControlRef, heroDesign }: Chr
       ref={sectionRef}
       aria-label={CHRISTMAS_SCENE_SECTION_LABEL}
       className="relative h-full w-full touch-none select-none overflow-hidden"
-      style={{ backgroundColor: LIGHT_PRESETS[lightPreset].background }}
+      style={{ backgroundColor: CHRISTMAS_LIGHT_PRESETS[lightPreset].background }}
       data-christmas-scene=""
       data-tree-band-count={layout.bandCount}
       data-tree-current-band={layout.band}
@@ -195,6 +195,7 @@ export function ChristmasSceneViewport({ mode, viewControlRef, heroDesign }: Chr
           shadows={settings.shadows}
           shadowMapSizePx={settings.shadowMapSizePx}
           keyLightRef={cam.keyLightRef}
+          presets={CHRISTMAS_LIGHT_PRESETS}
         />
         <TreeCameraRig
           getRig={cam.getRig}
@@ -207,6 +208,7 @@ export function ChristmasSceneViewport({ mode, viewControlRef, heroDesign }: Chr
           handleRef={cam.rigHandleRef}
           keyLightRef={cam.keyLightRef}
           lightPreset={lightPreset}
+          lightPresets={CHRISTMAS_LIGHT_PRESETS}
         />
         <ChristmasTreeScene layout={layout} shadows={settings.shadows} />
         {mode === "CUSTOMIZE" && <ChristmasHeroOrnament design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} focusY={focusY} control={hero.control} />}

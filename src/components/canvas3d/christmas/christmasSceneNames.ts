@@ -5,6 +5,7 @@ export const CHRISTMAS_SCENE_OBJECT_NAMES = Object.freeze({
   skirt: "christmas-tree-skirt",
   star: "christmas-tree-star",
   ground: "christmas-snow-ground",
+  ringPath: "christmas-plaza-ring-path",
   giftPileAnchor: "christmas-gift-pile-anchor",
 });
 

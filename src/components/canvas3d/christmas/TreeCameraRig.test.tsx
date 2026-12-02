@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DirectionalLight, OrthographicCamera, Vector3 } from "three";
 import { CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
-import { LIGHT_PRESETS, type LightPresetId } from "@/config/look.config";
+import { LIGHT_PRESETS, type LightPresetId, type SceneLightPresetSpec } from "@/config/look.config";
 import {
   applyTreeDrag,
   applyTreeRigPose,
@@ -96,6 +96,7 @@ interface RigProps {
   reportBands?: boolean;
   reducedMotion?: boolean;
   lightPreset?: LightPresetId;
+  lightPresets?: Readonly<Record<LightPresetId, SceneLightPresetSpec>>;
 }
 
 function renderRig(props: RigProps = {}) {
@@ -114,6 +115,7 @@ function renderRig(props: RigProps = {}) {
       handleRef={handleRef}
       keyLightRef={keyLightRef}
       lightPreset={p.lightPreset ?? "DAY"}
+      lightPresets={p.lightPresets}
     />
   );
   const result = render(view(props));
@@ -223,6 +225,25 @@ describe("TreeCameraRig (MFW-103)", () => {
     rerender({ reportBands: false, lightPreset: "NIGHT" });
     frame();
     check("NIGHT");
+  });
+
+  it("TC6b (MFW-102) the key light is placed from the presets passed in, and re-placed when they change", () => {
+    const moved = (id: LightPresetId, dx: number): SceneLightPresetSpec => ({
+      ...LIGHT_PRESETS[id],
+      key: { ...LIGHT_PRESETS[id].key, position: [LIGHT_PRESETS[id].key.position[0] + dx, 9, 1] },
+    });
+    const custom = { DAY: moved("DAY", 1), NIGHT: moved("NIGHT", 2) };
+    const { rerender } = renderRig({ reportBands: false, lightPreset: "NIGHT", lightPresets: custom });
+    const expectFrom = (presets: Readonly<Record<LightPresetId, SceneLightPresetSpec>>, id: LightPresetId) => {
+      const focusY = treeTopY(M, N) - rig.depth;
+      const p = presets[id].key.position;
+      expect(light.position.toArray()).toEqual(new Vector3(p[0], p[1] + focusY, p[2]).toArray());
+    };
+    frame();
+    expectFrom(custom, "NIGHT");
+    rerender({ reportBands: false, lightPreset: "NIGHT" });
+    frame();
+    expectFrom(LIGHT_PRESETS, "NIGHT");
   });
 
   it("TC7 stopFlightRequested stops the spring once", () => {
