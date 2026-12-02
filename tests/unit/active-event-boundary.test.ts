@@ -193,4 +193,18 @@ describe("active event boundary", () => {
       expect(read(f), f).not.toMatch(/NEXT_PUBLIC|process\.env/);
     }
   });
+
+  it("BD1 the feature flag is never public and never read from the client", () => {
+    expect(read("src/config/featureFlags.config.ts")).not.toMatch(/process\.env|VERCEL_ENV|NEXT_PUBLIC/);
+    for (const f of srcFiles) expect(readFileSync(f, "utf8"), rel(f)).not.toMatch(/NEXT_PUBLIC_\w*(EVENT_FLAG|FEATURE_FLAG)/);
+    for (const f of srcFiles) {
+      const text = readFileSync(f, "utf8");
+      if (!text.trimStart().startsWith('"use client"')) continue;
+      for (const m of text.matchAll(STATIC_IMPORT)) {
+        const clause = m[2];
+        if (/^type\b/.test(clause.trim())) continue;
+        expect(clause, `${rel(f)} imports resolveEventFeatureFlags`).not.toContain("resolveEventFeatureFlags");
+      }
+    }
+  });
 });

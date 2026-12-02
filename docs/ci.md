@@ -49,8 +49,8 @@ Chromium (cloud sessions — never `playwright install` there). CI sets neither.
 
 ## Preview links per festival
 
-- On a PR preview or on staging, open `<preview-url>/?event=christmas` or `<preview-url>/?event=loy_krathong`. The DRAFT
-  button at the end of the top-left HUD column lists the enabled festivals (New Year appears once 17.2 enables its flag) and reloads with `?event=`.
+- On a PR preview or on staging, open `<preview-url>/?event=christmas`, `<preview-url>/?event=loy_krathong` or `<preview-url>/?event=new_year`. The DRAFT
+  button at the end of the top-left HUD column lists the enabled festivals (New Year is listed too; its page is still the placeholder river scene until the L17 scene cards land) and reloads with `?event=`.
 - With no `?event=`, the preview opens what `MFW_ACTIVE_EVENT_OVERRIDE` says, then the code constant, then the dates.
 - An empty `?event=` counts as absent and falls back to the order above, by design.
 - An unknown or disabled id shows the calm no-event screen.

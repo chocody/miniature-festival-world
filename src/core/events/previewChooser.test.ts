@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EVENT_FEATURE_FLAGS } from "@/config/featureFlags.config";
+import { EVENT_FEATURE_FLAGS, resolveEventFeatureFlags } from "@/config/featureFlags.config";
 import { listPreviewChooserOptions } from "./previewChooser";
 
 describe("listPreviewChooserOptions", () => {
@@ -16,5 +16,12 @@ describe("listPreviewChooserOptions", () => {
     expect(withNewYear.map((x) => x.eventId)).toEqual(["loy_krathong", "christmas", "new_year"]);
     const none = Object.fromEntries(Object.keys(EVENT_FEATURE_FLAGS).map((k) => [k, false])) as typeof EVENT_FEATURE_FLAGS;
     expect(listPreviewChooserOptions(null, undefined, none)).toEqual([]);
+  });
+
+  it("PV3 lists new_year only when the resolved flag is on", () => {
+    const off = listPreviewChooserOptions(null, undefined, resolveEventFeatureFlags(false));
+    expect(off.map((x) => x.eventId)).toEqual(["loy_krathong", "christmas", "new_year"]);
+    const prod = listPreviewChooserOptions(null, undefined, resolveEventFeatureFlags(true));
+    expect(prod.map((x) => x.eventId)).toEqual(["loy_krathong", "christmas"]);
   });
 });
