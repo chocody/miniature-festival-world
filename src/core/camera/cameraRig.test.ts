@@ -22,6 +22,7 @@ import {
   applyCameraRigPose,
   applyPanDrag,
   beginRigFlight,
+  coastAxisInto,
   createCameraRigState,
   dragAxisWithResistance,
   endPan,
@@ -37,6 +38,7 @@ import {
   twistCameraRig,
   type CameraPanBounds,
   type CameraRigState,
+  type CoastAxis,
 } from "./cameraRig";
 
 const W = 360;
@@ -471,5 +473,17 @@ describe("endless-river corridor bounds (MFW-58)", () => {
       focusZ: -1 - frame.periodZ,
       yawRad: 1,
     });
+  });
+});
+
+describe("coastAxisInto (MFW-103)", () => {
+  it("CR1 one open-bounds step writes the closed-form coast into out", () => {
+    const tau = CAMERA_PAN_EASE_TIME_CONSTANT_MS;
+    const d = Math.exp(-16 / tau);
+    const out: CoastAxis = { value: Number.NaN, velocity: Number.NaN };
+    const r = coastAxisInto(0, 2, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, d, out);
+    expect(r).toBe(out);
+    expect(Math.abs(out.value - ((2 * tau) / 1000) * (1 - d))).toBeLessThanOrEqual(1e-12);
+    expect(Math.abs(out.velocity - 2 * d)).toBeLessThanOrEqual(1e-12);
   });
 });

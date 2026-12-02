@@ -1,0 +1,164 @@
+"use client";
+
+import { useFrame, useThree } from "@react-three/fiber";
+import { useSpring } from "@react-spring/three";
+import { useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from "react";
+import type { DirectionalLight } from "three";
+import { CAMERA_FLIGHT_SPRING_CONFIG, CAMERA_PAN_REST_EPSILON } from "@/config/camera.config";
+import { CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
+import { LIGHT_PRESETS, type LightPresetId } from "@/config/look.config";
+import { MS_PER_SECOND } from "@/core/coordinates/splineConstants";
+import {
+  applyTreeRigPose,
+  bandAtDepth,
+  beginTreeRigFlight,
+  copyTreePoseIntoRig,
+  cutTreeRigTo,
+  endTreeRigFlight,
+  getTreeRotateStepPose,
+  stepTreeRig,
+  treeBandWithHysteresis,
+  treeTopY,
+  type TreeRigBounds,
+  type TreeRigPose,
+  type TreeRigState,
+} from "@/core/camera/treeRig";
+import { CHRISTMAS_TREE_BAND_METRICS } from "./christmasCamera";
+
+export interface TreeCameraRigHandle {
+  rotateBy(deltaRad: number): void;
+  /** Flies to the pose (an instant cut under reduced motion); reports the destination band at once. */
+  flyTo(pose: TreeRigPose): void;
+}
+
+export interface TreeCameraRigProps {
+  /** Stable callback (the rig outlives a tier-change Canvas re-creation). */
+  getRig: () => TreeRigState;
+  bounds: TreeRigBounds;
+  bandCount: number;
+  /** The band the scene currently treats as the camera's (the store's current zone). */
+  band: number;
+  /** False until the world store knows the current zone: no band is reported before. */
+  reportBands: boolean;
+  /** Stable callback: fired once per band change of the focus (with hysteresis), and once per flight for its destination. */
+  onBandChange: (band: number) => void;
+  reducedMotion: boolean;
+  handleRef: Ref<TreeCameraRigHandle>;
+  keyLightRef: RefObject<DirectionalLight | null>;
+  lightPreset: LightPresetId;
+}
+
+const M = CHRISTMAS_TREE_BAND_METRICS;
+const CFG = CHRISTMAS_TREE_RIG;
+
+/**
+ * MFW-103: the one writer of the tree camera pose and the Christmas canvas's only useFrame. react-spring animates fly-to and the
+ * rotate button (FLIGHT); a drag writes the rig directly (MANUAL) and the release eases out per frame (COAST). Every frame applies
+ * the rig to the camera, moves the key light with the focus (only when the focus or the preset changed) and reports the band under
+ * the focus. No allocation per frame.
+ */
+export function TreeCameraRig({
+  getRig,
+  bounds,
+  bandCount,
+  band,
+  reportBands,
+  onBandChange,
+  reducedMotion,
+  handleRef,
+  keyLightRef,
+  lightPreset,
+}: TreeCameraRigProps): null {
+  const invalidate = useThree((s) => s.invalidate);
+  /** Last band reported to onBandChange (no repeat while the store catches up). */
+  const firedBand = useRef<number | null>(null);
+  /** Focus Y and preset the key light was last placed for (NaN / null: not yet). */
+  const lightFocusY = useRef(Number.NaN);
+  const lightPresetApplied = useRef<LightPresetId | null>(null);
+  /** The latest getRig for the spring's onRest (the spring config is created once). */
+  const getRigRef = useRef(getRig);
+  useLayoutEffect(() => {
+    getRigRef.current = getRig;
+  }, [getRig]);
+  const [springs, api] = useSpring(() => ({
+    yawRad: 0,
+    depth: 0,
+    config: { ...CAMERA_FLIGHT_SPRING_CONFIG },
+    onChange: invalidate,
+    // A flight that came to rest at its destination hands the camera back (MANUAL): band reports resume.
+    onRest: (result: { value: { yawRad: number; depth: number } }) => {
+      if (endTreeRigFlight(getRigRef.current(), result.value.yawRad, result.value.depth, CAMERA_PAN_REST_EPSILON)) invalidate();
+    },
+  }));
+
+  // The spring starts equal to the rig before any frame (also after a Canvas re-creation).
+  useLayoutEffect(() => {
+    const rig = getRig();
+    api.set({ yawRad: rig.yawRad, depth: rig.depth });
+  }, [api, getRig]);
+
+  useImperativeHandle(handleRef, () => {
+    const start = (to: TreeRigPose) => {
+      if (!Number.isFinite(to.yawRad) || !Number.isFinite(to.depth)) return;
+      const rig = getRig();
+      if (reportBands) {
+        const b = bandAtDepth(M, bandCount, to.depth);
+        firedBand.current = b;
+        if (b !== band) onBandChange(b);
+      }
+      if (reducedMotion) {
+        api.set({ yawRad: to.yawRad, depth: to.depth });
+        cutTreeRigTo(rig, to);
+      } else {
+        if (rig.phase !== "FLIGHT") api.set({ yawRad: rig.yawRad, depth: rig.depth });
+        beginTreeRigFlight(rig, to);
+        void api.start({ to: { yawRad: to.yawRad, depth: to.depth }, immediate: false });
+      }
+      invalidate();
+    };
+    return {
+      rotateBy(deltaRad: number) {
+        start(getTreeRotateStepPose(getRig(), deltaRad));
+      },
+      flyTo: start,
+    };
+  }, [api, invalidate, reducedMotion, getRig, reportBands, bandCount, band, onBandChange]);
+
+  useFrame((state, deltaSeconds) => {
+    const rig = getRig();
+    if (rig.stopFlightRequested) {
+      api.stop();
+      rig.stopFlightRequested = false;
+    }
+    if (rig.phase === "FLIGHT") {
+      copyTreePoseIntoRig(rig, springs.yawRad.get(), springs.depth.get());
+    } else if (rig.phase === "COAST" && stepTreeRig(rig, deltaSeconds * MS_PER_SECOND, bounds, CFG)) {
+      state.invalidate();
+    }
+    const topY = treeTopY(M, bandCount);
+    applyTreeRigPose(rig, CFG, topY, state.camera);
+
+    const light = keyLightRef.current;
+    const focusY = topY - rig.depth;
+    if (light !== null && (focusY !== lightFocusY.current || lightPreset !== lightPresetApplied.current)) {
+      const p = LIGHT_PRESETS[lightPreset].key.position;
+      light.position.set(p[0], p[1] + focusY, p[2]);
+      light.target.position.set(0, focusY, 0);
+      light.target.updateMatrixWorld();
+      lightFocusY.current = focusY;
+      lightPresetApplied.current = lightPreset;
+    }
+
+    if (reportBands && rig.phase !== "FLIGHT") {
+      const s = treeBandWithHysteresis(M, bandCount, rig.depth, band, CFG.bandSwitchHysteresis);
+      if (s !== band && s !== firedBand.current) {
+        firedBand.current = s;
+        onBandChange(s);
+      } else if (s === band) {
+        firedBand.current = null;
+      }
+    }
+  });
+
+  return null;
+}
