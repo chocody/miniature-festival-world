@@ -7,6 +7,7 @@ import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { trunkBasePropAnchor, type GrowingTreeLayout } from "@/core/world/growingTreeLayout";
 import { CHRISTMAS_SCENE_OBJECT_NAMES } from "./christmasSceneNames";
 import { applyChristmasTreeLayout, applyChristmasTreeShadows, createChristmasTreeAssets } from "./christmasTreeMeshes";
+import { ChristmasOrnaments } from "./ChristmasOrnaments";
 
 const GIFT_PILE_ANCHOR = trunkBasePropAnchor(CHRISTMAS_TREE, CHRISTMAS_TREE_LOOK.trunkRadius, CHRISTMAS_GIFT_PILE_RESERVATION);
 /** Reserved gift-pile anchor (the L16 prop-placement card puts the prop in it); never moves when the tree grows. */
@@ -52,6 +53,7 @@ export function ChristmasTreeScene({ layout, shadows }: { readonly layout: Growi
           <primitive object={assets.star} />
         </>
       )}
+      <ChristmasOrnaments layout={layout} />
     </>
   );
 }
