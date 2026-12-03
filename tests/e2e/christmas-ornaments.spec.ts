@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CHRISTMAS_E2E_LIGHT_PRESET_STORAGE_KEY } from "./fixtures/christmasFixtures";
-import { CHRISTMAS_E2E_DROP_TO_LOW_FPS } from "./fixtures/christmasOrnamentFixtures";
+import { CHRISTMAS_E2E_DROP_TO_LOW_FPS, recordsFpsOnly } from "./fixtures/christmasOrnamentFixtures";
 import { E2E_PERF_TEST_TIMEOUT_MS } from "./fixtures/perfAudit";
 import {
   measureRenderFps,
@@ -11,7 +11,10 @@ import {
 import { installSceneProbe } from "./helpers/sceneProbe";
 import { forceTier } from "./helpers/stage";
 
-/** MFW-104: the ornaments of the loaded bands on the tree (backlog 16.18). */
+/**
+ * MFW-104: the ornaments of the loaded bands on the tree (backlog 16.18). CE1 asserts FPS locally / in the loop verify and only
+ * records it on GitHub Actions (recordsFpsOnly; owner decision 2026-12-02, docs/ci.md).
+ */
 const SCENE = "[data-christmas-scene]";
 /** = TIER_MAX_RENDER_PIXELS.LOW (390 × 844): the documented LOW phone size. */
 const PHONE = { width: 390, height: 844 } as const;
@@ -44,6 +47,13 @@ test("CE1 LOW: the 12-band tree full of all six designs stays above the drop-to-
     body: JSON.stringify({ threshold: CHRISTMAS_E2E_DROP_TO_LOW_FPS, newestBand: newest, band3: travelled }),
     contentType: "application/json",
   });
+  if (recordsFpsOnly(process.env)) {
+    testInfo.annotations.push({
+      type: "fps (recorded, not asserted on GitHub Actions)",
+      description: `newest band ${newest.toFixed(2)} fps, band 3 ${travelled.toFixed(2)} fps, threshold ${CHRISTMAS_E2E_DROP_TO_LOW_FPS}`,
+    });
+    return;
+  }
   expect(newest).toBeGreaterThan(CHRISTMAS_E2E_DROP_TO_LOW_FPS);
   expect(travelled).toBeGreaterThan(CHRISTMAS_E2E_DROP_TO_LOW_FPS);
 });

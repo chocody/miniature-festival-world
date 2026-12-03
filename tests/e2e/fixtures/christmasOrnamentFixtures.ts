@@ -107,3 +107,16 @@ export function makeChristmasFullBandBody(band: number): ChristmasBandBody {
   }));
   return { eventId: CHRISTMAS_E2E_EVENT_ID, zoneId: band, limit: CHRISTMAS_E2E_BAND_LIMIT, items };
 }
+
+/** GitHub Actions sets this to "true" (the local / loop verify sets only CI=1). */
+export const CHRISTMAS_E2E_RECORD_FPS_ENV = "GITHUB_ACTIONS";
+
+/**
+ * CE1 FPS policy (owner decision 2026-12-02, "record in CI, assert locally"): on GitHub Actions, whose SwiftShader runner is
+ * noisy and about 2× slower, the FPS is recorded (annotation + attachment) and not asserted. Everywhere else, including the
+ * local / loop full verify with CI=1 that runs before every merge, both readings must be > CHRISTMAS_E2E_DROP_TO_LOW_FPS.
+ * Exactly GITHUB_ACTIONS === "true"; nothing else switches it.
+ */
+export function recordsFpsOnly(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env[CHRISTMAS_E2E_RECORD_FPS_ENV] === "true";
+}
