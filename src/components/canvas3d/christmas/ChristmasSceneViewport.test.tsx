@@ -209,6 +209,20 @@ describe("ChristmasSceneViewport (MFW-100)", () => {
     expect(el.dataset.sceneInput).toBe("TAP_INTERACT");
   });
 
+  it("CV7b a WORLD_EXPLORE pointerdown on the canvas captures on the canvas, never the section (MFW-155)", () => {
+    render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    const el = section();
+    stubCapture(el);
+    const canvas = screen.getByTestId("r3f-canvas");
+    stubCapture(canvas);
+    fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 100, clientY: 100 });
+    expect(canvas.setPointerCapture).toHaveBeenCalledWith(1);
+    expect(el.setPointerCapture).not.toHaveBeenCalled();
+    fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 100, clientY: 100 });
+    expect(el.setPointerCapture).not.toHaveBeenCalled();
+    expect(el.dataset.sceneInput).toBe("TAP_INTERACT");
+  });
+
   it("CV8 data-reduced-motion follows the store", () => {
     render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
     expect(section()).toHaveAttribute("data-reduced-motion", "false");
