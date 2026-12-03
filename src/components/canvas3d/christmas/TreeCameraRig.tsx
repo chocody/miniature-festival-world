@@ -3,7 +3,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useSpring } from "@react-spring/three";
 import { useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from "react";
-import type { DirectionalLight } from "three";
+import type { Camera, DirectionalLight } from "three";
 import { CAMERA_FLIGHT_SPRING_CONFIG, CAMERA_PAN_REST_EPSILON } from "@/config/camera.config";
 import { CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
 import { LIGHT_PRESETS, type LightPresetId } from "@/config/look.config";
@@ -46,6 +46,8 @@ export interface TreeCameraRigProps {
   handleRef: Ref<TreeCameraRigHandle>;
   keyLightRef: RefObject<DirectionalLight | null>;
   lightPreset: LightPresetId;
+  /** MFW-107: called right after each applied pose (the hang ghost re-picks from the view centre). */
+  onPoseApplied?: (camera: Camera) => void;
 }
 
 const M = CHRISTMAS_TREE_BAND_METRICS;
@@ -68,6 +70,7 @@ export function TreeCameraRig({
   handleRef,
   keyLightRef,
   lightPreset,
+  onPoseApplied,
 }: TreeCameraRigProps): null {
   const invalidate = useThree((s) => s.invalidate);
   /** Last band reported to onBandChange (no repeat while the store catches up). */
@@ -137,6 +140,7 @@ export function TreeCameraRig({
     }
     const topY = treeTopY(M, bandCount);
     applyTreeRigPose(rig, CFG, topY, state.camera);
+    onPoseApplied?.(state.camera);
 
     const light = keyLightRef.current;
     const focusY = topY - rig.depth;

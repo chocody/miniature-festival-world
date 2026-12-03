@@ -47,6 +47,8 @@ describe("zustand stores", () => {
       zoneStatus: "idle", zoneItems: [], focusedCreationId: null, focusRequestId: 0,
       // MFW-58 endless river (render-time only, never persisted)
       currentStretchIndex: 0, stretchAnchor: null, streamedZoneItems: {},
+      // MFW-107 hang mode: the vertical travel lock (render-time only, never persisted)
+      verticalTravelLocked: false,
     });
     expect(useDeviceStore.getState()).toMatchObject({
       fps: null,

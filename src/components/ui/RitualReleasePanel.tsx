@@ -1,10 +1,13 @@
 "use client";
 
 import { RELEASE_SCENE_WATCHDOG_MS } from "@/config/ritual.config";
+import type { TreeSlot } from "@/core/ritual/ritualStateMachine";
 import { getReleaseCreation, type ReleaseCreation } from "@/services/api/releaseCreation";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { HANG_GHOST_WAIT_MS } from "@/config/events/christmas.hang.config";
+import { useWorldStore } from "@/store/useWorldStore";
 import { PRIMARY_ACTION_PROPS, UI_CLASSES } from "./uiClasses";
 import { useEventCopy } from "./EventCopyContext";
 import { useRetryCooldown } from "./useRetryCooldown";
@@ -14,14 +17,39 @@ export interface RitualReleasePanelProps {
   readonly animateInScene: boolean;
   /** Injected in tests; default getReleaseCreation(). */
   readonly releaser?: Pick<ReleaseCreation, "release">;
+  /**
+   * MFW-107: the tree's hang ghost. When given, the button hangs at the ghost and stays disabled until `hangCandidateReady`; when
+   * absent (no tree scene, e.g. no WebGL) the button releases with the event's default candidate (`{ kind: "pier" }`).
+   */
+  readonly getHangCandidate?: () => TreeSlot | null;
+  /**
+   * MFW-107: a hang ghost exists (default false: with a getter, the button waits for the scene's ghost). Recovery: after
+   * HANG_GHOST_WAIT_MS without a ghost, or at once on a zone load error, the button falls back to `{ kind: "pier" }` (the server places it).
+   */
+  readonly hangCandidateReady?: boolean;
 }
 
 /** The release button and status line of RITUAL_RELEASE (MFW-23). Works without any scene. */
-export function RitualReleasePanel({ animateInScene, releaser }: RitualReleasePanelProps) {
+export function RitualReleasePanel({
+  animateInScene,
+  releaser,
+  getHangCandidate,
+  hangCandidateReady = false,
+}: RitualReleasePanelProps) {
   const COPY = useEventCopy().ritual;
   const ritual = useUIStore((s) => s.ritual);
   const reducedMotion = useDeviceStore((s) => s.reducedMotion);
   const waiting = useRetryCooldown(ritual.phase === "IDLE" ? ritual.retryAtMs : null); // 429 Retry-After (MFW-121)
+  const zoneStatus = useWorldStore((s) => s.zoneStatus);
+  // MFW-107 recovery: the tree's button never stays dead — a bounded wait for the ghost, then the default (server-placed) release.
+  const awaitingGhost = getHangCandidate !== undefined && !hangCandidateReady;
+  const [ghostWaitOver, setGhostWaitOver] = useState(false);
+  useEffect(() => {
+    if (!awaitingGhost) return;
+    const timer = setTimeout(() => setGhostWaitOver(true), HANG_GHOST_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [awaitingGhost]);
+  const hangFallback = awaitingGhost && (ghostWaitOver || zoneStatus === "error");
 
   useEffect(() => {
     if (!animateInScene) useUIStore.getState().dispatchRitual({ type: "SKIP_ANIMATION" });
@@ -58,8 +86,18 @@ export function RitualReleasePanel({ animateInScene, releaser }: RitualReleasePa
       <button
         {...PRIMARY_ACTION_PROPS}
         type="button"
-        disabled={ritual.phase !== "IDLE" || waiting}
-        onClick={() => void (releaser ?? getReleaseCreation()).release({ kind: "pier" })}
+        disabled={ritual.phase !== "IDLE" || waiting || (awaitingGhost && !hangFallback)}
+        onClick={() => {
+          const r = releaser ?? getReleaseCreation();
+          if (getHangCandidate === undefined) {
+            void r.release({ kind: "pier" });
+            return;
+          }
+          const slot = getHangCandidate();
+          if (slot !== null) void r.release({ kind: "hang", candidate: slot });
+          else if (hangFallback) void r.release({ kind: "pier" }); // recovery: the server places the ornament
+          // else: no ghost yet and still waiting — nothing (the button is disabled)
+        }}
         className={`${UI_CLASSES.primaryButton} w-full ${reducedMotion ? "" : "transition-colors "}md:w-auto`}
       >
         {COPY.releaseButton}
