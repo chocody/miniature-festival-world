@@ -129,7 +129,17 @@ export function ChristmasSceneViewport({ mode, viewControlRef, heroDesign }: Chr
       inputSeparatorRef.current = { mode, input: createInputSeparator(mode, onAction) };
     }
     inputSeparatorRef.current.input.pointerDown(pointSample(event));
-    if (capturesOnPointerDown(mode)) event.currentTarget.setPointerCapture(event.pointerId);
+    if (capturesOnPointerDown(mode)) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } else if (mode === "WORLD_EXPLORE" && event.target instanceof Element && event.target !== event.currentTarget) {
+      // Capture on the pressed element (the canvas), never on the section (MFW-59: a tap's click must still reach
+      // the canvas so R3F sees it). Moves and the release keep bubbling to the section over HUD overlays or off-window.
+      try {
+        event.target.setPointerCapture(event.pointerId);
+      } catch {
+        // the pointer is no longer active: nothing to capture
+      }
+    }
   }
 
   function handlePointerMove(event: PointerEvent<HTMLElement>) {
