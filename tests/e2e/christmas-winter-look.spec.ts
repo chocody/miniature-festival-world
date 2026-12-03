@@ -7,6 +7,7 @@ import {
 } from "./fixtures/christmasLookFixtures";
 import { E2E_MAX_SHADER_PROGRAMS } from "./fixtures/perfAudit";
 import { openChristmasTree } from "./helpers/christmas";
+import { openChristmasTreeWithOrnaments, waitForOrnaments } from "./helpers/christmasOrnaments";
 import { installSceneProbe, readProgramCount, readRenderInfo, sceneHasObject } from "./helpers/sceneProbe";
 import { forceTier } from "./helpers/stage";
 
@@ -23,12 +24,18 @@ const SIZES = [
 const twoFrames = (page: Page) =>
   page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 
-async function openAt(page: Page, size: { width: number; height: number }, tier: keyof typeof TIERS, preset: (typeof PRESETS)[number]) {
+async function openAt(
+  page: Page,
+  size: { width: number; height: number },
+  tier: keyof typeof TIERS,
+  preset: (typeof PRESETS)[number],
+  open: (page: Page) => Promise<unknown> = (p) => openChristmasTree(p, BANDS),
+) {
   await page.setViewportSize({ width: size.width, height: size.height });
   await installSceneProbe(page);
   await forceTier(page, TIERS[tier][0], TIERS[tier][1]);
   await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [CHRISTMAS_E2E_LIGHT_PRESET_STORAGE_KEY, preset] as const);
-  await openChristmasTree(page, BANDS);
+  await open(page);
   const scene = page.locator(SCENE);
   await expect(scene).toHaveAttribute("data-quality-tier", tier);
   await expect(scene).toHaveAttribute("data-light-preset", preset);
@@ -55,7 +62,10 @@ for (const preset of PRESETS) {
 }
 
 test("CW2 LOW programs stay within the cap and a DAY→NIGHT switch compiles none", async ({ page }) => {
-  await openAt(page, SIZES[0], "LOW", "DAY");
+  // The LOW ornament bodies (MFW-104, Lambert) are on screen, so their program counts towards the cap too.
+  await openAt(page, SIZES[0], "LOW", "DAY", openChristmasTreeWithOrnaments);
+  await waitForOrnaments(page, { bands: String(BANDS), lod: "low" });
+  await twoFrames(page);
   const p1 = await readProgramCount(page);
   expect(p1).not.toBeNull();
   expect(p1!).toBeLessThanOrEqual(E2E_MAX_SHADER_PROGRAMS);
