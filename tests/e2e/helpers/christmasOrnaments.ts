@@ -10,9 +10,9 @@ import {
   CHRISTMAS_E2E_ORNAMENT_SOURCE_KEY,
   CHRISTMAS_E2E_ORNAMENTS_GROUP_NAME,
   CHRISTMAS_E2E_ORNAMENTS_READY_TIMEOUT_MS,
-  CHRISTMAS_E2E_UPSTREAM_LABEL,
   makeChristmasFullBandBody,
 } from "../fixtures/christmasOrnamentFixtures";
+import { CHRISTMAS_E2E_NAV_UP } from "./christmasNavigator";
 import { routeChristmasWorld, waitForChristmasEvent } from "./christmas";
 import { E2E_PINNED_TIER_URL } from "./sceneProbe";
 
@@ -157,10 +157,10 @@ export async function measureRenderFps(page: Page): Promise<number> {
   );
 }
 
-/** Travels up with the ZoneNavigator ‹ button, one band at a time, until the current band is `band`. */
+/** Travels up with the vertical ZoneNavigator ▲ button (MFW-110), one band at a time, until the current band is `band`. */
 export async function travelUpToBand(page: Page, band: number): Promise<void> {
   const scene = page.locator(SCENE);
-  const up = page.getByRole("button", { name: CHRISTMAS_E2E_UPSTREAM_LABEL });
+  const up = page.getByRole("button", { name: CHRISTMAS_E2E_NAV_UP });
   let current = Number(await scene.getAttribute("data-tree-current-band"));
   while (current > band) {
     await up.click();

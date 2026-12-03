@@ -57,8 +57,6 @@ export const CHRISTMAS_E2E_ORNAMENT_LOD_KEY = "ornamentLod";
 /** = ORNAMENT_BANDS_USERDATA_KEY */
 export const CHRISTMAS_E2E_ORNAMENT_BANDS_KEY = "ornamentBands";
 
-/** = CHRISTMAS_COPY.zoneNav.upstream */
-export const CHRISTMAS_E2E_UPSTREAM_LABEL = "ชั้นก่อนหน้า";
 /** = KRATHONG_MODELS_READY_TIMEOUT_MS in tests/e2e/helpers/sceneProbe.ts (the krathong-models wait). */
 export const CHRISTMAS_E2E_ORNAMENTS_READY_TIMEOUT_MS = 20_000;
 
