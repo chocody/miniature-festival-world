@@ -8,6 +8,7 @@ import { trunkBasePropAnchor, type GrowingTreeLayout } from "@/core/world/growin
 import { CHRISTMAS_SCENE_OBJECT_NAMES } from "./christmasSceneNames";
 import { applyChristmasTreeLayout, applyChristmasTreeShadows, createChristmasTreeAssets } from "./christmasTreeMeshes";
 import { ChristmasOrnaments } from "./ChristmasOrnaments";
+import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
 
 const GIFT_PILE_ANCHOR = trunkBasePropAnchor(CHRISTMAS_TREE, CHRISTMAS_TREE_LOOK.trunkRadius, CHRISTMAS_GIFT_PILE_RESERVATION);
 /** Reserved gift-pile anchor (the L16 prop-placement card puts the prop in it); never moves when the tree grows. */
@@ -22,7 +23,16 @@ export const GIFT_PILE_ANCHOR_POSITION: readonly [number, number, number] = Obje
  * for every mounted skirt tier. Nothing moves (no useFrame, no springs), so reduced motion changes nothing. One asset set per
  * mount, disposed on unmount; R3F does not auto-dispose primitives, so a remount is safe.
  */
-export function ChristmasTreeScene({ layout, shadows }: { readonly layout: GrowingTreeLayout; readonly shadows: boolean }): JSX.Element {
+export function ChristmasTreeScene({
+  layout,
+  shadows,
+  ornamentInspect,
+}: {
+  readonly layout: GrowingTreeLayout;
+  readonly shadows: boolean;
+  /** MFW-112: ornament tap-to-inspect; FlowRoot passes it only in WORLD_EXPLORE. */
+  readonly ornamentInspect?: ChristmasOrnamentInspectProps;
+}): JSX.Element {
   const assets = useMemo(() => createChristmasTreeAssets(CHRISTMAS_TREE), []);
   useEffect(() => () => assets.dispose(), [assets]);
   const invalidate = useThree((s) => s.invalidate);
@@ -53,7 +63,7 @@ export function ChristmasTreeScene({ layout, shadows }: { readonly layout: Growi
           <primitive object={assets.star} />
         </>
       )}
-      <ChristmasOrnaments layout={layout} />
+      <ChristmasOrnaments layout={layout} inspect={ornamentInspect} />
     </>
   );
 }

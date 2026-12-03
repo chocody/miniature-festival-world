@@ -32,6 +32,7 @@ import { CHRISTMAS_CAMERA_OFFSET } from "./christmasCamera";
 import { ChristmasHeroOrnament } from "./ChristmasHeroOrnament";
 import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
 import { ChristmasTreeScene } from "./ChristmasTreeScene";
+import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
 import { TreeCameraRig } from "./TreeCameraRig";
 import { useChristmasHeroView } from "./useChristmasHeroView";
 import { useTreeCamera } from "./useTreeCamera";
@@ -72,9 +73,11 @@ export interface ChristmasSceneViewportProps {
   readonly viewControlRef?: Ref<CustomizeViewControl>;
   /** The customizer hero design; default ORNAMENT_DEFAULT_DESIGN. The store is read by FlowRoot (this chunk never imports it). */
   readonly heroDesign?: OrnamentDesignId;
+  /** MFW-112: ornament tap-to-inspect, passed by FlowRoot only in WORLD_EXPLORE (the hang-mode card never passes it). */
+  readonly ornamentInspect?: ChristmasOrnamentInspectProps;
 }
 
-export function ChristmasSceneViewport({ mode, viewControlRef, heroDesign }: ChristmasSceneViewportProps): JSX.Element | null {
+export function ChristmasSceneViewport({ mode, viewControlRef, heroDesign, ornamentInspect }: ChristmasSceneViewportProps): JSX.Element | null {
   const profiled = useDeviceStore((s) => s.profiled);
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
   const qualityTier = useDeviceStore((s) => s.qualityTier);
@@ -208,7 +211,7 @@ export function ChristmasSceneViewport({ mode, viewControlRef, heroDesign }: Chr
           keyLightRef={cam.keyLightRef}
           lightPreset={lightPreset}
         />
-        <ChristmasTreeScene layout={layout} shadows={settings.shadows} />
+        <ChristmasTreeScene layout={layout} shadows={settings.shadows} ornamentInspect={ornamentInspect} />
         {mode === "CUSTOMIZE" && <ChristmasHeroOrnament design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} focusY={focusY} control={hero.control} />}
       </Canvas>
     </section>

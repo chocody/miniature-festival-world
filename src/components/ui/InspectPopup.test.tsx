@@ -257,3 +257,41 @@ describe("InspectPopup design thumbnail (MFW-81)", () => {
     expect(span).toHaveAttribute("data-design-id", "banana_leaf_01");
   });
 });
+
+describe("InspectPopup ornament thumbnail (MFW-112)", () => {
+  const ornament = { id: ID, appearance: { design: "bell_01" as const }, publicWishText: null, displayName: null };
+
+  it("IP1-ornament: the given designThumbnail renders as the inspect-design image", () => {
+    const { session } = fakeSession();
+    render(
+      <EventCopyProvider eventId="christmas">
+        <InspectPopup
+          creation={ornament}
+          onClose={vi.fn()}
+          reportSession={session}
+          designThumbnail={{ designId: "bell_01", label: "กระดิ่ง", url: "/ui/ornament-designs/bell_01.png" }}
+        />
+      </EventCopyProvider>,
+    );
+    const img = screen.getByRole("img", { name: "กระดิ่ง" });
+    expect(img).toHaveAttribute("data-testid", "inspect-design");
+    expect(img).toHaveAttribute("data-design-id", "bell_01");
+    expect(img.style.backgroundImage).toContain("/ui/ornament-designs/bell_01.png");
+  });
+
+  it("IP2-ornament: without designThumbnail the Loy krathong thumbnail is unchanged", () => {
+    const { session } = fakeSession();
+    render(<InspectPopup creation={creation(null)} onClose={vi.fn()} reportSession={session} />);
+    const img = screen.getByTestId("inspect-design");
+    expect(img).toHaveAttribute("data-design-id", KRATHONG_DEFAULT_DESIGN);
+    expect(img).toHaveAccessibleName(KRATHONG_DESIGN_LABELS[KRATHONG_DEFAULT_DESIGN]);
+    expect(img.style.backgroundImage).toContain(krathongDesignThumbnailUrl(KRATHONG_DEFAULT_DESIGN));
+  });
+
+  it("IP3-ornament: an ornament appearance under the Loy copy renders no thumbnail and does not throw", () => {
+    const { session } = fakeSession();
+    expect(() => render(<InspectPopup creation={ornament} onClose={vi.fn()} reportSession={session} />)).not.toThrow();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByTestId("inspect-design")).toBeNull();
+  });
+});

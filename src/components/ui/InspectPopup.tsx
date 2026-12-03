@@ -5,9 +5,10 @@ import { LOY_KRATHONG_COPY } from "@/config/events/loyKrathong.copy";
 import { KRATHONG_DESIGN_LABELS } from "@/config/customizer.config";
 import { krathongDesignThumbnailUrl } from "@/config/krathongDesigns.config";
 import { krathongDesignForAppearance } from "@/core/customization/krathongDesign";
+import { isKrathongAppearance } from "@/core/customization/appearanceRegistry";
 import { DISPLAY_NAME_FALLBACK } from "@/config/wish.config";
 import { getReportSession, type ReportSession } from "@/services/api/reportClient";
-import type { InspectedCreation } from "./inspectedCreation";
+import type { InspectDesignThumbnail, InspectedCreation } from "./inspectedCreation";
 import { UI_CLASSES, UI_GLYPHS } from "./uiClasses";
 import { WishReportControl } from "./WishReportControl";
 import { useEventCopy } from "./EventCopyContext";
@@ -19,6 +20,8 @@ export interface InspectPopupProps {
   readonly reportSession?: ReportSession;
   /** Owner-only block (MFW-31); the popup itself never touches the token. */
   readonly ownerSection?: ReactNode;
+  /** MFW-112: a non-Loy design thumbnail (e.g. a Christmas ornament); absent → the Loy krathong thumbnail as before. */
+  readonly designThumbnail?: InspectDesignThumbnail | null;
 }
 
 /**
@@ -26,7 +29,7 @@ export interface InspectPopupProps {
  * chosen design's thumbnail (owner decision 29, MFW-63; MFW-81: no part list, a krathong without a design shows the default).
  * No id or time is ever shown.
  */
-export function InspectPopup({ creation, onClose, reportSession, ownerSection }: InspectPopupProps) {
+export function InspectPopup({ creation, onClose, reportSession, ownerSection, designThumbnail }: InspectPopupProps) {
   const session = reportSession ?? getReportSession();
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -34,7 +37,12 @@ export function InspectPopup({ creation, onClose, reportSession, ownerSection }:
   const copy = eventCopy.inspect;
   // Only the Loy entry has krathong thumbnails; other events render none until their ornament thumbnails exist (16.26/16.27).
   const showKrathongThumb = eventCopy === LOY_KRATHONG_COPY;
-  const design = krathongDesignForAppearance(creation.appearance);
+  const krathongThumb: InspectDesignThumbnail | null = (() => {
+    if (!showKrathongThumb || !isKrathongAppearance(creation.appearance)) return null;
+    const design = krathongDesignForAppearance(creation.appearance);
+    return { designId: design, label: KRATHONG_DESIGN_LABELS[design], url: krathongDesignThumbnailUrl(design) };
+  })();
+  const thumbnail = designThumbnail ?? krathongThumb;
   const isOpen = creation.publicWishText !== null;
 
   useEffect(() => {
@@ -61,14 +69,14 @@ export function InspectPopup({ creation, onClose, reportSession, ownerSection }:
           <span aria-hidden="true">{UI_GLYPHS.close}</span>
         </button>
       </div>
-      {showKrathongThumb && (
+      {thumbnail !== null && (
         <span
           role="img"
-          aria-label={KRATHONG_DESIGN_LABELS[design]}
+          aria-label={thumbnail.label}
           data-testid="inspect-design"
-          data-design-id={design}
+          data-design-id={thumbnail.designId}
           className="mt-3 block size-12 rounded-field bg-cover bg-center"
-          style={{ backgroundImage: `url(${krathongDesignThumbnailUrl(design)})` }}
+          style={{ backgroundImage: `url(${thumbnail.url})` }}
         />
       )}
       {isOpen && (

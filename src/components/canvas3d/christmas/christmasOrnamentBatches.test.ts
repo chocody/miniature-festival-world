@@ -15,6 +15,7 @@ import {
   christmasOrnamentBatchName,
   christmasOrnamentDrawCalls,
   createChristmasOrnamentBatches,
+  ORNAMENT_IDS_USERDATA_KEY,
   ORNAMENT_LOD_USERDATA_KEY,
   ORNAMENT_SOURCE_USERDATA_KEY,
 } from "./christmasOrnamentBatches";
@@ -156,5 +157,18 @@ describe("christmasOrnamentBatches (MFW-104)", () => {
     expect(b.meshes.ball_01.material).toBe(assets.designMaterial);
     b.dispose();
     assets.dispose();
+  });
+
+  it("OB1 MFW-112: each batch's userData ids are the same array object as creationIds[d] before and after an apply", () => {
+    const assets = createOrnamentAssets({ loadDesign: loadOrnamentGlbFromDisk });
+    const b = createChristmasOrnamentBatches(assets);
+    const before = ORNAMENT_DESIGN_IDS.map((d) => b.meshes[d].userData[ORNAMENT_IDS_USERDATA_KEY]);
+    ORNAMENT_DESIGN_IDS.forEach((d, i) => expect(before[i]).toBe(b.creationIds[d]));
+    const plan = collectOrnamentInstances(TREE, [12], { 12: fullBand(12) });
+    applyChristmasOrnaments(b, assets, { tree: TREE, bandCount: 12, plan, lod: "medium", bodyMaterial: "standard" });
+    ORNAMENT_DESIGN_IDS.forEach((d, i) => {
+      expect(b.meshes[d].userData[ORNAMENT_IDS_USERDATA_KEY]).toBe(before[i]);
+      expect(b.meshes[d].userData[ORNAMENT_IDS_USERDATA_KEY]).toEqual(plan.byDesign[d].map((x) => x.id));
+    });
   });
 });

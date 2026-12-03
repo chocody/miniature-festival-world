@@ -1,5 +1,5 @@
 import { act, cleanup, render } from "@testing-library/react";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHRISTMAS_STAR_HEIGHT } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
@@ -45,6 +45,18 @@ vi.mock("./christmasOrnamentBatches", async (importOriginal) => {
   };
 });
 
+const inspectSpy = vi.hoisted(() => ({ calls: 0 }));
+vi.mock("./ornamentInspect", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./ornamentInspect")>();
+  return {
+    ...actual,
+    createOrnamentClickHandlers: (...args: Parameters<typeof actual.createOrnamentClickHandlers>) => {
+      inspectSpy.calls += 1;
+      return actual.createOrnamentClickHandlers(...args);
+    },
+  };
+});
+
 const TREE = CHRISTMAS_TREE;
 const layoutOf = (n: number, b: number): GrowingTreeLayout =>
   growingTreeLayout(TREE, { bandCount: n, band: b }, ZONE_STREAM_LOAD_RADIUS, CHRISTMAS_STAR_HEIGHT);
@@ -86,7 +98,8 @@ beforeEach(() => {
   created.assets.length = 0;
   created.applied.length = 0;
   r3f.invalidate.mockClear();
-  r3f.useFrame.mockClear();
+  r3f.useFrame.mockReset(); // CO-I3 installs an implementation
+  inspectSpy.calls = 0;
   loader = vi.fn<OrnamentDesignLoad>(loadOrnamentGlbFromDisk);
   useWorldStore.setState(useWorldStore.getInitialState(), true);
   useDeviceStore.setState({ ...useDeviceStore.getInitialState(), profiled: true }, true);
@@ -285,5 +298,47 @@ describe("ChristmasOrnaments (MFW-104)", () => {
     const full = await renderWith(false);
     expect(reduced).toBe(full);
     expect(r3f.useFrame).not.toHaveBeenCalled();
+  });
+
+  describe("MFW-112 tap-to-inspect", () => {
+    const onOrnamentTapped = () => {};
+    const bubbleRef = { current: null };
+
+    it("CO-I1 without inspect: no click handlers and no frame callback", async () => {
+      setTier("HIGH");
+      setStreamed(stream([12]));
+      render(<ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} />);
+      await flushLoads();
+      expect(inspectSpy.calls).toBe(0);
+      expect(r3f.useFrame).not.toHaveBeenCalled();
+    });
+
+    it("CO-I2 inspect without a bubble: handlers once per batch set (new prop objects reuse them), no frame callback", async () => {
+      setTier("HIGH");
+      setStreamed(stream([12]));
+      const { rerender } = render(
+        <ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} inspect={{ onOrnamentTapped, bubbleId: null, bubbleRef }} />,
+      );
+      await flushLoads();
+      rerender(<ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} inspect={{ onOrnamentTapped, bubbleId: null, bubbleRef }} />);
+      await flushLoads();
+      expect(inspectSpy.calls).toBe(created.batches.length);
+      expect(r3f.useFrame).not.toHaveBeenCalled();
+    });
+
+    it("CO-I3 with a bubble id one frame callback is registered (one mount)", async () => {
+      setTier("HIGH");
+      setStreamed(stream([12]));
+      let mounts = 0;
+      r3f.useFrame.mockImplementation(() => {
+        useEffect(() => {
+          mounts += 1;
+        }, []);
+      });
+      render(<ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} inspect={{ onOrnamentTapped, bubbleId: "b12-3", bubbleRef }} />);
+      await flushLoads();
+      expect(r3f.useFrame).toHaveBeenCalled();
+      expect(mounts).toBe(1);
+    });
   });
 });
