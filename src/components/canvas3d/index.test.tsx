@@ -1610,7 +1610,18 @@ describe("pointer capture (MFW-59)", () => {
   });
   afterEach(() => setSpy.mockRestore());
 
-  it("a short WORLD_EXPLORE tap never captures", () => {
+  it("a WORLD_EXPLORE pointerdown on the canvas captures on the canvas (MFW-155)", () => {
+    render(<SceneViewport mode="WORLD_EXPLORE" />);
+    const canvas = screen.getByTestId("r3f-canvas");
+    fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 100, clientY: 100 });
+    expect(setSpy).toHaveBeenCalledTimes(1);
+    expect(setSpy).toHaveBeenCalledWith(1);
+    expect(setSpy.mock.contexts[0]).toBe(canvas);
+    fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 100, clientY: 100 });
+    expect(setSpy.mock.contexts).not.toContain(viewport());
+  });
+
+  it("a short WORLD_EXPLORE tap never captures the section", () => {
     render(<SceneViewport mode="WORLD_EXPLORE" />);
     fireEvent.pointerDown(viewport(), { pointerId: 1, clientX: 100, clientY: 100 });
     fireEvent.pointerUp(viewport(), { pointerId: 1, clientX: 100, clientY: 100 });
