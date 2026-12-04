@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { FrontSide, MeshStandardMaterial } from "three";
+import { FrontSide, InstancedMesh, MeshStandardMaterial } from "three";
 import { CHRISTMAS_STAR_HEIGHT } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import {
@@ -22,6 +22,7 @@ const TRI = {
   trunk: countTriangles(ASSETS.trunk.geometry),
   star: countTriangles(ASSETS.star.geometry),
   ground: countTriangles(ASSETS.ground.geometry),
+  ringPath: countTriangles(ASSETS.ringPath.geometry),
 };
 
 const layoutOf = (n: number, b: number): GrowingTreeLayout =>
@@ -31,7 +32,7 @@ const layoutOf = (n: number, b: number): GrowingTreeLayout =>
 function summary(layout: GrowingTreeLayout, tier: RenderTier) {
   let drawCalls = christmasTreeDrawCalls(layout);
   let triangles =
-    (layout.baseMounted ? TRI.trunk + TRI.ground : 0) +
+    (layout.baseMounted ? TRI.trunk + TRI.ground + TRI.ringPath : 0) +
     (layout.crownMounted ? TRI.crown + TRI.star : 0) +
     layout.skirtTierBaseYs.length * TRI.skirt;
   for (const id of CHRISTMAS_PROP_IDS) {
@@ -61,14 +62,14 @@ describe("Christmas environment budget (MFW-100)", () => {
   });
 
   it("EB2 the pinned worst case", () => {
-    expect(worst("HIGH")).toEqual({ drawCalls: 7, triangles: 5424 });
-    expect(worst("MEDIUM")).toEqual({ drawCalls: 7, triangles: 5424 });
-    expect(worst("LOW")).toEqual({ drawCalls: 7, triangles: 2724 });
+    expect(worst("HIGH")).toEqual({ drawCalls: 8, triangles: 5520 });
+    expect(worst("MEDIUM")).toEqual({ drawCalls: 8, triangles: 5520 });
+    expect(worst("LOW")).toEqual({ drawCalls: 8, triangles: 2820 });
   });
 
   it("EB3 tree draw calls do not depend on the band count", () => {
     for (const n of [12, 50, 250]) {
-      expect(christmasTreeDrawCalls(layoutOf(n, n)), `N${n} b=N`).toBe(3);
+      expect(christmasTreeDrawCalls(layoutOf(n, n)), `N${n} b=N`).toBe(4);
       expect(christmasTreeDrawCalls(layoutOf(n, 1)), `N${n} b=1`).toBe(3);
       expect(christmasTreeDrawCalls(layoutOf(n, Math.ceil(n / 2))), `N${n} b=N/2`).toBe(1);
     }
@@ -95,15 +96,26 @@ describe("Christmas environment budget (MFW-100)", () => {
   });
 
   it("EB5 triangles per mesh", () => {
-    expect(TRI).toEqual({ skirt: 48, crown: 240, trunk: 24, star: 36, ground: 48 });
+    expect(TRI).toEqual({ skirt: 48, crown: 240, trunk: 24, star: 36, ground: 48, ringPath: 96 });
   });
 
   it("EB6 every material is the one lit matte program", () => {
-    expect(ASSETS.materials).toHaveLength(4);
+    expect(ASSETS.materials).toHaveLength(5);
     for (const m of ASSETS.materials) {
       expect(m).toBeInstanceOf(MeshStandardMaterial);
       expect([m.flatShading, m.vertexColors, m.toneMapped, m.transparent, m.side]).toEqual([false, false, true, false, FrontSide]);
     }
     expect(ASSETS.skirt.material).toBe(ASSETS.crown.material);
+  });
+
+  it("EB7 the plaza adds no program: the ring path is a plain mesh with the snow ground's material kind and flags", () => {
+    const ring = ASSETS.ringPath;
+    expect(ring).not.toBeInstanceOf(InstancedMesh);
+    const rm = ring.material as MeshStandardMaterial;
+    const gm = ASSETS.ground.material as MeshStandardMaterial;
+    expect(rm.constructor).toBe(gm.constructor);
+    const flags = (m: MeshStandardMaterial) => [m.flatShading, m.vertexColors, m.toneMapped, m.transparent, m.side, m.fog];
+    expect(flags(rm)).toEqual(flags(gm));
+    expect(ring.geometry.getAttribute("color")).toBeUndefined();
   });
 });

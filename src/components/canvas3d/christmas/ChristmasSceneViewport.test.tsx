@@ -3,9 +3,11 @@ import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrthographicCamera } from "three";
 import { SCENE_CAMERA_ZOOM } from "@/config/camera.config";
+import { CHRISTMAS_LIGHT_PRESETS } from "@/config/events/christmas.look.config";
 import { CHRISTMAS_STAR_HEIGHT, CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { PINCH_ZOOM_MAX, PINCH_ZOOM_MIN } from "@/config/interaction.config";
+import { LIGHT_PRESET_IDS } from "@/config/look.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { ORNAMENT_DEFAULT_DESIGN } from "@/config/ornamentDesigns.config";
 import type { CustomizeViewControl } from "@/core/interaction";
@@ -241,7 +243,8 @@ describe("ChristmasSceneViewport (MFW-100)", () => {
     act(() => useWorldStore.setState({ zoneCount: 12, currentZoneId: 12 }));
     expect(created.assets).toHaveLength(1);
     unmount();
-    expect([disposed, geometries]).toEqual([1, 5]);
+    expect([disposed, geometries]).toEqual([1, a.geometries.length]);
+    expect(a.geometries).toHaveLength(6); // MFW-102: + the plaza ring path
   });
 
   it("CV10 nothing renders unprofiled or without WebGL", () => {
@@ -253,6 +256,25 @@ describe("ChristmasSceneViewport (MFW-100)", () => {
     const b = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
     expect(b.container.innerHTML).toBe("");
     expect(pagination.setStreamRadius).not.toHaveBeenCalled();
+  });
+
+  it("CV21 (MFW-102) the Christmas DAY / NIGHT presets light the scene and colour the section", () => {
+    const hexToRgb = (hex: string) =>
+      `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`;
+    try {
+      for (const id of LIGHT_PRESET_IDS) {
+        cleanup();
+        useDeviceStore.setState({ lightPresetChoice: id });
+        const { container } = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+        const p = CHRISTMAS_LIGHT_PRESETS[id];
+        expect(section()).toHaveAttribute("data-light-preset", id);
+        expect(container.querySelector("hemisphereLight")).toHaveAttribute("color", p.hemisphere.skyColor);
+        expect(container.querySelector("color")).toHaveAttribute("args", p.background);
+        expect(section().style.backgroundColor).toBe(hexToRgb(p.background));
+      }
+    } finally {
+      useDeviceStore.setState({ lightPresetChoice: "AUTO" });
+    }
   });
 });
 
