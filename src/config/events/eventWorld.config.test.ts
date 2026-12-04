@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { EVENT_WORLDS, eventZoneTopology } from "./eventWorld.config";
+import { getEventCopy } from "./eventCopy.config";
 import { FESTIVAL_EVENT_IDS } from "./types";
 
 describe("event world table (MFW-100)", () => {
@@ -16,5 +17,14 @@ describe("event world table (MFW-100)", () => {
     expect(Object.keys(EVENT_WORLDS).sort()).toEqual([...FESTIVAL_EVENT_IDS].sort());
     expect(Object.isFrozen(EVENT_WORLDS)).toBe(true);
     for (const id of FESTIVAL_EVENT_IDS) expect(Object.isFrozen(EVENT_WORLDS[id])).toBe(true);
+  });
+
+  it("EW1 (MFW-110) every linear event has vertical navigator copy", () => {
+    for (const id of FESTIVAL_EVENT_IDS.filter((e) => EVENT_WORLDS[e].zoneTopology === "linear")) {
+      const vertical = getEventCopy(id).zoneNav.vertical;
+      expect(vertical).not.toBeNull();
+      expect(vertical!.up.length).toBeGreaterThan(0);
+      expect(vertical!.down.length).toBeGreaterThan(0);
+    }
   });
 });

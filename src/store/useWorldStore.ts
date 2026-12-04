@@ -27,7 +27,7 @@ export interface WorldState {
    * entry), ≤ ZONE_ITEM_CAP each, at most the zones of the load window. Public fields only (invariant C).
    */
   streamedZoneItems: Readonly<Record<number, readonly PublicCreation[]>>;
-  /** MFW-107: true while hanging (16.21); the vertical navigator only reads it. Render-time only, never persisted. */
+  /** MFW-110: while true the vertical navigator's ▲ ▼ are disabled (16.21 hang mode sets it; render-time only, never persisted). Reset by leaveWorld through INITIAL_WORLD_STATE. */
   verticalTravelLocked: boolean;
 }
 
