@@ -17,6 +17,8 @@ export interface CustomizerPanelProps {
   onDone: () => void;
   /** Dispatches CANCEL_CREATE (DRAFT, MFW-154). */
   onCancel: () => void;
+  /** Dispatches VISIT_WORLD (MFW-113); the button shows only when the event's `create.visit` copy is non-null. */
+  onVisit?: () => void;
   /** null = no 3D view mounted (not profiled): rotate/zoom buttons and the gesture hint are hidden. */
   viewControlRef: RefObject<CustomizeViewControl | null> | null;
 }
@@ -48,11 +50,13 @@ function ViewButton({ label, glyph, onPress }: { label: string; glyph: string; o
 
 /**
  * Floating bottom-bar customizer (backlog 4.2, MFW-83: centred, a gutter above the bottom edge, not a full-width sheet): one row of the five krathong design thumbnails (MFW-78, replaces the part tabs),
- * rotate/zoom buttons, "ถัดไป"; a DRAFT close control (top right) goes back to the world without releasing (MFW-154).
+ * rotate/zoom buttons, "ถัดไป"; a DRAFT close control (MFW-154) and, for events with `create.visit`, a secondary
+ * 'ดูต้นไม้' action (MFW-113) both go back to the world without releasing.
  */
-export function CustomizerPanel({ eventId, onDone, onCancel, viewControlRef }: CustomizerPanelProps) {
+export function CustomizerPanel({ eventId, onDone, onCancel, onVisit, viewControlRef }: CustomizerPanelProps) {
   const eventCopy = useEventCopy();
   const COPY = eventCopy.customizer;
+  const visitLabel = onVisit ? eventCopy.create.visit : null;
   const picker = getDesignPicker(eventId);
   const appearance = useBuilderStore((s) => (eventId === null ? null : selectBuilderAppearance(s, eventId)));
   const chooseDesign = useBuilderStore((s) => s.chooseDesign);
@@ -68,12 +72,22 @@ export function CustomizerPanel({ eventId, onDone, onCancel, viewControlRef }: C
     >
       <div className="flex items-start gap-2">
         {viewControlRef && <p className={`${UI_CLASSES.caption} min-w-0 flex-1`}>{COPY.gestureHint}</p>}
+        {visitLabel !== null && (
+          <button
+            type="button"
+            data-testid="customizer-visit"
+            onClick={onVisit}
+            className={`${UI_CLASSES.secondaryButton} ml-auto`}
+          >
+            {visitLabel}
+          </button>
+        )}
         <button
           type="button"
           aria-label={eventCopy.create.cancel}
           data-testid="customizer-close"
           onClick={onCancel}
-          className={`${UI_CLASSES.iconButton} ml-auto`}
+          className={visitLabel === null ? `${UI_CLASSES.iconButton} ml-auto` : UI_CLASSES.iconButton}
         >
           <span aria-hidden="true">{UI_GLYPHS.close}</span>
         </button>

@@ -163,3 +163,55 @@ describe("CustomizerPanel", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 });
+
+describe("visit action (MFW-113)", () => {
+  function renderVisit(eventId: "loy_krathong" | "christmas" | "new_year", withView: boolean, withVisit = true) {
+    const onDone = vi.fn();
+    const onCancel = vi.fn();
+    const onVisit = vi.fn();
+    const ref = { current: { rotate: vi.fn(), zoom: vi.fn() } as CustomizeViewControl | null };
+    render(
+      <EventCopyProvider eventId={eventId}>
+        <CustomizerPanel
+          eventId={eventId}
+          onDone={onDone}
+          onCancel={onCancel}
+          onVisit={withVisit ? onVisit : undefined}
+          viewControlRef={withView ? ref : null}
+        />
+      </EventCopyProvider>,
+    );
+    return { onDone, onCancel, onVisit };
+  }
+
+  it.each([true, false])("CV1 the secondary visit action fires onVisit only (view mounted: %s)", (withView) => {
+    const { onDone, onCancel, onVisit } = renderVisit("christmas", withView);
+    const visit = screen.getByRole("button", { name: CHRISTMAS_COPY.create.visit! });
+    expect(visit).toHaveAttribute("data-testid", "customizer-visit");
+    expect(visit).not.toHaveAttribute("data-ui-emphasis");
+    expect(visit.classList).toContain("ml-auto");
+    expect(visit.classList).toContain("border-line");
+    fireEvent.click(visit);
+    expect(onVisit).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.getByTestId("customizer-close").classList).not.toContain("ml-auto");
+    expect(document.querySelectorAll('[data-ui-emphasis="primary"]')).toHaveLength(1);
+  });
+
+  it("CV2 Loy and New Year are unchanged: no visit action, the close control keeps ml-auto", () => {
+    for (const id of ["loy_krathong", "new_year"] as const) {
+      cleanup();
+      renderVisit(id, true);
+      expect(screen.queryByTestId("customizer-visit")).toBeNull();
+      expect(screen.queryByRole("button", { name: "ดูต้นไม้" })).toBeNull();
+      expect(screen.getByTestId("customizer-close").classList).toContain("ml-auto");
+    }
+  });
+
+  it("CV3 christmas without onVisit shows no visit action", () => {
+    renderVisit("christmas", true, false);
+    expect(screen.queryByTestId("customizer-visit")).toBeNull();
+    expect(screen.getByTestId("customizer-close").classList).toContain("ml-auto");
+  });
+});

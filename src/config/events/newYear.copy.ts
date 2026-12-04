@@ -110,7 +110,7 @@ export const NEW_YEAR_COPY: EventCopy = Object.freeze({
     vertical: Object.freeze({ up: "ขึ้นไปบนท้องฟ้า", down: "ลงมาที่ลาน" }),
   }),
   findMyIcon: "star",
-  create: Object.freeze({ start: "แต่งดาวแห่งการเริ่มต้น", cancel: "กลับไปดูท้องฟ้า" }),
+  create: Object.freeze({ start: "แต่งดาวแห่งการเริ่มต้น", cancel: "กลับไปดูท้องฟ้า", visit: null }),
   countdown: Object.freeze({
     chip: "อีก {days} วัน {time} สู่ปี 2027",
     finalMinute: "อีก {seconds} วินาทีสู่ปี 2027",
