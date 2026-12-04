@@ -89,7 +89,7 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
     return () => pagination.leaveWorld();
   }, [inWorld, eventId]);
 
-  // MFW-154 focus management: the customizer panel takes focus after START_CREATE, the start button after CANCEL_CREATE.
+  // MFW-154 focus management: the customizer panel takes focus after START_CREATE, the start button after CANCEL_CREATE / VISIT_WORLD (MFW-113).
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const pendingFocusRef = useRef<"customizer" | "start" | null>(null);
   useEffect(() => {
@@ -106,6 +106,10 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
   const cancelCreate = () => {
     pendingFocusRef.current = "start";
     dispatch({ type: "CANCEL_CREATE" });
+  };
+  const visitWorld = () => {
+    pendingFocusRef.current = "start";
+    dispatch({ type: "VISIT_WORLD" });
   };
 
   const hud = (
@@ -134,6 +138,7 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
         eventId={eventId}
         onDone={() => dispatch({ type: "FINISH_CUSTOMIZE" })}
         onCancel={cancelCreate}
+        onVisit={visitWorld}
         viewControlRef={show3D ? viewControlRef : null}
       />
     ) : flowState === "WRITE_WISH" ? (

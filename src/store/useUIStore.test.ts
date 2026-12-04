@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { INITIAL_RITUAL_STATE, type RitualState } from "@/core/ritual";
+import { useBuilderStore } from "./useBuilderStore";
 import { useUIStore } from "./useUIStore";
 
 beforeEach(() => {
@@ -11,6 +12,29 @@ describe("useUIStore", () => {
     const s = useUIStore.getState();
     expect(s.flowState).toBe("SHARED_WORLD_EXPLORE");
     expect(s.selectedEventId).toBeNull();
+  });
+
+  it("US4 VISIT_WORLD returns to the world and keeps the ritual reference", () => {
+    const { dispatch, enterActiveEvent } = useUIStore.getState();
+    enterActiveEvent("christmas");
+    dispatch({ type: "START_CREATE" });
+    const builder = useBuilderStore.getState();
+    dispatch({ type: "VISIT_WORLD" });
+    const s = useUIStore.getState();
+    expect(s.flowState).toBe("SHARED_WORLD_EXPLORE");
+    expect(s.selectedEventId).toBe("christmas");
+    expect(s.ritual).toBe(INITIAL_RITUAL_STATE);
+    expect(useBuilderStore.getState()).toBe(builder);
+  });
+
+  it("US5 VISIT_WORLD keeps a released ornament's ritual", () => {
+    const r: RitualState = Object.freeze({ ...INITIAL_RITUAL_STATE, phase: "RELEASED" });
+    useUIStore.setState({ ritual: r });
+    const { dispatch, enterActiveEvent } = useUIStore.getState();
+    enterActiveEvent("christmas");
+    dispatch({ type: "START_CREATE" });
+    dispatch({ type: "VISIT_WORLD" });
+    expect(useUIStore.getState().ritual).toBe(r);
   });
 
   it("dispatch walks the whole chain", () => {

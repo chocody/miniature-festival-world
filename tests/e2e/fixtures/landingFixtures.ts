@@ -6,3 +6,4 @@ export const E2E_CHRISTMAS_START_CREATE_LABEL = "ประดับต้นค�
 export const E2E_FRAMING_TOLERANCE = 1e-3;
 /** Pixels: the customizer hero framing centres the stretch origin within this (technical). */
 export const E2E_CENTRE_TOLERANCE_PX = 1;
+export const E2E_CHRISTMAS_VISIT_LABEL = "ดูต้นไม้";

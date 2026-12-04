@@ -111,8 +111,9 @@ describe("per-event copy table (MFW-91)", () => {
   });
 
   it("EC9 the create entry labels (MFW-154)", () => {
-    expect(LOY_KRATHONG_COPY.create).toEqual({ start: "ลอยกระทง", cancel: "กลับไปดูแม่น้ำ" });
-    expect(CHRISTMAS_COPY.create).toEqual({ start: "ประดับต้นคริสต์มาส", cancel: "กลับไปดูต้นคริสต์มาส" });
+    expect(LOY_KRATHONG_COPY.create).toEqual({ start: "ลอยกระทง", cancel: "กลับไปดูแม่น้ำ", visit: null });
+    expect(CHRISTMAS_COPY.create).toEqual({ start: "ประดับต้นคริสต์มาส", cancel: "กลับไปดูต้นคริสต์มาส", visit: "ดูต้นไม้" });
+    expect(NEW_YEAR_COPY.create.visit).toBeNull();
   });
 });
 
