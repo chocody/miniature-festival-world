@@ -47,6 +47,13 @@ Outside CI it reuses a server already running on a port. Chromium runs with soft
 `E2E_PORT=<port>` changes the base port (parallel worktrees); `PW_CHROMIUM_PATH=<executable>` uses a pre-installed
 Chromium (cloud sessions — never `playwright install` there). CI sets neither.
 
+Perf e2e FPS (owner decision 2026-12-02): FPS thresholds in perf specs (e.g. `christmas-ornaments.spec.ts` CE1, > the
+drop-to-LOW FPS on LOW) are asserted in the local / loop full verify (`CI=1 pnpm e2e`) that runs before every merge. GitHub
+CI only records them (a test annotation plus the JSON attachment) and does not fail on FPS, because its SwiftShader runner is
+noisy and about 2× slower. The switch is exactly `GITHUB_ACTIONS=true` (`recordsFpsOnly` in
+`tests/e2e/fixtures/christmasOrnamentFixtures.ts`, pinned by `tests/unit/christmas-ornament-e2e-fixtures.test.ts`), so
+`CI=1` alone still asserts.
+
 ## Preview links per festival
 
 - On a PR preview or on staging, open `<preview-url>/?event=christmas`, `<preview-url>/?event=loy_krathong` or `<preview-url>/?event=new_year`. The DRAFT

@@ -814,7 +814,17 @@ export function SceneViewport({
     const target = readTarget(event.target);
     if (mode === "RITUAL_RELEASE" && target !== "krathong") return;
     inputSeparatorRef.current.input.pointerDown(pointSample(event, target ?? (mode === "WORLD_EXPLORE" ? "water" : null)));
-    if (capturesOnPointerDown(mode)) event.currentTarget.setPointerCapture(event.pointerId);
+    if (capturesOnPointerDown(mode)) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } else if (mode === "WORLD_EXPLORE" && event.target instanceof Element && event.target !== event.currentTarget) {
+      // Capture on the pressed element (the canvas), never on the section (MFW-59: a tap's click must still reach
+      // the canvas so R3F sees it). Moves and the release keep bubbling to the section over HUD overlays or off-window.
+      try {
+        event.target.setPointerCapture(event.pointerId);
+      } catch {
+        // the pointer is no longer active: nothing to capture
+      }
+    }
   }
 
   function handlePointerMove(event: PointerEvent<HTMLElement>) {

@@ -3,7 +3,7 @@ import { DEFAULT_QUALITY_TIER, QUALITY_TIERS } from "@/config/performance.config
 import { useBuilderStore } from "./useBuilderStore";
 import { useDeviceStore } from "./useDeviceStore";
 import { useUIStore } from "./useUIStore";
-import { useWorldStore } from "./useWorldStore";
+import { INITIAL_WORLD_STATE, useWorldStore } from "./useWorldStore";
 
 const all = [useUIStore, useBuilderStore, useWorldStore, useDeviceStore];
 
@@ -47,7 +47,18 @@ describe("zustand stores", () => {
       zoneStatus: "idle", zoneItems: [], focusedCreationId: null, focusRequestId: 0,
       // MFW-58 endless river (render-time only, never persisted)
       currentStretchIndex: 0, stretchAnchor: null, streamedZoneItems: {},
+      verticalTravelLocked: false, // MFW-110
     });
+  });
+
+  it("ST1 (MFW-110) verticalTravelLocked defaults to false and resets with the initial state", () => {
+    expect(useWorldStore.getState().verticalTravelLocked).toBe(false);
+    useWorldStore.setState({ verticalTravelLocked: true });
+    useWorldStore.setState({ ...INITIAL_WORLD_STATE }, true);
+    expect(useWorldStore.getState().verticalTravelLocked).toBe(false);
+  });
+
+  it("have the specified device initial shape", () => {
     expect(useDeviceStore.getState()).toMatchObject({
       fps: null,
       qualityTier: DEFAULT_QUALITY_TIER,

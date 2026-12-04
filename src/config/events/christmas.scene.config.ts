@@ -1,8 +1,11 @@
 import { CAMERA_FLIGHT_OFFSET } from "@/config/camera.config";
 import { LOOK_PALETTE } from "@/config/look.config";
 import type { MatteMaterialSpec } from "@/config/scene.config";
-import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
-import { CHRISTMAS_TREE } from "./christmas.tree.config";
+import { RIVER_STRETCH_SWITCH_HYSTERESIS, ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
+import type { TreeRigConfig } from "@/core/camera/treeRig";
+import { CHRISTMAS_CAMERA_ELEVATION_DEG } from "./christmas.camera.config";
+import { CHRISTMAS_SNOW_MATERIAL } from "./christmas.look.config";
+import { CHRISTMAS_TREE, TREE_RADIUS_MAX } from "./christmas.tree.config";
 
 /*
  * MFW-100 (plan L16 §16.14): the Christmas scene shell and the placeholder clay tree. Three-free (the renderer in
@@ -56,7 +59,7 @@ export const CHRISTMAS_STAR_HEIGHT =
 export const CHRISTMAS_SNOW_GROUND = Object.freeze({
   radius: 16,
   segments: 48,
-  material: Object.freeze({ color: "#EEF2EC", roughness: 1, metalness: 0, flatShading: false }) as MatteMaterialSpec,
+  material: CHRISTMAS_SNOW_MATERIAL,
 });
 
 /**
@@ -75,3 +78,23 @@ export const CHRISTMAS_TRUNK_RADIAL_SEGMENTS = 12;
 export const CHRISTMAS_TREE_MOUNTED_SKIRT_TIER_CAP = (2 * ZONE_STREAM_LOAD_RADIUS + 1) * CHRISTMAS_TREE.skirtTiersPerBand;
 /** Camera distance from the focus: the river's, so near and far behave the same. */
 export const CHRISTMAS_CAMERA_DISTANCE = Math.hypot(...CAMERA_FLIGHT_OFFSET);
+
+/**
+ * MFW-103: world units of depth the focus must pass a band boundary before the current band changes (no flip-flop at a boundary).
+ * Reuses the river's technical DRAFT RIVER_STRETCH_SWITCH_HYSTERESIS.
+ */
+export const CHRISTMAS_BAND_SWITCH_HYSTERESIS = RIVER_STRETCH_SWITCH_HYSTERESIS;
+
+/** MFW-103: a horizontal drag moves the tree surface at this radius under the finger (the widest tier). Technical. */
+export const CHRISTMAS_ORBIT_DRAG_RADIUS = TREE_RADIUS_MAX;
+
+/**
+ * MFW-103: the tree camera rig's constants (orbit + vertical travel). Frozen. Here rather than in christmas.camera.config.ts, which
+ * stays import-free (tests/unit/growing-tree-boundary.test.ts B1).
+ */
+export const CHRISTMAS_TREE_RIG: TreeRigConfig = Object.freeze({
+  cameraDistance: CHRISTMAS_CAMERA_DISTANCE,
+  elevationDeg: CHRISTMAS_CAMERA_ELEVATION_DEG,
+  orbitDragRadius: CHRISTMAS_ORBIT_DRAG_RADIUS,
+  bandSwitchHysteresis: CHRISTMAS_BAND_SWITCH_HYSTERESIS,
+});

@@ -5,11 +5,13 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  RingGeometry,
   Shape,
   type BufferGeometry,
   type MeshStandardMaterial,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { CHRISTMAS_PLAZA } from "@/config/events/christmas.look.config";
 import {
   CHRISTMAS_SNOW_GROUND,
   CHRISTMAS_STAR_HEIGHT,
@@ -34,9 +36,11 @@ export interface ChristmasTreeAssets {
   readonly skirt: InstancedMesh;
   readonly star: Mesh;
   readonly ground: Mesh;
-  /** trunk, crown, skirt, star, ground. */
+  /** MFW-102: the plaza ring path (a plain mesh on the snow ground, same lit matte program). */
+  readonly ringPath: Mesh;
+  /** trunk, crown, skirt, star, ground, ringPath (6). */
   readonly geometries: readonly BufferGeometry[];
-  /** foliage (crown + skirt), trunk, star, snow. */
+  /** foliage (crown + skirt), trunk, star, snow, ringPath (5). */
   readonly materials: readonly MeshStandardMaterial[];
   /**
    * Disposes each geometry, material and the skirt InstancedMesh (once per call). No latch: three's dispose() is safe to call
@@ -47,6 +51,8 @@ export interface ChristmasTreeAssets {
 
 const OPEN_ENDED = true;
 const HEIGHT_SEGMENTS = 1;
+/** One ring of quads across the ring path width (technical). */
+const RING_PHI_SEGMENTS = 1;
 
 /** Open frustum with its base at y = 0. */
 function frustum(top: number, bottom: number, height: number, segments: number): CylinderGeometry {
@@ -91,6 +97,7 @@ export function createChristmasTreeAssets(tree: GrowingTreeConfig): ChristmasTre
   const trunkMaterial = createMatteMaterial(CHRISTMAS_TREE_LOOK.trunk);
   const starMaterial = createMatteMaterial(CHRISTMAS_TREE_LOOK.star.material);
   const snow = createMatteMaterial(CHRISTMAS_SNOW_GROUND.material);
+  const ringPathMaterial = createMatteMaterial(CHRISTMAS_PLAZA.ringPath.material);
 
   const trunkGeometry = frustum(CHRISTMAS_TREE_LOOK.trunkRadius, CHRISTMAS_TREE_LOOK.trunkRadius, tree.trunkHeight, CHRISTMAS_TRUNK_RADIAL_SEGMENTS);
   const crownGeom = crownGeometry(tree);
@@ -98,6 +105,12 @@ export function createChristmasTreeAssets(tree: GrowingTreeConfig): ChristmasTre
   const skirtGeometry = frustum(s.topRadius, s.bottomRadius, s.height, CHRISTMAS_TREE_RADIAL_SEGMENTS);
   const starGeom = starGeometry();
   const groundGeometry = new CircleGeometry(CHRISTMAS_SNOW_GROUND.radius, CHRISTMAS_SNOW_GROUND.segments).rotateX(-Math.PI / 2);
+  const ringPathGeometry = new RingGeometry(
+    CHRISTMAS_PLAZA.radius - CHRISTMAS_PLAZA.ringPath.width,
+    CHRISTMAS_PLAZA.radius,
+    CHRISTMAS_PLAZA.ringPath.segments,
+    RING_PHI_SEGMENTS,
+  ).rotateX(-Math.PI / 2);
 
   const trunk = new Mesh(trunkGeometry, trunkMaterial);
   trunk.name = CHRISTMAS_SCENE_OBJECT_NAMES.trunk;
@@ -110,17 +123,21 @@ export function createChristmasTreeAssets(tree: GrowingTreeConfig): ChristmasTre
   star.name = CHRISTMAS_SCENE_OBJECT_NAMES.star;
   const ground = new Mesh(groundGeometry, snow);
   ground.name = CHRISTMAS_SCENE_OBJECT_NAMES.ground;
+  const ringPath = new Mesh(ringPathGeometry, ringPathMaterial);
+  ringPath.name = CHRISTMAS_SCENE_OBJECT_NAMES.ringPath;
   trunk.position.y = tree.groundY;
   ground.position.y = tree.groundY;
+  ringPath.position.y = tree.groundY + CHRISTMAS_PLAZA.ringPath.liftY;
 
-  const geometries = Object.freeze([trunkGeometry, crownGeom, skirtGeometry, starGeom, groundGeometry]);
-  const materials = Object.freeze([foliage, trunkMaterial, starMaterial, snow]);
+  const geometries = Object.freeze([trunkGeometry, crownGeom, skirtGeometry, starGeom, groundGeometry, ringPathGeometry]);
+  const materials = Object.freeze([foliage, trunkMaterial, starMaterial, snow, ringPathMaterial]);
   return {
     trunk,
     crown,
     skirt,
     star,
     ground,
+    ringPath,
     geometries,
     materials,
     dispose() {
@@ -131,13 +148,14 @@ export function createChristmasTreeAssets(tree: GrowingTreeConfig): ChristmasTre
   };
 }
 
-/** Shadow flags of the tier: the tree meshes cast, the snow ground receives. Set on the objects (R3F does not own primitives). */
+/** Shadow flags of the tier: the tree meshes cast, the snow ground and the ring path receive. Set on the objects (R3F does not own primitives). */
 export function applyChristmasTreeShadows(assets: ChristmasTreeAssets, shadows: boolean): void {
   assets.trunk.castShadow = shadows;
   assets.crown.castShadow = shadows;
   assets.skirt.castShadow = shadows;
   assets.star.castShadow = shadows;
   assets.ground.receiveShadow = shadows;
+  assets.ringPath.receiveShadow = shadows;
 }
 
 /** Module-level scratch: applying a layout allocates nothing. */
@@ -149,7 +167,7 @@ export function applyChristmasTreeLayout(assets: ChristmasTreeAssets, layout: Gr
   if (ys.length > CHRISTMAS_TREE_MOUNTED_SKIRT_TIER_CAP) {
     throw new RangeError(`${ys.length} skirt tiers exceed the cap ${CHRISTMAS_TREE_MOUNTED_SKIRT_TIER_CAP}`);
   }
-  // Trunk and ground stay at groundY (set once in createChristmasTreeAssets: groundY never changes with N).
+  // Trunk, ground and ring path stay at groundY (set once in createChristmasTreeAssets: groundY never changes with N).
   assets.crown.position.y = layout.crownBaseY;
   assets.star.position.y = layout.treeTopY + CHRISTMAS_STAR_HEIGHT / 2;
   const { skirt } = assets;
@@ -159,7 +177,7 @@ export function applyChristmasTreeLayout(assets: ChristmasTreeAssets, layout: Gr
   skirt.computeBoundingSphere();
 }
 
-/** Main-pass draw calls of the mounted tree: trunk + ground, crown + star, and one for all skirt tiers. */
+/** Main-pass draw calls of the mounted tree: trunk + ground + ring path, crown + star, and one for all skirt tiers. */
 export function christmasTreeDrawCalls(layout: GrowingTreeLayout): number {
-  return (layout.baseMounted ? 2 : 0) + (layout.crownMounted ? 2 : 0) + (layout.skirtTierBaseYs.length > 0 ? 1 : 0);
+  return (layout.baseMounted ? 3 : 0) + (layout.crownMounted ? 2 : 0) + (layout.skirtTierBaseYs.length > 0 ? 1 : 0);
 }

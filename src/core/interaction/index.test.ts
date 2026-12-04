@@ -300,3 +300,11 @@ describe("world explore camera gestures (MFW-57)", () => {
     expect(wrapAngleRad(0.5)).toBe(0.5);
   });
 });
+
+describe("isCameraLocked per scene (MFW-103)", () => {
+  it("IL1 the river locks RITUAL_RELEASE only (default scene); the tree locks no mode", () => {
+    expect(isCameraLocked("RITUAL_RELEASE")).toBe(true);
+    expect(isCameraLocked("WORLD_EXPLORE")).toBe(false);
+    for (const m of ["CUSTOMIZE", "RITUAL_RELEASE", "WORLD_EXPLORE"] as const) expect(isCameraLocked(m, "TREE")).toBe(false);
+  });
+});
