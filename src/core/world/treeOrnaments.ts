@@ -1,11 +1,11 @@
 import { ORNAMENT_DESIGN_IDS, type OrnamentDesignId } from "@/config/ornamentDesigns.config";
 import { ZONE_ITEM_CAP, ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
-import { cylindricalSurfaceNormal } from "@/core/coordinates/CylindricalCoord";
+import { cylindricalSurfaceNormal, type NormalizedCylindricalCoord } from "@/core/coordinates/CylindricalCoord";
 import { parsePersistableCoord } from "@/core/coordinates/validateCoord";
 import { parseOrnamentAppearance } from "@/core/customization/ornamentAppearance";
 import type { OrnamentHookAnchor } from "@/core/customization/ornamentDesignGlb";
 import type { PublicCreation } from "@/services/api/creationTypes";
-import { tiersOfBand, treeTierGeometry, type GrowingTreeConfig } from "./growingTree";
+import { bandOfTier, tiersOfBand, treeTierGeometry, type GrowingTreeConfig } from "./growingTree";
 import type { GrowingTreeView } from "./growingTreeLayout";
 import { linearStreamedZoneIds } from "./riverStretches";
 
@@ -42,6 +42,44 @@ interface CachedBand {
 }
 const PLACEMENT_CACHE = new WeakMap<GrowingTreeConfig, WeakMap<readonly PublicCreation[], CachedBand>>();
 
+/**
+ * The N-independent pose of one ornament on `coord` (a tree coord; its tier's shape and normal do not depend on N). Shared by the
+ * ornament batches and the hang mesh (MFW-107): identical doubles for the same coord.
+ */
+export function treeSlotPlacement(
+  tree: GrowingTreeConfig,
+  coord: NormalizedCylindricalCoord,
+  id: string,
+  design: OrnamentDesignId,
+): TreeOrnamentPlacement {
+  // The tier's own band as the band count always contains the tier; the shape and the normal do not depend on N.
+  const tier = treeTierGeometry(tree, coord.tierId, bandOfTier(tree, coord.tierId));
+  const n = cylindricalSurfaceNormal(coord, tier);
+  // Same formula as cylindricalCoordToWorld (identical doubles).
+  const h = coord.heightRatio;
+  const r = tier.bottomRadius + (tier.topRadius - tier.bottomRadius) * h;
+  const a = (coord.angleDeg * Math.PI) / HALF_TURN_DEG;
+  // u = up − (up·n)·n, normalised.
+  const ux0 = -n.y * n.x;
+  const uy0 = 1 - n.y * n.y;
+  const uz0 = -n.y * n.z;
+  const ulen = Math.hypot(ux0, uy0, uz0);
+  return Object.freeze({
+    id,
+    design,
+    tierId: coord.tierId,
+    x: r * Math.sin(a),
+    z: r * Math.cos(a),
+    yAboveTierBase: h * tier.height,
+    nx: n.x,
+    ny: n.y,
+    nz: n.z,
+    ux: ux0 / ulen,
+    uy: uy0 / ulen,
+    uz: uz0 / ulen,
+  });
+}
+
 function computeBandPlacements(tree: GrowingTreeConfig, band: number, items: readonly PublicCreation[]): readonly TreeOrnamentPlacement[] {
   const tiers = tiersOfBand(tree, band); // throws RangeError for an invalid band
   const out: TreeOrnamentPlacement[] = [];
@@ -53,34 +91,7 @@ function computeBandPlacements(tree: GrowingTreeConfig, band: number, items: rea
     if (!tiers.includes(coord.tierId)) continue;
     const appearance = parseOrnamentAppearance(item.appearance);
     if (!appearance.ok) continue;
-    // `band` as the band count always contains this band's tiers; the shape and the normal do not depend on N.
-    const tier = treeTierGeometry(tree, coord.tierId, band);
-    const n = cylindricalSurfaceNormal(coord, tier);
-    // Same formula as cylindricalCoordToWorld (identical doubles).
-    const h = coord.heightRatio;
-    const r = tier.bottomRadius + (tier.topRadius - tier.bottomRadius) * h;
-    const a = (coord.angleDeg * Math.PI) / HALF_TURN_DEG;
-    // u = up − (up·n)·n, normalised.
-    const ux0 = -n.y * n.x;
-    const uy0 = 1 - n.y * n.y;
-    const uz0 = -n.y * n.z;
-    const ulen = Math.hypot(ux0, uy0, uz0);
-    out.push(
-      Object.freeze({
-        id: item.id,
-        design: appearance.appearance.design,
-        tierId: coord.tierId,
-        x: r * Math.sin(a),
-        z: r * Math.cos(a),
-        yAboveTierBase: h * tier.height,
-        nx: n.x,
-        ny: n.y,
-        nz: n.z,
-        ux: ux0 / ulen,
-        uy: uy0 / ulen,
-        uz: uz0 / ulen,
-      }),
-    );
+    out.push(treeSlotPlacement(tree, coord, item.id, appearance.appearance.design));
   }
   return Object.freeze(out);
 }

@@ -131,6 +131,15 @@ export function treeRigBounds(m: TreeBandMetrics, n: number): TreeRigBounds {
   return Object.freeze({ minDepth: bandFocusDepth(m, n, ZONE_ID_MIN), maxDepth: bandFocusDepth(m, n, n) });
 }
 
+/**
+ * MFW-107 (16.21): hang mode pins the depth on the open band's focus (min = max = bandFocusDepth(m, n, b)); the yaw stays free.
+ * A vertical drag rubber-bands and the release returns to the focus. Frozen.
+ */
+export function treeHangBounds(m: TreeBandMetrics, n: number, b: number): TreeRigBounds {
+  const depth = bandFocusDepth(m, n, b);
+  return Object.freeze({ minDepth: depth, maxDepth: depth });
+}
+
 export function createTreeRigState(depth: number): TreeRigState {
   return {
     yawRad: DEFAULT_VIEW_YAW_RAD,

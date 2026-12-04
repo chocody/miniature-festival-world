@@ -32,6 +32,7 @@ import {
   getTreeTravelStepPose,
   stepTreeRig,
   treeBandWithHysteresis,
+  treeHangBounds,
   treeRigBounds,
   treeRigFocusY,
   treeTopY,
@@ -332,5 +333,28 @@ describe("tree rig poses (MFW-103)", () => {
     expect(rig.phase).toBe("FLIGHT");
     expect(endTreeRigFlight(rig, 2 + 5e-5, 5 - 5e-5, 1e-4)).toBe(true);
     expect(rig).toMatchObject({ phase: "MANUAL", yawRad: 2, depth: 5 });
+  });
+});
+
+describe("tree rig hang bounds (MFW-107)", () => {
+  it("TR-H1 hang bounds pin the depth on the open band's focus; a vertical drag returns there, a horizontal drag still orbits", () => {
+    for (const [n, b] of [
+      [3, 3],
+      [4, 4],
+    ] as const) {
+      const bounds = treeHangBounds(M, n, b);
+      expect(bounds).toEqual({ minDepth: bandFocusDepth(M, n, b), maxDepth: bandFocusDepth(M, n, b) });
+      expect(Object.isFrozen(bounds)).toBe(true);
+    }
+    const bounds = treeHangBounds(M, 3, 3);
+    const rig = createTreeRigState(bounds.minDepth);
+    applyTreeDrag(rig, 0, 120, ZOOM, 0, bounds, cfg);
+    expect(rig.depth).not.toBe(bounds.minDepth);
+    endTreeDrag(rig, 0, bounds, true);
+    expect(rig.depth).toBe(bounds.minDepth);
+    const yaw = rig.yawRad;
+    applyTreeDrag(rig, 60, 0, ZOOM, 100, bounds, cfg);
+    expect(rig.yawRad).not.toBe(yaw);
+    expect(rig.depth).toBe(bounds.minDepth);
   });
 });

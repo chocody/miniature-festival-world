@@ -4,6 +4,8 @@ import { RELEASE_SCENE_WATCHDOG_MS, RITUAL_COPY } from "@/config/ritual.config";
 import { RITUAL_ERROR_KINDS, type RitualEvent } from "@/core/ritual";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
+import { INITIAL_WORLD_STATE, useWorldStore } from "@/store/useWorldStore";
+import { HANG_GHOST_WAIT_MS } from "@/config/events/christmas.hang.config";
 import { RitualReleasePanel } from "./RitualReleasePanel";
 import { CHRISTMAS_COPY } from "@/config/events/christmas.copy";
 import { EventCopyProvider } from "./EventCopyContext";
@@ -12,6 +14,7 @@ afterEach(cleanup);
 beforeEach(() => {
   useUIStore.setState(useUIStore.getInitialState(), true);
   useDeviceStore.setState(useDeviceStore.getInitialState(), true);
+  useWorldStore.setState({ ...INITIAL_WORLD_STATE }, true);
 });
 
 const ritual = () => useUIStore.getState().ritual;
@@ -150,5 +153,77 @@ describe("RitualReleasePanel rate limit (MFW-121)", () => {
     expect(button).toBeDisabled();
     act(() => vi.advanceTimersByTime(3000));
     expect(button).toBeEnabled();
+  });
+});
+
+describe("RitualReleasePanel hang candidate (MFW-107)", () => {
+  const slot = Object.freeze({ mode: "CYLINDRICAL_SURFACE" as const, tierId: 11, angleDeg: 15, heightRatio: 0.625 });
+
+  it("RP-H1 a ghost slot → the button hangs there", () => {
+    const release = vi.fn(async () => "saved" as const);
+    render(<RitualReleasePanel animateInScene releaser={{ release }} getHangCandidate={() => slot} hangCandidateReady />);
+    fireEvent.click(screen.getByRole("button", { name: RITUAL_COPY.releaseButton }));
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledWith({ kind: "hang", candidate: slot });
+  });
+
+  it("RP-H2 without a getter (no tree scene, e.g. no WebGL) the button releases with the default candidate (pier)", () => {
+    const release = vi.fn(async () => "saved" as const);
+    render(<RitualReleasePanel animateInScene releaser={{ release }} />);
+    const button = screen.getByRole("button", { name: RITUAL_COPY.releaseButton });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(release).toHaveBeenCalledWith({ kind: "pier" });
+  });
+
+  it("RP-H3 with a getter the button waits for the ghost: disabled until ready, never a pier release", () => {
+    const release = vi.fn(async () => "saved" as const);
+    let ghost: typeof slot | null = null;
+    const { rerender } = render(<RitualReleasePanel animateInScene releaser={{ release }} getHangCandidate={() => ghost} />);
+    const button = () => screen.getByRole("button", { name: RITUAL_COPY.releaseButton });
+    expect(button()).toBeDisabled();
+    fireEvent.click(button());
+    expect(release).not.toHaveBeenCalled();
+    ghost = slot;
+    rerender(<RitualReleasePanel animateInScene releaser={{ release }} getHangCandidate={() => ghost} hangCandidateReady />);
+    expect(button()).toBeEnabled();
+    fireEvent.click(button());
+    expect(release).toHaveBeenCalledWith({ kind: "hang", candidate: slot });
+    ghost = null;
+    fireEvent.click(button()); // a ghost gone between render and click: nothing, never the pier
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("RP-H4 recovery: no ghost after HANG_GHOST_WAIT_MS → the button is enabled with the default (server-placed) release", () => {
+    vi.useFakeTimers();
+    try {
+      const release = vi.fn(async () => "saved" as const);
+      render(<RitualReleasePanel animateInScene releaser={{ release }} getHangCandidate={() => null} />);
+      const button = () => screen.getByRole("button", { name: RITUAL_COPY.releaseButton });
+      expect(button()).toBeDisabled();
+      act(() => vi.advanceTimersByTime(HANG_GHOST_WAIT_MS - 1));
+      expect(button()).toBeDisabled();
+      act(() => vi.advanceTimersByTime(1));
+      expect(button()).toBeEnabled();
+      fireEvent.click(button());
+      expect(release).toHaveBeenCalledWith({ kind: "pier" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("RP-H5 recovery: a zone load error enables the button at once with the default release; a ghost still wins", () => {
+    const release = vi.fn(async () => "saved" as const);
+    let ghost: typeof slot | null = null;
+    render(<RitualReleasePanel animateInScene releaser={{ release }} getHangCandidate={() => ghost} />);
+    const button = () => screen.getByRole("button", { name: RITUAL_COPY.releaseButton });
+    expect(button()).toBeDisabled();
+    act(() => useWorldStore.setState({ zoneStatus: "error" }));
+    expect(button()).toBeEnabled();
+    fireEvent.click(button());
+    expect(release).toHaveBeenLastCalledWith({ kind: "pier" });
+    ghost = slot;
+    fireEvent.click(button());
+    expect(release).toHaveBeenLastCalledWith({ kind: "hang", candidate: slot });
   });
 });
