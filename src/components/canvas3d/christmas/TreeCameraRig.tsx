@@ -3,9 +3,9 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useSpring } from "@react-spring/three";
 import { useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from "react";
-import type { Camera, DirectionalLight } from "three";
+import type { Camera, DirectionalLight, Group } from "three";
 import { CAMERA_FLIGHT_SPRING_CONFIG, CAMERA_PAN_REST_EPSILON } from "@/config/camera.config";
-import { CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
+import { CHRISTMAS_TREE_RIG, CHRISTMAS_TREE_RISE } from "@/config/events/christmas.scene.config";
 import { LIGHT_PRESETS, type LightPresetId, type SceneLightPresetSpec } from "@/config/look.config";
 import { MS_PER_SECOND } from "@/core/coordinates/splineConstants";
 import {
@@ -23,6 +23,7 @@ import {
   type TreeRigPose,
   type TreeRigState,
 } from "@/core/camera/treeRig";
+import { stepTreeRise, treeRiseCameraTopY, type TreeRiseState } from "@/core/camera/treeGrowth";
 import { CHRISTMAS_TREE_BAND_METRICS } from "./christmasCamera";
 
 export interface TreeCameraRigHandle {
@@ -50,6 +51,10 @@ export interface TreeCameraRigProps {
   lightPresets?: Readonly<Record<LightPresetId, SceneLightPresetSpec>>;
   /** MFW-107: called right after each applied pose (the hang ghost re-picks from the view centre). */
   onPoseApplied?: (camera: Camera) => void;
+  /** MFW-109: the tree rise after a growth (stable; stepped by this frame loop). Without it the tree never rises. */
+  getRise?: () => TreeRiseState;
+  /** MFW-109: the tree-anchored group whose Y is the rise offset. */
+  riseGroupRef?: RefObject<Group | null>;
 }
 
 const M = CHRISTMAS_TREE_BAND_METRICS;
@@ -74,6 +79,8 @@ export function TreeCameraRig({
   lightPreset,
   lightPresets = LIGHT_PRESETS,
   onPoseApplied,
+  getRise,
+  riseGroupRef,
 }: TreeCameraRigProps): null {
   const invalidate = useThree((s) => s.invalidate);
   /** Last band reported to onBandChange (no repeat while the store catches up). */
@@ -87,6 +94,10 @@ export function TreeCameraRig({
   useLayoutEffect(() => {
     getRigRef.current = getRig;
   }, [getRig]);
+  // MFW-109: a band change from the store is reported again even when it came while the rig was in FLIGHT.
+  useLayoutEffect(() => {
+    firedBand.current = null;
+  }, [band, bandCount]);
   const [springs, api] = useSpring(() => ({
     yawRad: 0,
     depth: 0,
@@ -142,7 +153,16 @@ export function TreeCameraRig({
     } else if (rig.phase === "COAST" && stepTreeRig(rig, deltaSeconds * MS_PER_SECOND, bounds, CFG)) {
       state.invalidate();
     }
-    const topY = treeTopY(M, bandCount);
+    // MFW-109: step the tree rise on this one clock and apply it to the tree-anchored group (written only when it changes).
+    const rise = getRise?.();
+    if (rise !== undefined && stepTreeRise(rise, deltaSeconds * MS_PER_SECOND, reducedMotion, CHRISTMAS_TREE_RISE)) {
+      state.invalidate();
+    }
+    const group = riseGroupRef?.current;
+    const offset = rise === undefined ? 0 : rise.offset;
+    if (group && group.position.y !== offset) group.position.setY(offset);
+    const topY = rise === undefined ? treeTopY(M, bandCount) : treeRiseCameraTopY(M, bandCount, rise);
+    // /MFW-109
     applyTreeRigPose(rig, CFG, topY, state.camera);
     onPoseApplied?.(state.camera);
 

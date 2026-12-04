@@ -1,7 +1,8 @@
 "use client";
 
 import { useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, type JSX } from "react";
+import { useEffect, useLayoutEffect, useMemo, type JSX, type ReactNode, type Ref } from "react";
+import type { Group } from "three";
 import { CHRISTMAS_GIFT_PILE_RESERVATION, CHRISTMAS_TREE_LOOK } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { trunkBasePropAnchor, type GrowingTreeLayout } from "@/core/world/growingTreeLayout";
@@ -20,18 +21,24 @@ export const GIFT_PILE_ANCHOR_POSITION: readonly [number, number, number] = Obje
 
 /**
  * The placeholder clay tree (MFW-100): trunk and snow ground with the newest band, crown and star with band 1, one InstancedMesh
- * for every mounted skirt tier. Nothing moves (no useFrame, no springs), so reduced motion changes nothing. One asset set per
- * mount, disposed on unmount; R3F does not auto-dispose primitives, so a remount is safe.
+ * for every mounted skirt tier. No useFrame, no springs (MFW-109: TreeCameraRig writes the rise group's Y after a growth). One asset
+ * set per mount, disposed on unmount; R3F does not auto-dispose primitives, so a remount is safe.
  */
 export function ChristmasTreeScene({
   layout,
   shadows,
   ornamentInspect,
+  riseGroupRef,
+  children,
 }: {
   readonly layout: GrowingTreeLayout;
   readonly shadows: boolean;
   /** MFW-112: ornament tap-to-inspect; FlowRoot passes it only in WORLD_EXPLORE. */
   readonly ornamentInspect?: ChristmasOrnamentInspectProps;
+  /** MFW-109: the rise group (TreeCameraRig writes its Y while the tree rises after a growth). */
+  readonly riseGroupRef?: Ref<Group>;
+  /** MFW-109: tree-anchored children that rise with the tree (the hang mesh). */
+  readonly children?: ReactNode;
 }): JSX.Element {
   const assets = useMemo(() => createChristmasTreeAssets(CHRISTMAS_TREE), []);
   useEffect(() => () => assets.dispose(), [assets]);
@@ -57,14 +64,19 @@ export function ChristmasTreeScene({
           <group name={CHRISTMAS_SCENE_OBJECT_NAMES.giftPileAnchor} position={GIFT_PILE_ANCHOR_POSITION as [number, number, number]} />
         </>
       )}
-      {layout.skirtTierBaseYs.length > 0 && <primitive object={assets.skirt} />}
-      {layout.crownMounted && (
-        <>
-          <primitive object={assets.crown} />
-          <primitive object={assets.star} />
-        </>
-      )}
-      <ChristmasOrnaments layout={layout} inspect={ornamentInspect} />
+      {/* MFW-109: everything anchored to the tiers rises with the tree; ground, ring path, trunk and gift pile never move. */}
+      <group name={CHRISTMAS_SCENE_OBJECT_NAMES.riseGroup} ref={riseGroupRef}>
+        {layout.skirtTierBaseYs.length > 0 && <primitive object={assets.skirt} />}
+        {layout.crownMounted && (
+          <>
+            <primitive object={assets.crown} />
+            <primitive object={assets.star} />
+          </>
+        )}
+        <ChristmasOrnaments layout={layout} inspect={ornamentInspect} />
+        {children}
+      </group>
+      {/* /MFW-109 */}
     </>
   );
 }
