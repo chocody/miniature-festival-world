@@ -3,20 +3,21 @@
 ## What CI runs
 
 Workflow: `.github/workflows/ci.yml`, on every pull request and on push to `main` (superseded runs on the same ref
-are cancelled). Three workflow jobs: `checks`, an `e2e` matrix of three shards (two Loy, one Christmas), and `ci` (the e2e suite outgrew one 20-minute job; owner decision 2026-11-27: Loy runs as two parallel shards; every further festival project is one shard of its own, MFW-89):
+are cancelled). Three workflow jobs: `checks`, an `e2e` matrix of four shards (two Loy, one Christmas, one New Year), and `ci` (the e2e suite outgrew one 20-minute job; owner decision 2026-11-27: Loy runs as two parallel shards; every further festival project is one shard of its own, MFW-89):
 
 | Job | Steps |
 | --- | --- |
 | `checks` | `pnpm install --frozen-lockfile` → `pnpm typecheck` → `pnpm lint` → `pnpm test` → `pnpm build` |
 | `e2e (1/2)`, `e2e (2/2)` | `pnpm install --frozen-lockfile` → `pnpm exec playwright install --with-deps chromium` → `pnpm e2e --project=chromium --shard=<n>/2` (Loy) |
 | `e2e (christmas)` | same setup → `pnpm e2e --project=christmas` |
+| `e2e (new-year)` | same setup → `pnpm e2e --project=new-year` |
 | `ci` | needs `checks` and `e2e`; succeeds only when `checks` and every `e2e` job succeeded (any failure, cancellation or skip fails it) |
 
 The merge gate reads only the check-run named `ci` (below), so it covers every job. `ci-info` shows the `ci` job's
 annotations, lists every job of the same run (name, conclusion, failed step) and tails the log of the first failing
 job other than `ci` (`failingJob`), since the `ci` job's own log is only the aggregator.
 
-On failure each e2e shard uploads its Playwright report and traces as the `playwright-report-1`, `playwright-report-2` or `playwright-report-christmas` artifact.
+On failure each e2e shard uploads its Playwright report and traces as the `playwright-report-1`, `playwright-report-2`, `playwright-report-christmas` or `playwright-report-new-year` artifact.
 
 ## Run locally
 
@@ -36,11 +37,14 @@ pnpm e2e
 
 - Loy (project `chromium`) on `E2E_PORT` (3100) with `MFW_ACTIVE_EVENT_OVERRIDE=loy_krathong`.
 - Christmas (project `christmas`) on `E2E_PORT + 100` (3200) with `MFW_ACTIVE_EVENT_OVERRIDE=christmas`.
+- New Year (project `new-year`) on `E2E_PORT + 200` (3300) with `MFW_ACTIVE_EVENT_OVERRIDE=new_year`.
 
-The two servers start one after the other and share one build (`pnpm build && pnpm start -p 3100`, then
-`pnpm start -p 3200`). Both run for any selection, because Playwright's webServer is global and not per project.
-`--project=chromium` or `--project=christmas` selects the tests. Files named `christmas-*.spec.ts` belong to the
-Christmas project only.
+The three servers start one after the other and share one build (`pnpm build && pnpm start -p 3100`, then
+`pnpm start -p 3200`, then `pnpm start -p 3300`). All three run for any selection, because Playwright's webServer is global
+and not per project. `--project=chromium`, `--project=christmas` or `--project=new-year` selects the tests. Files named
+`christmas-*.spec.ts` belong to the Christmas project only, and files named `new-year-*.spec.ts` to the New Year project only.
+The New Year server is enabled only because the e2e servers run without `VERCEL_ENV=production`
+(`EVENT_FEATURE_FLAGS.new_year = "non_production"`, MFW-127); a shell that exports it makes the New Year e2e fail.
 
 Outside CI it reuses a server already running on a port. Chromium runs with software WebGL
 (SwiftShader) so WebGL works without a GPU. Preview deployments have no Supabase env, so e2e must not depend on it.
@@ -67,7 +71,7 @@ noisy and about 2× slower. The switch is exactly `GITHUB_ACTIONS=true` (`record
 
 ## Adding a festival project
 
-For example 17.3 (`new-year`):
+For a new festival `<name>`:
 
 1. Add a row to `E2E_EVENT_PROJECTS` in `playwright.config.ts`.
 2. Add a matrix `include` row to the `e2e` job in `.github/workflows/ci.yml`.
@@ -84,10 +88,11 @@ before MFW-89):
 | `e2e (1/2)` | 331–387 s (setup steps, checkout to playwright install, take 25–53 s of each) |
 | `e2e (2/2)` | 222–330 s (same setup cost) |
 | `e2e (christmas)` | (a) local: measured by the serialized verify (both projects in one `pnpm e2e`); (b) CI job time: 60 s (run 46063090596 on e6765ab, first PR run) |
+| `e2e (new-year)` | (a) local: `5 passed (30.2s)` (`pnpm e2e tests/e2e/new-year-smoke.spec.ts tests/e2e/christmas-smoke.spec.ts`, all three servers, after the build, 2026-12-04); (b) CI job time: recorded from the first PR run |
 
-Workflow wall time is about 5.5–6.5 min, bounded by the slowest Loy shard. Expected impact of the Christmas shard: it
-runs in parallel, so wall time is unchanged; runner minutes go up by about one job; each Loy shard pays one extra idle
-`next start`.
+Workflow wall time is about 5.5–6.5 min, bounded by the slowest Loy shard. Expected impact of the New Year shard: it
+runs in parallel, so wall time stays bounded by the slowest Loy shard; runner minutes go up by about one job; every e2e job
+(both Loy shards and Christmas) pays one more idle `next start` (startup only; it is not exercised).
 
 ## Merge gate
 
