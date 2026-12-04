@@ -24,6 +24,7 @@ const VALID: ReadonlyArray<readonly [FlowState, FlowEventType, FlowState]> = [
   ["RITUAL_RELEASE", "REVISE_WISH", "WRITE_WISH"],
   ["SHARED_WORLD_EXPLORE", "START_CREATE", "CUSTOMIZE_OBJECT"],
   ["CUSTOMIZE_OBJECT", "CANCEL_CREATE", "SHARED_WORLD_EXPLORE"],
+  ["CUSTOMIZE_OBJECT", "VISIT_WORLD", "SHARED_WORLD_EXPLORE"],
 ];
 
 describe("flow state machine", () => {
@@ -49,11 +50,24 @@ describe("flow state machine", () => {
         checked++;
       }
     }
-    expect(checked).toBe(18);
+    expect(checked).toBe(21);
   });
 
   it("FS3 SHARED_WORLD_EXPLORE only starts a creation", () => {
     expect(Object.keys(FLOW_TRANSITIONS.SHARED_WORLD_EXPLORE)).toEqual(["START_CREATE"]);
+  });
+
+  it("FS5 VISIT_WORLD goes from the customizer to the world and keeps the event", () => {
+    const snap: FlowSnapshot = Object.freeze({ state: "CUSTOMIZE_OBJECT", eventId: "christmas" });
+    expect(transition(snap, { type: "VISIT_WORLD" })).toEqual({ state: "SHARED_WORLD_EXPLORE", eventId: "christmas" });
+    expect(snap).toEqual({ state: "CUSTOMIZE_OBJECT", eventId: "christmas" });
+  });
+
+  it("FS6 VISIT_WORLD is ignored outside the customizer", () => {
+    for (const state of ["SHARED_WORLD_EXPLORE", "WRITE_WISH", "RITUAL_RELEASE"] as const) {
+      const snap: FlowSnapshot = Object.freeze({ state, eventId: "christmas" });
+      expect(transition(snap, { type: "VISIT_WORLD" })).toBe(snap);
+    }
   });
 
   it("ignores unknown runtime event types without throwing", () => {

@@ -582,6 +582,30 @@ describe("FlowRoot", () => {
       for (const post of api.posts) expect(post.body.coord).toEqual(buildReleaseCoord(LOY_KRATHONG_PIER_RELEASE_SPOT));
     });
 
+    it("VW1 christmas: ดูต้นไม้ goes back to the world without creating anything (MFW-113)", async () => {
+      const { container } = render(<FlowRoot eventId="christmas" />);
+      const before = await screen.findByTestId("christmas-scene-viewport");
+      fireEvent.click(screen.getByRole("button", { name: CHRISTMAS_COPY.create.start }));
+      fireEvent.click(screen.getByRole("button", { name: CHRISTMAS_COPY.create.visit! }));
+      expect(stateOf(container)).toBe("SHARED_WORLD_EXPLORE");
+      expect(screen.queryByRole("region", { name: CHRISTMAS_COPY.customizer.panelLabel })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: CHRISTMAS_COPY.create.start }));
+      expect(zones.enterWorld).toHaveBeenCalledTimes(1);
+      expect(zones.leaveWorld).not.toHaveBeenCalled();
+      expect(api.posts).toHaveLength(0);
+      expect(container.querySelector("[data-flow-state]")).toHaveAttribute("data-ritual-phase", "IDLE");
+      const after = screen.getByTestId("christmas-scene-viewport");
+      expect(after).toBe(before);
+      expect(after).toHaveAttribute("data-mode", "WORLD_EXPLORE");
+    });
+
+    it("VW2 Loy has no ดูต้นไม้ action", () => {
+      render(<FlowRoot eventId="loy_krathong" />);
+      pressStart();
+      expect(screen.queryByTestId("customizer-visit")).toBeNull();
+      expect(screen.queryByRole("button", { name: "ดูต้นไม้" })).toBeNull();
+    });
+
     it("LD7 christmas gets its own start label and customizer", () => {
       render(<FlowRoot eventId="christmas" />);
       fireEvent.click(screen.getByRole("button", { name: CHRISTMAS_COPY.create.start }));
