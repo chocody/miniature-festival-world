@@ -52,6 +52,7 @@ export function ChristmasTreeScene({
       {layout.baseMounted && (
         <>
           <primitive object={assets.ground} />
+          <primitive object={assets.ringPath} />
           <primitive object={assets.trunk} />
           <group name={CHRISTMAS_SCENE_OBJECT_NAMES.giftPileAnchor} position={GIFT_PILE_ANCHOR_POSITION as [number, number, number]} />
         </>

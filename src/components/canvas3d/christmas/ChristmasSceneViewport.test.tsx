@@ -3,14 +3,18 @@ import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrthographicCamera } from "three";
 import { SCENE_CAMERA_ZOOM } from "@/config/camera.config";
+import { CHRISTMAS_LIGHT_PRESETS } from "@/config/events/christmas.look.config";
 import { CHRISTMAS_STAR_HEIGHT, CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { PINCH_ZOOM_MAX, PINCH_ZOOM_MIN } from "@/config/interaction.config";
+import { LIGHT_PRESET_IDS } from "@/config/look.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { ORNAMENT_DEFAULT_DESIGN } from "@/config/ornamentDesigns.config";
 import type { CustomizeViewControl } from "@/core/interaction";
-import { bandHeight } from "@/core/world/growingTree";
+import type { RitualEvent, TreeSlot } from "@/core/ritual/ritualStateMachine";
+import { bandHeight, slotsOfBand, tiersOfBand, treeSlotKey } from "@/core/world/growingTree";
 import { growingTreeLayout } from "@/core/world/growingTreeLayout";
+import type { PublicCreation } from "@/services/api/creationTypes";
 import type { TravelDirection } from "@/services/api/zonePagination";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
@@ -209,6 +213,20 @@ describe("ChristmasSceneViewport (MFW-100)", () => {
     expect(el.dataset.sceneInput).toBe("TAP_INTERACT");
   });
 
+  it("CV7b a WORLD_EXPLORE pointerdown on the canvas captures on the canvas, never the section (MFW-155)", () => {
+    render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    const el = section();
+    stubCapture(el);
+    const canvas = screen.getByTestId("r3f-canvas");
+    stubCapture(canvas);
+    fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 100, clientY: 100 });
+    expect(canvas.setPointerCapture).toHaveBeenCalledWith(1);
+    expect(el.setPointerCapture).not.toHaveBeenCalled();
+    fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 100, clientY: 100 });
+    expect(el.setPointerCapture).not.toHaveBeenCalled();
+    expect(el.dataset.sceneInput).toBe("TAP_INTERACT");
+  });
+
   it("CV8 data-reduced-motion follows the store", () => {
     render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
     expect(section()).toHaveAttribute("data-reduced-motion", "false");
@@ -227,7 +245,8 @@ describe("ChristmasSceneViewport (MFW-100)", () => {
     act(() => useWorldStore.setState({ zoneCount: 12, currentZoneId: 12 }));
     expect(created.assets).toHaveLength(1);
     unmount();
-    expect([disposed, geometries]).toEqual([1, 5]);
+    expect([disposed, geometries]).toEqual([1, a.geometries.length]);
+    expect(a.geometries).toHaveLength(6); // MFW-102: + the plaza ring path
   });
 
   it("CV10 nothing renders unprofiled or without WebGL", () => {
@@ -239,6 +258,25 @@ describe("ChristmasSceneViewport (MFW-100)", () => {
     const b = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
     expect(b.container.innerHTML).toBe("");
     expect(pagination.setStreamRadius).not.toHaveBeenCalled();
+  });
+
+  it("CV21 (MFW-102) the Christmas DAY / NIGHT presets light the scene and colour the section", () => {
+    const hexToRgb = (hex: string) =>
+      `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`;
+    try {
+      for (const id of LIGHT_PRESET_IDS) {
+        cleanup();
+        useDeviceStore.setState({ lightPresetChoice: id });
+        const { container } = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+        const p = CHRISTMAS_LIGHT_PRESETS[id];
+        expect(section()).toHaveAttribute("data-light-preset", id);
+        expect(container.querySelector("hemisphereLight")).toHaveAttribute("color", p.hemisphere.skyColor);
+        expect(container.querySelector("color")).toHaveAttribute("args", p.background);
+        expect(section().style.backgroundColor).toBe(hexToRgb(p.background));
+      }
+    } finally {
+      useDeviceStore.setState({ lightPresetChoice: "AUTO" });
+    }
   });
 });
 
@@ -400,5 +438,286 @@ describe("ChristmasSceneViewport hero (MFW-106)", () => {
     loader.load.mockClear();
     render(<ChristmasSceneViewport mode="CUSTOMIZE" />);
     expect(loader.load).toHaveBeenCalledWith(ORNAMENT_DEFAULT_DESIGN, "full");
+  });
+});
+
+describe("ChristmasSceneViewport hang mode (MFW-107)", () => {
+  const RECT = { left: 0, top: 0, width: 390, height: 844 };
+  const emptyBands = () => ({ 1: [], 2: [], 3: [] });
+  const fullBand3 = () =>
+    slotsOfBand(CHRISTMAS_TREE, 3).map(
+      (c, i): PublicCreation => ({
+        id: `full-${i}`,
+        eventId: "christmas",
+        zoneId: 3,
+        appearance: { design: "ball_01" },
+        coord: { ...c },
+        publicWishText: null,
+        createdAt: "2026-12-20T00:00:00.000Z",
+        expiresAt: "2027-01-20T00:00:00.000Z",
+        displayName: null,
+      }),
+    );
+  /** The section rect and an R3F-like orthographic frustum (CSS px / zoom), so pixel rays match the real canvas. */
+  function frame(el: HTMLElement) {
+    el.getBoundingClientRect = () => ({ ...RECT, right: RECT.width, bottom: RECT.height, x: 0, y: 0, toJSON: () => RECT });
+    const c = camera();
+    c.left = -RECT.width / 2;
+    c.right = RECT.width / 2;
+    c.top = RECT.height / 2;
+    c.bottom = -RECT.height / 2;
+    c.updateProjectionMatrix();
+    fireEvent.pointerEnter(el);
+  }
+  function mount(props: { ghost?: ReturnType<typeof createRef<TreeSlot>>; onHang?: (s: TreeSlot) => void } = {}) {
+    const ghost = props.ghost ?? createRef<TreeSlot>();
+    const view = render(<ChristmasSceneViewport mode="RITUAL_RELEASE" hangGhostRef={ghost} onHang={props.onHang} />);
+    const el = section();
+    stubCapture(el);
+    frame(el);
+    return { ghost, el, ...view };
+  }
+  const tap = (el: HTMLElement, x: number, y: number) => {
+    fireEvent.pointerDown(el, { pointerId: 7, clientX: x, clientY: y, pointerType: "touch" });
+    fireEvent.pointerUp(el, { pointerId: 7, clientX: x, clientY: y, pointerType: "touch" });
+  };
+  const centre = { x: RECT.width / 2, y: RECT.height / 2 };
+
+  beforeEach(() => {
+    useUIStore.setState(useUIStore.getInitialState(), true);
+    useWorldStore.setState({ zoneCount: 3, currentZoneId: 3, streamedZoneItems: emptyBands() });
+  });
+
+  it("CV-H1 band 3 open: the hang band, the ghost from the view centre on a band-3 tier, the vertical lock", () => {
+    const { el, ghost } = mount();
+    expect(el).toHaveAttribute("data-hang-band", "3");
+    expect(el).toHaveAttribute("data-hang-band-virtual", "false");
+    expect(el).toHaveAttribute("data-tree-band-count", "3");
+    const key = el.dataset.hangGhost;
+    expect(key).toBeTruthy();
+    expect(tiersOfBand(CHRISTMAS_TREE, 3)).toContain(Number(key!.split("|")[0]));
+    expect(el).toHaveAttribute("data-hang-ghost-source", "centre");
+    expect(ghost.current).not.toBeNull();
+    expect(treeSlotKey(ghost.current!)).toBe(key);
+    expect(useWorldStore.getState().verticalTravelLocked).toBe(true);
+  });
+
+  it("CV-H2 (F) reduced motion, band 3 full: a virtual band 4, the camera on its focus at once, no spring flight", () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    useWorldStore.setState({ streamedZoneItems: { 1: [], 2: [], 3: fullBand3() } });
+    const { el } = mount();
+    expect(el).toHaveAttribute("data-hang-band", "4");
+    expect(el).toHaveAttribute("data-hang-band-virtual", "true");
+    expect(el).toHaveAttribute("data-tree-band-count", "4");
+    expect(Math.abs(camera().position.y - (focusYOf(4, 4) + CHRISTMAS_CAMERA_OFFSET[1]))).toBeLessThanOrEqual(EPS);
+    expect(spring.api.start).not.toHaveBeenCalled();
+    expect(tiersOfBand(CHRISTMAS_TREE, 4)).toContain(Number(el.dataset.hangGhost!.split("|")[0]));
+    expect(useWorldStore.getState().zoneCount).toBe(3); // the virtual band is never stored
+  });
+
+  it("CV-H3 a horizontal drag orbits while hanging; the camera is not locked", () => {
+    const { el } = mount();
+    const before = pos();
+    drag(el, 60, 0);
+    expect(pos().x).not.toBe(before.x);
+    expect(el).toHaveAttribute("data-camera-locked", "false");
+  });
+
+  it("CV-H4 (F) reduced motion: a +120 px vertical drag comes back exactly onto the band-3 focus", () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    const { el } = mount();
+    const y0 = camera().position.y;
+    expect(Math.abs(y0 - (focusYOf(3, 3) + CHRISTMAS_CAMERA_OFFSET[1]))).toBeLessThanOrEqual(EPS);
+    fireEvent.pointerDown(el, { pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: 100, clientY: 220 });
+    expect(camera().position.y).not.toBe(y0);
+    fireEvent.pointerUp(el, { pointerId: 1, clientX: 100, clientY: 220 });
+    expect(camera().position.y).toBe(y0);
+  });
+
+  it("CV-H5 a hovering mouse moves the ghost off the centre; leaving goes back to the centre", () => {
+    const { el } = mount();
+    const centreKey = el.dataset.hangGhost;
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: centre.x + 60, clientY: centre.y, pointerType: "mouse", buttons: 0 });
+    expect(el).toHaveAttribute("data-hang-ghost-source", "hover");
+    expect(el.dataset.hangGhost).not.toBe(centreKey);
+    fireEvent.pointerLeave(el);
+    expect(el).toHaveAttribute("data-hang-ghost-source", "centre");
+    expect(el.dataset.hangGhost).toBe(centreKey);
+  });
+
+  it("CV-H6 (A) a tap on the tree hangs once on a free band-3 slot: parametric keys only", () => {
+    const onHang = vi.fn();
+    const { el } = mount({ onHang });
+    tap(el, centre.x, centre.y);
+    expect(onHang).toHaveBeenCalledTimes(1);
+    const slot = onHang.mock.calls[0][0] as TreeSlot;
+    expect(Object.keys(slot).sort()).toEqual(["angleDeg", "heightRatio", "mode", "tierId"]);
+    expect(slot.mode).toBe("CYLINDRICAL_SURFACE");
+    expect(tiersOfBand(CHRISTMAS_TREE, 3)).toContain(slot.tierId);
+    for (const k of ["x", "y", "z", "position"]) expect(slot).not.toHaveProperty(k);
+  });
+
+  it("CV-H7 a tap on the sky does not hang and shows the tap-on-tree hint", () => {
+    const onHang = vi.fn();
+    const { el } = mount({ onHang });
+    tap(el, 1, 1);
+    expect(onHang).not.toHaveBeenCalled();
+    expect(useUIStore.getState().ritual.hint).toBe("TAP_ON_TREE");
+  });
+
+  it("CV-H8 the hang ritual completes without SKIP_ANIMATION", () => {
+    mount();
+    const slot = slotsOfBand(CHRISTMAS_TREE, 3)[0];
+    const d = (e: RitualEvent) => act(() => useUIStore.getState().dispatchRitual(e));
+    d({ type: "RELEASE_STARTED", attempt: 1, origin: { kind: "hang", candidate: slot } });
+    d({ type: "LANDING_RESOLVED", attempt: 1, landing: slot, collided: false });
+    expect(useUIStore.getState().ritual.touchedDown).toBe(true);
+    d({
+      type: "SAVED",
+      attempt: 1,
+      saved: { id: "c1", zoneId: 3, coord: { ...slot }, createdAtMs: 0, serverClockOffsetMs: 0, movedByServer: false },
+    });
+    expect(useUIStore.getState().ritual.phase).toBe("RELEASED");
+    expect(useUIStore.getState().ritual.instant).toBe(false);
+  });
+
+  it("CV-HI (MFW-112 × MFW-107) a hang tap over existing ornaments hangs and never inspects, even if an inspect prop is passed", () => {
+    // Band 3 full except its last slot (stays open, not virtual), every ornament with an open wish.
+    const slots = slotsOfBand(CHRISTMAS_TREE, 3);
+    const items = fullBand3()
+      .slice(0, slots.length - 1)
+      .map((x) => ({ ...x, publicWishText: "ขอให้สุขสันต์" }));
+    useWorldStore.setState({ streamedZoneItems: { 1: [], 2: [], 3: items } });
+    const onHang = vi.fn();
+    const onOrnamentTapped = vi.fn();
+    const ghost = createRef<TreeSlot>();
+    const inspect = { onOrnamentTapped, bubbleId: null, bubbleRef: { current: null } };
+    const { container } = render(
+      <ChristmasSceneViewport mode="RITUAL_RELEASE" hangGhostRef={ghost} onHang={onHang} ornamentInspect={inspect} />,
+    );
+    const el = section();
+    stubCapture(el);
+    frame(el);
+    expect(el).toHaveAttribute("data-hang-band-virtual", "false");
+    // The ornament batches carry no click handler in hang mode: clicking them reaches nothing.
+    const primitives = container.querySelectorAll("primitive");
+    expect(primitives.length).toBeGreaterThan(0);
+    primitives.forEach((p) => fireEvent.click(p));
+    tap(el, centre.x, centre.y);
+    expect(onOrnamentTapped).not.toHaveBeenCalled();
+    expect(onHang).toHaveBeenCalledTimes(1);
+    expect(treeSlotKey(onHang.mock.calls[0][0] as TreeSlot)).toBe(treeSlotKey(slots[slots.length - 1]));
+    expect(container.querySelector('[data-testid="wish-bubble"]')).toBeNull();
+  });
+
+  it("CV-H9 leaving RITUAL_RELEASE clears the ghost, the hang attributes and the lock; unmount unlocks too", () => {
+    const { el, ghost, rerender, unmount } = mount();
+    expect(ghost.current).not.toBeNull();
+    rerender(<ChristmasSceneViewport mode="WORLD_EXPLORE" hangGhostRef={ghost} />);
+    expect(ghost.current).toBeNull();
+    expect(el).not.toHaveAttribute("data-hang-band");
+    expect(el).not.toHaveAttribute("data-hang-band-virtual");
+    expect(el).not.toHaveAttribute("data-hang-ghost");
+    expect(el).not.toHaveAttribute("data-hang-ghost-source");
+    expect(useWorldStore.getState().verticalTravelLocked).toBe(false);
+    rerender(<ChristmasSceneViewport mode="RITUAL_RELEASE" hangGhostRef={ghost} />);
+    expect(useWorldStore.getState().verticalTravelLocked).toBe(true);
+    unmount();
+    expect(useWorldStore.getState().verticalTravelLocked).toBe(false);
+  });
+
+  const HANG_MESH = 'primitive[name="christmas-hang-ornament"]';
+  const savedOn = (coord: TreeSlot, zoneId: number) => ({
+    id: "own",
+    zoneId,
+    coord: { ...coord },
+    createdAtMs: 0,
+    serverClockOffsetMs: 0,
+    movedByServer: true,
+  });
+
+  it("CV-H10 a save the server moved to band N + 1 (display N) neither throws nor shows; the ritual still finishes", () => {
+    const { container, rerender, ghost } = mount();
+    expect(container.querySelectorAll(HANG_MESH)).toHaveLength(1);
+    const landing = slotsOfBand(CHRISTMAS_TREE, 3)[0];
+    const moved = slotsOfBand(CHRISTMAS_TREE, 4)[0];
+    const d = (e: RitualEvent) => act(() => useUIStore.getState().dispatchRitual(e));
+    expect(() => {
+      d({ type: "RELEASE_STARTED", attempt: 1, origin: { kind: "hang", candidate: landing } });
+      d({ type: "LANDING_RESOLVED", attempt: 1, landing, collided: false });
+      d({ type: "SAVED", attempt: 1, saved: savedOn(moved, 4) });
+    }).not.toThrow();
+    expect(useUIStore.getState().ritual.phase).toBe("RELEASED");
+    expect(() => rerender(<ChristmasSceneViewport mode="WORLD_EXPLORE" hangGhostRef={ghost} />)).not.toThrow();
+    expect(container.querySelectorAll(HANG_MESH)).toHaveLength(0); // band 4 is not in the 3-band tree yet
+  });
+
+  it("CV-H11 onHangGhostReady: true once a ghost exists, false when leaving RITUAL_RELEASE", () => {
+    const onReady = vi.fn();
+    const ghost = createRef<TreeSlot>();
+    const { rerender } = render(<ChristmasSceneViewport mode="RITUAL_RELEASE" hangGhostRef={ghost} onHangGhostReady={onReady} />);
+    expect(onReady).toHaveBeenLastCalledWith(true);
+    expect(ghost.current).not.toBeNull();
+    rerender(<ChristmasSceneViewport mode="WORLD_EXPLORE" hangGhostRef={ghost} onHangGhostReady={onReady} />);
+    expect(onReady).toHaveBeenLastCalledWith(false);
+    expect(onReady.mock.calls.map((c) => c[0])).toEqual([true, false]);
+  });
+
+  it("CV-H12 (perf) the hang mesh mounts only in RITUAL_RELEASE or for an own ornament not yet streamed", () => {
+    const a = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    expect(a.container.querySelectorAll(HANG_MESH)).toHaveLength(0);
+    a.rerender(<ChristmasSceneViewport mode={null} />);
+    expect(a.container.querySelectorAll(HANG_MESH)).toHaveLength(0);
+    a.rerender(<ChristmasSceneViewport mode="RITUAL_RELEASE" />);
+    expect(a.container.querySelectorAll(HANG_MESH)).toHaveLength(1);
+    const slot = slotsOfBand(CHRISTMAS_TREE, 3)[2];
+    const d = (e: RitualEvent) => act(() => useUIStore.getState().dispatchRitual(e));
+    d({ type: "RELEASE_STARTED", attempt: 1, origin: { kind: "hang", candidate: slot } });
+    d({ type: "LANDING_RESOLVED", attempt: 1, landing: slot, collided: false });
+    d({ type: "SAVED", attempt: 1, saved: savedOn(slot, 3) });
+    a.rerender(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    expect(a.container.querySelectorAll(HANG_MESH)).toHaveLength(1); // the own ornament, not streamed yet
+    const own = { ...fullBand3()[0], id: "own", coord: { ...slot } };
+    act(() => useWorldStore.setState({ streamedZoneItems: { 1: [], 2: [], 3: [own] } }));
+    expect(a.container.querySelectorAll(HANG_MESH)).toHaveLength(0); // the stream has it: unmounted (assets disposed)
+  });
+
+  it("CV-H13 band N not streamed in RITUAL_RELEASE (the visitor travelled to band 1): band N is requested, then the ghost appears", () => {
+    // Reduced motion: the band follow is a cut, so the ghost is picked without frames (with motion the per-frame re-pick does it).
+    useDeviceStore.setState({ reducedMotion: true });
+    useWorldStore.setState({ zoneCount: 6, currentZoneId: 1, streamedZoneItems: emptyBands() });
+    const { el, ghost } = mount();
+    expect(pagination.setCurrentStretch).toHaveBeenCalledWith(6);
+    expect(el).not.toHaveAttribute("data-hang-band");
+    expect(el).not.toHaveAttribute("data-hang-ghost");
+    // The pagination moves to band 6 and streams it.
+    act(() => useWorldStore.setState({ currentZoneId: 6, streamedZoneItems: { 4: [], 5: [], 6: [] } }));
+    expect(el).toHaveAttribute("data-hang-band", "6");
+    expect(tiersOfBand(CHRISTMAS_TREE, 6)).toContain(Number(el.dataset.hangGhost!.split("|")[0]));
+    expect(ghost.current).not.toBeNull();
+    expect(Math.abs(camera().position.y - (focusYOf(6, 6) + CHRISTMAS_CAMERA_OFFSET[1]))).toBeLessThanOrEqual(EPS);
+  });
+
+  it("CV-H14 a tap before the open band resolves gives the tap-on-tree hint (never silent)", () => {
+    useWorldStore.setState({ zoneCount: 6, currentZoneId: 1, streamedZoneItems: emptyBands() });
+    const onHang = vi.fn();
+    const { el } = mount({ onHang });
+    tap(el, centre.x, centre.y);
+    expect(onHang).not.toHaveBeenCalled();
+    expect(useUIStore.getState().ritual.hint).toBe("TAP_ON_TREE");
+  });
+
+  it("CV-H15 (MFW-155 × MFW-107) a hang pointerdown on the canvas captures on the canvas, never the section; the tap still hangs", () => {
+    const onHang = vi.fn();
+    const { el } = mount({ onHang });
+    const canvas = screen.getByTestId("r3f-canvas");
+    stubCapture(canvas);
+    fireEvent.pointerDown(canvas, { pointerId: 3, clientX: centre.x, clientY: centre.y, pointerType: "mouse" });
+    expect(canvas.setPointerCapture).toHaveBeenCalledWith(3);
+    expect(el.setPointerCapture).not.toHaveBeenCalled();
+    fireEvent.pointerUp(canvas, { pointerId: 3, clientX: centre.x, clientY: centre.y, pointerType: "mouse" });
+    expect(el.setPointerCapture).not.toHaveBeenCalled();
+    expect(onHang).toHaveBeenCalledTimes(1);
   });
 });

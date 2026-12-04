@@ -15,6 +15,7 @@ import {
   bandOrnamentPlacements,
   collectOrnamentInstances,
   ornamentBands,
+  treeSlotPlacement,
   treeTierBaseYs,
   writeTreeOrnamentMatrix,
   type TreeOrnamentPlacement,
@@ -228,5 +229,18 @@ describe("collectOrnamentInstances / treeTierBaseYs (MFW-104)", () => {
     const ys = treeTierBaseYs(TREE, [12, 11], 12);
     expect(ys.size).toBe(6);
     for (const [t, y] of ys) expect(y).toBe(treeTierGeometry(TREE, t, 12).baseY);
+  });
+});
+
+describe("treeSlotPlacement (MFW-107)", () => {
+  it("TO-H1 equals the bandOrnamentPlacements entry of the same item", () => {
+    for (const b of [1, 3]) {
+      const items = fullBand(b, `to-h1-${b}`);
+      const placements = bandOrnamentPlacements(TREE, b, items);
+      items.forEach((it, i) => {
+        const coord = it.coord as NormalizedCylindricalCoord;
+        expect(treeSlotPlacement(TREE, coord, it.id, placements[i].design)).toEqual(placements[i]);
+      });
+    }
   });
 });

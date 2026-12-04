@@ -19,6 +19,7 @@ import {
   getTreeRotateStepPose,
   getTreeTravelStepPose,
   treeBandWithHysteresis,
+  treeHangBounds,
   treeRigBounds,
   treeTopY,
   twistTreeRig,
@@ -37,6 +38,7 @@ import {
 import { getZonePagination } from "@/services/api/zonePagination";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
+import { useWorldStore } from "@/store/useWorldStore";
 import { CHRISTMAS_TREE_BAND_METRICS } from "./christmasCamera";
 import type { TreeCameraRigHandle } from "./TreeCameraRig";
 
@@ -45,10 +47,12 @@ export interface TreeCameraControls {
   rigHandleRef: RefObject<TreeCameraRigHandle | null>;
   keyLightRef: RefObject<DirectionalLight | null>;
   bounds: TreeRigBounds;
-  /** Stable: the input separator's callback (gestures move the camera in WORLD_EXPLORE only). */
+  /** Stable: the input separator's callback (gestures move the camera in WORLD_EXPLORE and while hanging, MFW-107). */
   onAction: (a: InteractionAction) => void;
   onCameraCreated: (camera: OrthographicCamera | null, invalidate: () => void) => void;
   onBandChange: (band: number) => void;
+  /** MFW-107: the canvas camera (null before the canvas is created); the hang ghost and taps cast rays from it. */
+  getCamera: () => OrthographicCamera | null;
 }
 
 export interface UseTreeCameraArgs {
@@ -58,6 +62,8 @@ export interface UseTreeCameraArgs {
   band: number;
   currentZoneId: number | null;
   sceneShown: boolean;
+  /** MFW-107: the open hang band; non-null only in RITUAL_RELEASE with a hang band (orbit free, depth pinned on its focus). */
+  hangBand: number | null;
 }
 
 const M = CHRISTMAS_TREE_BAND_METRICS;
@@ -68,8 +74,9 @@ const HERO_YAW_EPSILON_RAD = 1e-9;
 /**
  * MFW-103: the Christmas viewport's camera state outside the canvas — the tree rig, the zoom (framed × pinch factor), the band
  * follow, the wheel, the rotate button, the navigator travel driver and the band reports. Every rig write applies the pose at once
- * (the frame loop is on demand and unit tests run no frames). Gestures move the camera in WORLD_EXPLORE only; entering CUSTOMIZE
- * flies to the hero pose (yaw 0, the band focus, zoom × 1).
+ * (the frame loop is on demand and unit tests run no frames). Gestures move the camera in WORLD_EXPLORE and, MFW-107, in RITUAL_RELEASE
+ * with a hang band (orbit free, the depth pinned on the open band); entering CUSTOMIZE flies to the hero pose (yaw 0, the band
+ * focus, zoom × 1).
  */
 export function useTreeCamera({
   sectionRef,
@@ -78,10 +85,13 @@ export function useTreeCamera({
   band,
   currentZoneId,
   sceneShown,
+  hangBand,
 }: UseTreeCameraArgs): TreeCameraControls {
   const cameraRef = useRef<OrthographicCamera | null>(null);
   const invalidateRef = useRef<(() => void) | null>(null);
-  const modeRef = useRef(mode);
+  // MFW-107: gestures move the camera in WORLD_EXPLORE and while hanging (RITUAL_RELEASE with a hang band).
+  const gestures = mode === "WORLD_EXPLORE" || (mode === "RITUAL_RELEASE" && hangBand !== null);
+  const gesturesRef = useRef(gestures);
   const framedZoomRef = useRef(SCENE_CAMERA_ZOOM);
   const zoomFactorRef = useRef(1);
   const knownBandRef = useRef(false);
@@ -89,18 +99,22 @@ export function useTreeCamera({
   const keyLightRef = useRef<DirectionalLight | null>(null);
   const [rig] = useState(() => createTreeRigState(bandFocusDepth(M, bandCount, band)));
   const getRig = useCallback(() => rig, [rig]);
-  const bounds = useMemo(() => treeRigBounds(M, bandCount), [bandCount]);
+  const verticalTravelLocked = useWorldStore((s) => s.verticalTravelLocked);
+  const bounds = useMemo(
+    () => (hangBand !== null && verticalTravelLocked ? treeHangBounds(M, bandCount, hangBand) : treeRigBounds(M, bandCount)),
+    [bandCount, hangBand, verticalTravelLocked],
+  );
   const bandCountRef = useRef(bandCount);
   const bandRef = useRef(band);
   const boundsRef = useRef(bounds);
 
   // Latest values for the stable callbacks (first: the effects below read them in the same commit).
   useLayoutEffect(() => {
-    modeRef.current = mode;
+    gesturesRef.current = gestures;
     bandCountRef.current = bandCount;
     bandRef.current = band;
     boundsRef.current = bounds;
-  }, [mode, bandCount, band, bounds]);
+  }, [gestures, bandCount, band, bounds]);
 
   const applyPose = useCallback(() => {
     const camera = cameraRef.current;
@@ -145,6 +159,10 @@ export function useTreeCamera({
     } else if (!knownBandRef.current) {
       knownBandRef.current = true;
       cutTreeRigTo(rig, { yawRad: rig.yawRad, depth: bandFocusDepth(M, bandCount, band) });
+    } else if (hangBand !== null) {
+      // MFW-107: hanging keeps the camera on the open band's focus (flyTo cuts under reduced motion).
+      const depth = rig.phase === "FLIGHT" ? rig.targetDepth : rig.depth;
+      if (depth !== bandFocusDepth(M, bandCount, hangBand)) flyTo(getTreeBandPose(rig, M, bandCount, hangBand));
     } else {
       clampTreeRigDepth(rig, bounds);
       const depth = rig.phase === "FLIGHT" ? rig.targetDepth : rig.depth;
@@ -153,7 +171,7 @@ export function useTreeCamera({
       }
     }
     applyPose();
-  }, [bandCount, band, currentZoneId, rig, bounds, flyTo, applyPose]);
+  }, [bandCount, band, currentZoneId, hangBand, rig, bounds, flyTo, applyPose]);
 
   // Entering CUSTOMIZE: zoom × 1 and the hero pose (yaw 0 the short way, the band focus).
   useLayoutEffect(() => {
@@ -172,7 +190,7 @@ export function useTreeCamera({
     (action: InteractionAction) => {
       const el = sectionRef.current;
       if (el) el.dataset.sceneInput = action.type;
-      if (modeRef.current !== "WORLD_EXPLORE") return;
+      if (!gesturesRef.current) return;
       switch (action.type) {
         case "PAN_RIVER":
           applyTreeDrag(
@@ -226,7 +244,7 @@ export function useTreeCamera({
   // Wheel / trackpad pinch zooms in WORLD_EXPLORE. Native and non-passive: React's onWheel cannot preventDefault().
   useEffect(() => {
     const el = sectionRef.current;
-    if (!sceneShown || mode !== "WORLD_EXPLORE" || !el) return;
+    if (!sceneShown || !gestures || !el) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const scale = getWheelZoomScale(event.deltaY, event.deltaMode, el.clientHeight);
@@ -236,7 +254,7 @@ export function useTreeCamera({
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [sceneShown, mode, sectionRef, applyZoom]);
+  }, [sceneShown, gestures, sectionRef, applyZoom]);
 
   // The HUD rotate button bumps viewRotateRequestId; the seen id starts at mount, so a remount never rotates.
   const viewRotateRequestId = useUIStore((s) => s.viewRotateRequestId);
@@ -260,6 +278,7 @@ export function useTreeCamera({
   }, [sceneShown, mode, rig, flyTo]);
 
   const onBandChange = useCallback((b: number) => getZonePagination().setCurrentStretch(b), []);
+  const getCamera = useCallback(() => cameraRef.current, []);
 
-  return { getRig, rigHandleRef, keyLightRef, bounds, onAction, onCameraCreated, onBandChange };
+  return { getRig, rigHandleRef, keyLightRef, bounds, onAction, onCameraCreated, onBandChange, getCamera };
 }

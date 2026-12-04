@@ -29,8 +29,15 @@ test("PEC-E2 no query opens the env override and marks it current", async ({ pag
   await expectActive(page, E2E_EVENT_ID);
   await expect(summaryOf(page)).toHaveAttribute("aria-label", PREVIEW_EVENT_CHOOSER_COPY.summaryLabel);
   const buttons = chooserOf(page).locator("button");
-  await expect(buttons).toHaveCount(2);
+  await expect(buttons).toHaveCount(3);
   await expect(chooserOf(page).locator(`button[data-event-id="${E2E_EVENT_ID}"]`)).toHaveAttribute("aria-current", "true");
+});
+
+test("PEC-E7 ?event=new_year opens New Year on a non-production build", async ({ page }) => {
+  const response = await page.goto("/?event=new_year");
+  expect(response?.status()).toBe(200);
+  await expectActive(page, "new_year");
+  await expect(chooserOf(page).locator('button[data-event-id="new_year"]')).toHaveAttribute("aria-current", "true");
 });
 
 test("PEC-E3 keyboard access and 44 px targets", async ({ page }) => {

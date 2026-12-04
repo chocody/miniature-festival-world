@@ -7,11 +7,11 @@ import { getInteractionMode, type CustomizeViewControl } from "@/core/interactio
 import { useBuilderStore } from "@/store/useBuilderStore";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
-import { isRitualBumped } from "@/core/ritual";
+import { isRitualBumped, type TreeSlot } from "@/core/ritual";
 import { getReleaseCreation } from "@/services/api/releaseCreation";
 import { getZonePagination } from "@/services/api/zonePagination";
 import { installMyCreationsRecorder } from "@/services/auth/myCreationsVault";
-import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChristmasOrnamentInspectOverlay, useChristmasOrnamentInspect } from "./ChristmasOrnamentInspect";
 import { CustomizerPanel } from "./CustomizerPanel";
 import { EventCopyProvider } from "./EventCopyContext";
@@ -55,6 +55,9 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
   const ritual = useUIStore((s) => s.ritual);
   const ritualPhase = ritual.phase;
   const viewControlRef = useRef<CustomizeViewControl | null>(null);
+  /** MFW-107: the Christmas hang ghost (written by the tree scene, read by the hang button); never stored or persisted. */
+  const hangGhostRef = useRef<TreeSlot | null>(null);
+  const [hangGhostReady, setHangGhostReady] = useState(false);
   const ornamentDesign = useBuilderStore((s) => s.ornamentAppearance?.design ?? ORNAMENT_DEFAULT_DESIGN);
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
   const show3D = profiled && webglAvailable;
@@ -139,7 +142,11 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
       </OverlaySlot>
     ) : flowState === "RITUAL_RELEASE" ? (
       <OverlaySlot slot="panel">
-        <RitualReleasePanel animateInScene={show3D} />
+        <RitualReleasePanel
+          animateInScene={show3D}
+          getHangCandidate={EVENT_WORLDS[eventId].scene === "TREE" && show3D ? () => hangGhostRef.current : undefined}
+          hangCandidateReady={hangGhostReady}
+        />
       </OverlaySlot>
     ) : (
       <OverlaySlot slot="panel">
@@ -175,6 +182,13 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
                   mode={interactionMode}
                   viewControlRef={viewControlRef}
                   heroDesign={ornamentDesign}
+                  hangGhostRef={hangGhostRef}
+                  onHangGhostReady={setHangGhostReady}
+                  onHang={
+                    interactionMode === "RITUAL_RELEASE"
+                      ? (slot) => void getReleaseCreation().release({ kind: "hang", candidate: slot })
+                      : undefined
+                  }
                   ornamentInspect={ornamentInspect.scene}
                 />
               ) : (

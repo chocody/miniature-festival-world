@@ -68,7 +68,7 @@ describe("server active event resolver", () => {
   });
 
   it("AE5 unknown or disabled env ids fail closed", () => {
-    for (const value of ["nope", "CHRISTMAS", "__proto__", "toString", "new_year"]) {
+    for (const value of ["nope", "CHRISTMAS", "__proto__", "toString", "halloween"]) {
       const deps = { env: { VERCEL_ENV: "preview", [ENV]: value }, constantOverride: "loy_krathong" as const };
       for (const t of [DEC1, XMAS]) {
         expect(resolveServerActiveEvent(t, deps)).toEqual({ kind: "none", nearest: findNearestWindow(t) });
@@ -97,6 +97,17 @@ describe("server active event resolver", () => {
   it("AE8 defaults: the shipped constant forces Loy Krathong", () => {
     vi.stubEnv(ENV, "");
     expect(resolveServerActiveEvent(XMAS)).toEqual(LOY);
+  });
+
+  it("AE13 new_year override: non-production opens it, production ignores the env", () => {
+    for (const vercel of ["preview", "development", undefined]) {
+      const deps = { env: { VERCEL_ENV: vercel, [ENV]: "new_year" }, constantOverride: "loy_krathong" as const };
+      expect(resolveServerActiveEvent(DEC1, deps)).toEqual({ kind: "active", eventId: "new_year", source: "override" });
+      expect(isServerActiveEvent("new_year", DEC1, deps)).toBe(true);
+    }
+    const prod = { env: { VERCEL_ENV: "production", [ENV]: "new_year" }, constantOverride: "loy_krathong" as const };
+    expect(resolveServerActiveEvent(DEC1, prod)).toEqual(LOY);
+    expect(isServerActiveEvent("new_year", DEC1, prod)).toBe(false);
   });
 
   it("selectActiveEventOverride picks the env value, else the constant", () => {
@@ -140,8 +151,8 @@ describe("page active event resolver (MFW-155)", () => {
       const deps = { env: { VERCEL_ENV: vercel, [ENV]: "loy_krathong" }, constantOverride: "loy_krathong" as const };
       const r = await resolvePageActiveEvent(DEC1, q({ event: "christmas" }), deps);
       expect(r.resolution).toEqual(CHRISTMAS_OVERRIDE);
-      expect(ids(r)).toEqual(["loy_krathong", "christmas"]);
-      expect(current(r)).toEqual([false, true]);
+      expect(ids(r)).toEqual(["loy_krathong", "christmas", "new_year"]);
+      expect(current(r)).toEqual([false, true, false]);
       const back = await resolvePageActiveEvent(
         DEC1,
         q({ event: "loy_krathong" }),
@@ -155,14 +166,14 @@ describe("page active event resolver (MFW-155)", () => {
     for (const query of [{}, { event: "" }, { other: "christmas" }]) {
       const a = await resolvePageActiveEvent(DEC1, q(query), { env: { [ENV]: "christmas" }, constantOverride: "loy_krathong" });
       expect(a.resolution).toEqual(CHRISTMAS_OVERRIDE);
-      expect(current(a)).toEqual([false, true]);
+      expect(current(a)).toEqual([false, true, false]);
       const b = await resolvePageActiveEvent(DEC1, q(query), { env: {}, constantOverride: "loy_krathong" });
       expect(b.resolution).toEqual(LOY);
-      expect(current(b)).toEqual([true, false]);
+      expect(current(b)).toEqual([true, false, false]);
       const c = await resolvePageActiveEvent(XMAS, q(query), { env: {}, constantOverride: null });
       expect(c.resolution).toEqual({ kind: "active", eventId: "christmas", source: "date" });
       expect(c.chooser).not.toBeNull();
-      expect(current(c)).toEqual([false, true]);
+      expect(current(c)).toEqual([false, true, false]);
     }
   });
 
@@ -178,5 +189,19 @@ describe("page active event resolver (MFW-155)", () => {
       expect(current(r).every((c) => !c)).toBe(true);
       if (event === "nope" || event === "<b>x</b>") expect(JSON.stringify(r)).not.toContain(event as string);
     }
+  });
+
+  it("AE14 the chooser lists new_year on a preview; production stays closed", async () => {
+    const deps = { env: { VERCEL_ENV: "preview" }, constantOverride: "loy_krathong" as const };
+    const r = await resolvePageActiveEvent(DEC1, q({ event: "new_year" }), deps);
+    expect(r.resolution).toEqual({ kind: "active", eventId: "new_year", source: "override" });
+    expect(ids(r)).toEqual(["loy_krathong", "christmas", "new_year"]);
+    expect(current(r)).toEqual([false, false, true]);
+
+    const then = vi.fn();
+    const spy = { then } as unknown as Promise<PageSearchParams>;
+    const prod = await resolvePageActiveEvent(DEC1, spy, { env: { VERCEL_ENV: "production" }, constantOverride: "loy_krathong" });
+    expect(prod).toEqual({ resolution: LOY, chooser: null });
+    expect(then).not.toHaveBeenCalled();
   });
 });

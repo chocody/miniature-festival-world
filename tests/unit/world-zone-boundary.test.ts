@@ -37,9 +37,38 @@ const ALLOWED: Record<string, readonly string[]> = {
     "@/store/useWorldStore",
     "./EventCopyContext", // MFW-91: per-event copy (strings only)
     "./uiClasses", // MFW-55: class-string constants only (no imports)
+    "@/config/events/eventWorld.config", // MFW-110: topology picks the vertical variant
+    "./VerticalZoneNavigator",
   ],
+  // MFW-110: vertical navigator + band gauge
+  "src/components/ui/VerticalZoneNavigator.tsx": [
+    "react",
+    "@/core/world/riverStretches",
+    "@/config/world.config",
+    "@/services/api/zonePagination",
+    "@/store/useWorldStore",
+    "./EventCopyContext",
+    "./BandGauge",
+    "./uiClasses",
+  ],
+  "src/components/ui/BandGauge.tsx": [
+    "react",
+    "@/store/useWorldStore",
+    "@/services/auth/myCreationsVault",
+    "./EventCopyContext",
+    "./bandGaugeModel",
+    "./useOwnedBands",
+  ],
+  "src/components/ui/useOwnedBands.ts": ["react", "@/services/auth/myCreationsVault", "@/store/useWorldStore"],
+  "src/components/ui/bandGaugeModel.ts": ["@/config/world.config", "@/core/world/riverStretches"],
 };
 
+const NAV_FILES = [
+  "src/components/ui/VerticalZoneNavigator.tsx",
+  "src/components/ui/BandGauge.tsx",
+  "src/components/ui/useOwnedBands.ts",
+  "src/components/ui/bandGaugeModel.ts",
+];
 const listDir = (dir: string, re: RegExp) =>
   readdirSync(join(ROOT, dir)).filter((f) => re.test(f) && !/\.test\./.test(f)).map((f) => `${dir}/${f}`);
 const ZONE_FILES = [
@@ -83,8 +112,21 @@ describe("world / zone import boundary", () => {
 
   it("never touches the owner token or auth headers on the client", () => {
     const pattern = /deviceOwnerToken|getDeviceOwnerVault|ownerToken|Authorization/;
-    for (const file of ["src/services/api/zoneClient.ts", "src/services/api/zonePagination.ts", "src/components/ui/ZoneNavigator.tsx"]) {
+    for (const file of [
+      "src/services/api/zoneClient.ts",
+      "src/services/api/zonePagination.ts",
+      "src/components/ui/ZoneNavigator.tsx",
+      ...NAV_FILES,
+    ]) {
       expect({ file, hit: pattern.test(read(file)) }).toEqual({ file, hit: false });
+    }
+  });
+
+  it("BX1 (MFW-110) the navigator files carry no coords, no private fields and never log", () => {
+    for (const file of NAV_FILES) {
+      const src = read(file);
+      expect({ file, hit: /Coord\b|Coord[A-Z]|Vector3|toArray\(|private_?[wW]ish|ownerToken|owner_token/.test(src) }).toEqual({ file, hit: false });
+      expect({ file, hit: /console\./.test(src) }).toEqual({ file, hit: false });
     }
   });
 

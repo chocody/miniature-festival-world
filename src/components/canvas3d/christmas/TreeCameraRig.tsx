@@ -3,10 +3,10 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useSpring } from "@react-spring/three";
 import { useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from "react";
-import type { DirectionalLight } from "three";
+import type { Camera, DirectionalLight } from "three";
 import { CAMERA_FLIGHT_SPRING_CONFIG, CAMERA_PAN_REST_EPSILON } from "@/config/camera.config";
 import { CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
-import { LIGHT_PRESETS, type LightPresetId } from "@/config/look.config";
+import { LIGHT_PRESETS, type LightPresetId, type SceneLightPresetSpec } from "@/config/look.config";
 import { MS_PER_SECOND } from "@/core/coordinates/splineConstants";
 import {
   applyTreeRigPose,
@@ -46,6 +46,10 @@ export interface TreeCameraRigProps {
   handleRef: Ref<TreeCameraRigHandle>;
   keyLightRef: RefObject<DirectionalLight | null>;
   lightPreset: LightPresetId;
+  /** MFW-102: the presets the scene's SceneLightRig uses (the key position comes from them); default LIGHT_PRESETS. */
+  lightPresets?: Readonly<Record<LightPresetId, SceneLightPresetSpec>>;
+  /** MFW-107: called right after each applied pose (the hang ghost re-picks from the view centre). */
+  onPoseApplied?: (camera: Camera) => void;
 }
 
 const M = CHRISTMAS_TREE_BAND_METRICS;
@@ -68,6 +72,8 @@ export function TreeCameraRig({
   handleRef,
   keyLightRef,
   lightPreset,
+  lightPresets = LIGHT_PRESETS,
+  onPoseApplied,
 }: TreeCameraRigProps): null {
   const invalidate = useThree((s) => s.invalidate);
   /** Last band reported to onBandChange (no repeat while the store catches up). */
@@ -75,6 +81,7 @@ export function TreeCameraRig({
   /** Focus Y and preset the key light was last placed for (NaN / null: not yet). */
   const lightFocusY = useRef(Number.NaN);
   const lightPresetApplied = useRef<LightPresetId | null>(null);
+  const lightPresetsApplied = useRef<Readonly<Record<LightPresetId, SceneLightPresetSpec>> | null>(null);
   /** The latest getRig for the spring's onRest (the spring config is created once). */
   const getRigRef = useRef(getRig);
   useLayoutEffect(() => {
@@ -137,16 +144,21 @@ export function TreeCameraRig({
     }
     const topY = treeTopY(M, bandCount);
     applyTreeRigPose(rig, CFG, topY, state.camera);
+    onPoseApplied?.(state.camera);
 
     const light = keyLightRef.current;
     const focusY = topY - rig.depth;
-    if (light !== null && (focusY !== lightFocusY.current || lightPreset !== lightPresetApplied.current)) {
-      const p = LIGHT_PRESETS[lightPreset].key.position;
+    if (
+      light !== null &&
+      (focusY !== lightFocusY.current || lightPreset !== lightPresetApplied.current || lightPresets !== lightPresetsApplied.current)
+    ) {
+      const p = lightPresets[lightPreset].key.position;
       light.position.set(p[0], p[1] + focusY, p[2]);
       light.target.position.set(0, focusY, 0);
       light.target.updateMatrixWorld();
       lightFocusY.current = focusY;
       lightPresetApplied.current = lightPreset;
+      lightPresetsApplied.current = lightPresets;
     }
 
     if (reportBands && rig.phase !== "FLIGHT") {

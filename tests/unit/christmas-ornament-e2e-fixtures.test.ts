@@ -2,7 +2,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHRISTMAS_COPY } from "../../src/config/events/christmas.copy";
 import { CHRISTMAS_TREE } from "../../src/config/events/christmas.tree.config";
 import { ORNAMENT_DESIGN_IDS } from "../../src/config/ornamentDesigns.config";
 import { DROP_TO_LOW_FPS_THRESHOLD, FPS_SUSTAIN_MS, FPS_WARMUP_MS } from "../../src/config/performance.config";
@@ -31,7 +30,6 @@ import {
   CHRISTMAS_E2E_ORNAMENTS_READY_TIMEOUT_MS,
   CHRISTMAS_E2E_SKIRT_ROWS,
   CHRISTMAS_E2E_SKIRT_TIERS_PER_BAND,
-  CHRISTMAS_E2E_UPSTREAM_LABEL,
   christmasE2eBandSlots,
   CHRISTMAS_E2E_RECORD_FPS_ENV,
   makeChristmasFullBandBody,
@@ -55,7 +53,6 @@ describe("christmas ornament e2e fixtures (MFW-104)", () => {
     expect(CHRISTMAS_E2E_ORNAMENT_SOURCE_KEY).toBe(ORNAMENT_SOURCE_USERDATA_KEY);
     expect(CHRISTMAS_E2E_ORNAMENT_LOD_KEY).toBe(ORNAMENT_LOD_USERDATA_KEY);
     expect(CHRISTMAS_E2E_ORNAMENT_BANDS_KEY).toBe(ORNAMENT_BANDS_USERDATA_KEY);
-    expect(CHRISTMAS_E2E_UPSTREAM_LABEL).toBe(CHRISTMAS_COPY.zoneNav.upstream);
     // The krathong-models wait is a module-local constant of the probe helper: pin it from the source text.
     const probe = readFileSync(join(__dirname, "../e2e/helpers/sceneProbe.ts"), "utf8");
     const m = /const KRATHONG_MODELS_READY_TIMEOUT_MS = ([\d_]+);/.exec(probe);

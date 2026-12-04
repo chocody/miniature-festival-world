@@ -2,6 +2,7 @@ import { cleanup, render } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Matrix4 } from "three";
+import { CHRISTMAS_PLAZA } from "@/config/events/christmas.look.config";
 import { CHRISTMAS_GIFT_PILE_RESERVATION, CHRISTMAS_STAR_HEIGHT, CHRISTMAS_TREE_LOOK } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
@@ -24,6 +25,8 @@ vi.mock("./christmasTreeMeshes", async (importOriginal) => {
     ...actual,
     createChristmasTreeAssets: (...args: Parameters<typeof actual.createChristmasTreeAssets>) => {
       const a = actual.createChristmasTreeAssets(...args);
+      // The jsdom markup writes `<primitive object>` as String(object): name each mesh so a test can find its primitive.
+      for (const o of [a.trunk, a.crown, a.skirt, a.star, a.ground, a.ringPath]) o.toString = () => o.name;
       created.assets.push(a);
       return a;
     },
@@ -43,7 +46,7 @@ afterEach(() => cleanup());
 
 /** Counts dispose events of every geometry, material and the skirt mesh of an asset set. */
 function watchDispose(a: ChristmasTreeAssets) {
-  const counts = { geometries: [0, 0, 0, 0, 0], materials: [0, 0, 0, 0], skirt: 0 };
+  const counts = { geometries: [0, 0, 0, 0, 0, 0], materials: [0, 0, 0, 0, 0], skirt: 0 };
   a.geometries.forEach((g, i) => g.addEventListener("dispose", () => (counts.geometries[i] += 1)));
   a.materials.forEach((m, i) => m.addEventListener("dispose", () => (counts.materials[i] += 1)));
   a.skirt.addEventListener("dispose", () => (counts.skirt += 1));
@@ -68,7 +71,7 @@ describe("ChristmasTreeScene (MFW-100)", () => {
     expect(container.querySelectorAll(`group[name="${CHRISTMAS_SCENE_OBJECT_NAMES.giftPileAnchor}"]`)).toHaveLength(
       layout.baseMounted ? 1 : 0,
     );
-    expect(christmasTreeDrawCalls(layout)).toBeLessThanOrEqual(5);
+    expect(christmasTreeDrawCalls(layout)).toBeLessThanOrEqual(6); // MFW-102: + the plaza ring path with the base
   });
 
   it("TS2 one skirt instance per mounted skirt tier at its base Y", () => {
@@ -115,18 +118,18 @@ describe("ChristmasTreeScene (MFW-100)", () => {
     expect(one).toBe([want.x, want.y, want.z].join(","));
   });
 
-  it("TS5 unmount disposes 5 geometries, 4 materials and the skirt exactly once; a band change creates no second set", () => {
+  it("TS5 unmount disposes 6 geometries, 5 materials and the skirt exactly once; a band change creates no second set", () => {
     const { rerender, unmount } = render(<ChristmasTreeScene layout={layoutOf(12, 12)} shadows />);
     expect(created.assets).toHaveLength(1);
     const a = created.assets[0];
-    expect(a.geometries).toHaveLength(5);
-    expect(a.materials).toHaveLength(4);
+    expect(a.geometries).toHaveLength(6);
+    expect(a.materials).toHaveLength(5);
     const counts = watchDispose(a);
     rerender(<ChristmasTreeScene layout={layoutOf(12, 11)} shadows />);
     expect(created.assets).toHaveLength(1);
     expect(counts.skirt).toBe(0);
     unmount();
-    expect(counts).toEqual({ geometries: [1, 1, 1, 1, 1], materials: [1, 1, 1, 1], skirt: 1 });
+    expect(counts).toEqual({ geometries: [1, 1, 1, 1, 1, 1], materials: [1, 1, 1, 1, 1], skirt: 1 });
   });
 
   it("TS5b StrictMode: the real unmount still disposes the kept asset set (no latch after the simulated unmount)", () => {
@@ -168,5 +171,25 @@ describe("ChristmasTreeScene (MFW-100)", () => {
     rerender(<ChristmasTreeScene layout={layout} shadows={false} />);
     expect(flags()).toEqual([false, false, false, false, false]);
     expect(created.assets).toHaveLength(1);
+  });
+
+  it("TS8 the plaza ring path mounts with the ground at groundY + liftY and receives shadows with the tier (MFW-102)", () => {
+    const ringSelector = `primitive[object="${CHRISTMAS_SCENE_OBJECT_NAMES.ringPath}"]`;
+    const groundSelector = `primitive[object="${CHRISTMAS_SCENE_OBJECT_NAMES.ground}"]`;
+    const full = render(<ChristmasTreeScene layout={layoutOf(12, 12)} shadows={false} />);
+    expect(full.container.querySelectorAll(ringSelector)).toHaveLength(1);
+    expect(full.container.querySelectorAll(groundSelector)).toHaveLength(1);
+    const a = created.assets[0];
+    expect(a.ringPath.position.y).toBe(CHRISTMAS_TREE.groundY + CHRISTMAS_PLAZA.ringPath.liftY);
+    expect([a.ringPath.receiveShadow, a.ringPath.castShadow]).toEqual([false, false]);
+    full.rerender(<ChristmasTreeScene layout={layoutOf(12, 12)} shadows />);
+    expect([a.ringPath.receiveShadow, a.ringPath.castShadow]).toEqual([true, false]);
+    full.rerender(<ChristmasTreeScene layout={layoutOf(12, 12)} shadows={false} />);
+    expect([a.ringPath.receiveShadow, a.ringPath.castShadow]).toEqual([false, false]);
+    cleanup();
+    const top = render(<ChristmasTreeScene layout={layoutOf(12, 1)} shadows />);
+    expect(layoutOf(12, 1).baseMounted).toBe(false);
+    expect(top.container.querySelectorAll(ringSelector)).toHaveLength(0);
+    expect(top.container.querySelectorAll(groundSelector)).toHaveLength(0);
   });
 });

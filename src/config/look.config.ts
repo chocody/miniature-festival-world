@@ -63,6 +63,9 @@ export interface LightPresetSpec {
   readonly flame: { readonly emissiveIntensity: number };
 }
 
+/** The light part of a preset (SceneLightRig). Per-event presets (MFW-102 Christmas) define only these; candle/flame stay Loy-only. */
+export type SceneLightPresetSpec = Pick<LightPresetSpec, "background" | "hemisphere" | "ambient" | "key">;
+
 function freezePreset(spec: LightPresetSpec): Readonly<LightPresetSpec> {
   Object.freeze(spec.hemisphere);
   Object.freeze(spec.ambient);
