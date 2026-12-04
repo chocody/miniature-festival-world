@@ -1,7 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { DEFAULT_KRATHONG_APPEARANCE } from "@/core/customization";
-import { findInspectedCreation, inspectTapOutcome, pickInspectedCreation, type InspectableSource } from "./inspectedCreation";
+import type { PublicCreation } from "@/services/api/creationTypes";
+import {
+  findInspectedCreation,
+  findInspectedOrnament,
+  inspectDesignThumbnail,
+  inspectTapOutcome,
+  pickInspectedCreation,
+  type InspectableSource,
+} from "./inspectedCreation";
 
 const src = (id: string, wish?: unknown, displayName?: unknown): InspectableSource =>
   ({ id, appearance: DEFAULT_KRATHONG_APPEARANCE, publicWishText: wish, displayName }) as InspectableSource;
@@ -62,5 +70,75 @@ describe("inspectTapOutcome (MFW-80)", () => {
     expect(inspectTapOutcome(pickInspectedCreation(src("mine", null)), owned)).toBe("panel");
     expect(inspectTapOutcome(pickInspectedCreation(src("other", "hi")), owned)).toBe("bubble");
     expect(inspectTapOutcome(pickInspectedCreation(src("other", null)), owned)).toBe("none");
+  });
+});
+
+describe("MFW-112 ornaments", () => {
+  const ornament = (id: string, design: string, wish: string | null, displayName: string | null = null): PublicCreation =>
+    ({
+      id,
+      eventId: "christmas",
+      zoneId: 1,
+      appearance: { design },
+      coord: { mode: "CYLINDRICAL_SURFACE", tierId: 1, angleDeg: 0, heightRatio: 0.5 },
+      publicWishText: wish,
+      createdAt: "2026-12-20T00:00:00.000Z",
+      expiresAt: "2027-01-20T00:00:00.000Z",
+      displayName,
+    }) as PublicCreation;
+
+  it("IC1 pickInspectedCreation keeps an ornament appearance", () => {
+    expect(pickInspectedCreation({ id: "a", appearance: { design: "bell_01" } }).appearance).toEqual({ design: "bell_01" });
+  });
+
+  it("IC2 findInspectedOrnament finds an id in the second band; unknown id or non-ornament appearance → null", () => {
+    const streamed = { 1: [ornament("a1", "ball_01", "x")], 2: [ornament("b1", "star_01", null), ornament("b2", "bell_01", "ขอให้สุขสันต์")] };
+    expect(findInspectedOrnament(streamed, "b2")).toEqual({ id: "b2", appearance: { design: "bell_01" }, publicWishText: "ขอให้สุขสันต์", displayName: null });
+    expect(findInspectedOrnament(streamed, "zz")).toBeNull();
+    const krathong = { ...ornament("k1", "ball_01", "x"), appearance: { ...DEFAULT_KRATHONG_APPEARANCE } } as unknown as PublicCreation;
+    expect(findInspectedOrnament({ 3: [krathong] }, "k1")).toBeNull();
+    expect(findInspectedOrnament({ 3: [ornament("u1", "unknown_01", "x")] }, "u1")).toBeNull();
+  });
+
+  it("IC3 secret keys on a store item never reach the result (invariant C)", () => {
+    const leaky = {
+      ...ornament("s1", "gift_01", "ขอให้สุขสันต์", "มะลิ"),
+      ownerToken: "TOKEN-SECRET",
+      owner_token_hash: "HASH-SECRET",
+      private_wish_text: "PRIV-SECRET",
+      privateWishText: "PRIV2-SECRET",
+    } as unknown as PublicCreation;
+    const result = findInspectedOrnament({ 4: [leaky] }, "s1")!;
+    expect(Object.keys(result)).toEqual(["id", "appearance", "publicWishText", "displayName"]);
+    expect(Object.keys(result.appearance)).toEqual(["design"]);
+    const json = JSON.stringify(result);
+    for (const v of ["TOKEN-SECRET", "HASH-SECRET", "PRIV-SECRET", "PRIV2-SECRET", "ownerToken", "owner_token_hash", "private_wish_text", "privateWishText"]) {
+      expect(json).not.toContain(v);
+    }
+  });
+
+  it("IC4 a whitespace-only wish clears the wish and the name", () => {
+    const result = findInspectedOrnament({ 1: [ornament("w1", "ball_01", "   ", "มะลิ")] }, "w1")!;
+    expect(result.publicWishText).toBeNull();
+    expect(result.displayName).toBeNull();
+  });
+
+  it("IC5 inspectDesignThumbnail: the christmas picker entry; unknown design, Loy and no event → null", () => {
+    expect(inspectDesignThumbnail("christmas", { design: "star_01" })).toEqual({
+      designId: "star_01",
+      label: "ดาว",
+      url: "/ui/ornament-designs/star_01.png",
+    });
+    expect(inspectDesignThumbnail("christmas", { design: "nope" } as never)).toBeNull();
+    expect(inspectDesignThumbnail("loy_krathong", DEFAULT_KRATHONG_APPEARANCE)).toBeNull();
+    expect(inspectDesignThumbnail(null, { design: "star_01" })).toBeNull();
+    expect(inspectDesignThumbnail("christmas", DEFAULT_KRATHONG_APPEARANCE)).toBeNull();
+  });
+
+  it("IC6 inspectTapOutcome on ornaments", () => {
+    const owned = (id: string) => id === "mine";
+    expect(inspectTapOutcome(findInspectedOrnament({ 1: [ornament("mine", "ball_01", null)] }, "mine")!, owned)).toBe("panel");
+    expect(inspectTapOutcome(findInspectedOrnament({ 1: [ornament("o1", "ball_01", "hi")] }, "o1")!, owned)).toBe("bubble");
+    expect(inspectTapOutcome(findInspectedOrnament({ 1: [ornament("o2", "ball_01", null)] }, "o2")!, owned)).toBe("none");
   });
 });

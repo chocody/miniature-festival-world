@@ -12,6 +12,7 @@ import { getReleaseCreation } from "@/services/api/releaseCreation";
 import { getZonePagination } from "@/services/api/zonePagination";
 import { installMyCreationsRecorder } from "@/services/auth/myCreationsVault";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { ChristmasOrnamentInspectOverlay, useChristmasOrnamentInspect } from "./ChristmasOrnamentInspect";
 import { CustomizerPanel } from "./CustomizerPanel";
 import { EventCopyProvider } from "./EventCopyContext";
 import { DayNightSwitch } from "./DayNightSwitch";
@@ -63,6 +64,8 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
   // MFW-71: the stage shows a notice; MFW-154: the flow overlays (start button, customizer, wish, ritual) still work over it.
   const noScene = profiled && !webglAvailable;
   const interactionMode = getInteractionMode(flowState);
+  // MFW-112: ornament taps inspect only in WORLD_EXPLORE; in CUSTOMIZE / RITUAL_RELEASE (hang mode, 16.21) the scene prop is undefined.
+  const ornamentInspect = useChristmasOrnamentInspect(EVENT_WORLDS[eventId].scene === "TREE" && interactionMode === "WORLD_EXPLORE");
 
   // Binds the server-resolved event to the session (MFW-53); declared first so later effects see it.
   useEffect(() => enterActiveEvent(eventId), [enterActiveEvent, eventId]);
@@ -186,6 +189,7 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
                       ? (slot) => void getReleaseCreation().release({ kind: "hang", candidate: slot })
                       : undefined
                   }
+                  ornamentInspect={ornamentInspect.scene}
                 />
               ) : (
                 <SceneViewport
@@ -206,6 +210,15 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
         <div ref={overlayRef} data-testid="overlay-layer" className={STAGE_LAYOUT_CLASSES.overlay}>
           {/* Without WebGL the flow works over the notice; the HUD stays hidden (nothing to navigate). */}
           {profiled && (noScene ? flowOverlays : <>{hud}{flowOverlays}</>)}
+          {show3D && ornamentInspect.tapped !== null && (
+            <ChristmasOrnamentInspectOverlay
+              eventId={eventId}
+              tapped={ornamentInspect.tapped}
+              bubbleRef={ornamentInspect.bubbleRef}
+              onClose={ornamentInspect.close}
+              onBubbleChange={ornamentInspect.reportBubble}
+            />
+          )}
         </div>
       </div>
     </EventCopyProvider>

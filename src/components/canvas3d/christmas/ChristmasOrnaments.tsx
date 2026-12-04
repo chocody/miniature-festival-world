@@ -17,6 +17,8 @@ import {
   createChristmasOrnamentBatches,
   ORNAMENT_BANDS_USERDATA_KEY,
 } from "./christmasOrnamentBatches";
+import { OrnamentBubbleAnchor } from "./OrnamentBubbleAnchor";
+import { createOrnamentClickHandlers, type ChristmasOrnamentInspectProps } from "./ornamentInspect";
 
 /*
  * MFW-104 (ornaments on the tree): every public ornament of the ornament bands hangs at its stored coord. Six instanced batches (one per
@@ -24,7 +26,13 @@ import {
  * stored, never per frame: the scene is static under frameloop="demand", so reduced motion has nothing to switch).
  */
 
-function ChristmasOrnamentBatchesView({ layout }: { readonly layout: GrowingTreeLayout }): JSX.Element {
+function ChristmasOrnamentBatchesView({
+  layout,
+  inspect,
+}: {
+  readonly layout: GrowingTreeLayout;
+  readonly inspect?: ChristmasOrnamentInspectProps;
+}): JSX.Element {
   const assets = useOrnamentAssets();
   const qualityTier = useDeviceStore((s) => s.qualityTier);
   const profiled = useDeviceStore((s) => s.profiled);
@@ -56,20 +64,34 @@ function ChristmasOrnamentBatchesView({ layout }: { readonly layout: GrowingTree
 
   const userData = useMemo(() => ({ [ORNAMENT_BANDS_USERDATA_KEY]: bands.join(",") }), [bands]);
 
+  // MFW-112: taps inspect only while FlowRoot passes `inspect` (WORLD_EXPLORE); without handlers R3F never raycasts the batches.
+  const onOrnamentTapped = inspect?.onOrnamentTapped;
+  const clickHandlers = useMemo(
+    () => (onOrnamentTapped ? createOrnamentClickHandlers(batches, onOrnamentTapped) : null),
+    [batches, onOrnamentTapped],
+  );
+
   return (
     <group name={CHRISTMAS_ORNAMENTS_GROUP_NAME} userData={userData}>
       {ORNAMENT_DESIGN_IDS.filter((d) => plan.byDesign[d].length > 0).map((d) => (
-        <primitive key={d} object={batches.meshes[d]} />
+        <primitive key={d} object={batches.meshes[d]} onClick={clickHandlers?.[d]} />
       ))}
+      {inspect && inspect.bubbleId !== null && (
+        <OrnamentBubbleAnchor batches={batches} bubbleId={inspect.bubbleId} bubbleRef={inspect.bubbleRef} />
+      )}
     </group>
   );
 }
 
-/** The tree ornaments of the mounted window. `loadDesign`: tests inject a loader. */
-export function ChristmasOrnaments(props: { readonly layout: GrowingTreeLayout; readonly loadDesign?: OrnamentDesignLoad }): JSX.Element {
+/** The tree ornaments of the mounted window. `loadDesign`: tests inject a loader. `inspect`: tap-to-inspect (MFW-112, WORLD_EXPLORE only). */
+export function ChristmasOrnaments(props: {
+  readonly layout: GrowingTreeLayout;
+  readonly loadDesign?: OrnamentDesignLoad;
+  readonly inspect?: ChristmasOrnamentInspectProps;
+}): JSX.Element {
   return (
     <OrnamentAssetsProvider loadDesign={props.loadDesign}>
-      <ChristmasOrnamentBatchesView layout={props.layout} />
+      <ChristmasOrnamentBatchesView layout={props.layout} inspect={props.inspect} />
     </OrnamentAssetsProvider>
   );
 }

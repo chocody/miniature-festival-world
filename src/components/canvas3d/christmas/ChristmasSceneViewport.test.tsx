@@ -582,6 +582,35 @@ describe("ChristmasSceneViewport hang mode (MFW-107)", () => {
     expect(useUIStore.getState().ritual.instant).toBe(false);
   });
 
+  it("CV-HI (MFW-112 × MFW-107) a hang tap over existing ornaments hangs and never inspects, even if an inspect prop is passed", () => {
+    // Band 3 full except its last slot (stays open, not virtual), every ornament with an open wish.
+    const slots = slotsOfBand(CHRISTMAS_TREE, 3);
+    const items = fullBand3()
+      .slice(0, slots.length - 1)
+      .map((x) => ({ ...x, publicWishText: "ขอให้สุขสันต์" }));
+    useWorldStore.setState({ streamedZoneItems: { 1: [], 2: [], 3: items } });
+    const onHang = vi.fn();
+    const onOrnamentTapped = vi.fn();
+    const ghost = createRef<TreeSlot>();
+    const inspect = { onOrnamentTapped, bubbleId: null, bubbleRef: { current: null } };
+    const { container } = render(
+      <ChristmasSceneViewport mode="RITUAL_RELEASE" hangGhostRef={ghost} onHang={onHang} ornamentInspect={inspect} />,
+    );
+    const el = section();
+    stubCapture(el);
+    frame(el);
+    expect(el).toHaveAttribute("data-hang-band-virtual", "false");
+    // The ornament batches carry no click handler in hang mode: clicking them reaches nothing.
+    const primitives = container.querySelectorAll("primitive");
+    expect(primitives.length).toBeGreaterThan(0);
+    primitives.forEach((p) => fireEvent.click(p));
+    tap(el, centre.x, centre.y);
+    expect(onOrnamentTapped).not.toHaveBeenCalled();
+    expect(onHang).toHaveBeenCalledTimes(1);
+    expect(treeSlotKey(onHang.mock.calls[0][0] as TreeSlot)).toBe(treeSlotKey(slots[slots.length - 1]));
+    expect(container.querySelector('[data-testid="wish-bubble"]')).toBeNull();
+  });
+
   it("CV-H9 leaving RITUAL_RELEASE clears the ghost, the hang attributes and the lock; unmount unlocks too", () => {
     const { el, ghost, rerender, unmount } = mount();
     expect(ghost.current).not.toBeNull();

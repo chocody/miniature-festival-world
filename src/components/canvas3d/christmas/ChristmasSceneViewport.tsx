@@ -35,6 +35,7 @@ import { ChristmasHangMesh, type ChristmasHangMeshHandle } from "./ChristmasHang
 import { ChristmasHeroOrnament } from "./ChristmasHeroOrnament";
 import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
 import { ChristmasTreeScene } from "./ChristmasTreeScene";
+import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
 import { TreeCameraRig } from "./TreeCameraRig";
 import { useChristmasHeroView } from "./useChristmasHeroView";
 import { useTreeCamera } from "./useTreeCamera";
@@ -84,6 +85,8 @@ export interface ChristmasSceneViewportProps {
   readonly onHang?: (slot: TreeSlot) => void;
   /** MFW-107: fired when a hang ghost appears (true) or goes (false); the tree's hang button waits for it. */
   readonly onHangGhostReady?: (ready: boolean) => void;
+  /** MFW-112: ornament tap-to-inspect, passed by FlowRoot only in WORLD_EXPLORE (hang mode never gets it). */
+  readonly ornamentInspect?: ChristmasOrnamentInspectProps;
 }
 
 export function ChristmasSceneViewport({
@@ -93,6 +96,7 @@ export function ChristmasSceneViewport({
   hangGhostRef,
   onHang,
   onHangGhostReady,
+  ornamentInspect,
 }: ChristmasSceneViewportProps): JSX.Element | null {
   const profiled = useDeviceStore((s) => s.profiled);
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
@@ -302,7 +306,7 @@ export function ChristmasSceneViewport({
           lightPresets={CHRISTMAS_LIGHT_PRESETS}
           onPoseApplied={hangControls.onPoseApplied}
         />
-        <ChristmasTreeScene layout={layout} shadows={settings.shadows} />
+        <ChristmasTreeScene layout={layout} shadows={settings.shadows} ornamentInspect={mode === "WORLD_EXPLORE" ? ornamentInspect : undefined} />
         {showHangMesh && (
           <ChristmasHangMesh design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} bandCount={bandCount} handleRef={hangMeshRef} />
         )}

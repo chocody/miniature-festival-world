@@ -24,6 +24,8 @@ export const ORNAMENT_SOURCE_USERDATA_KEY = "ornamentSource";
 export const ORNAMENT_LOD_USERDATA_KEY = "ornamentLod";
 /** userData key of the group: the ornament bands, joined by ",". */
 export const ORNAMENT_BANDS_USERDATA_KEY = "ornamentBands";
+/** MFW-112 userData key of each batch: its `creationIds` array (the same object, rewritten in place) for the e2e probe. */
+export const ORNAMENT_IDS_USERDATA_KEY = "ornamentIds";
 
 export type OrnamentBatchSource = "glb" | "fallback";
 
@@ -53,6 +55,7 @@ export function createChristmasOrnamentBatches(assets: OrnamentAssets): Christma
     mesh.userData[ORNAMENT_SOURCE_USERDATA_KEY] = "fallback" satisfies OrnamentBatchSource;
     meshes[d] = mesh;
     creationIds[d] = [];
+    mesh.userData[ORNAMENT_IDS_USERDATA_KEY] = creationIds[d];
   }
   const { color, vertexColors } = ORNAMENT_DESIGN_BODY_MATERIAL;
   const lambertBodyMaterial = new MeshLambertMaterial({ color, vertexColors });

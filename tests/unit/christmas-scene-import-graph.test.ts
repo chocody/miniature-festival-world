@@ -105,4 +105,18 @@ describe("christmas scene import graph (MFW-100)", () => {
   it("IG3 control: the river scene reaches models/loyKrathong/", () => {
     expect([...reachable(RIVER_INDEX)].map(rel).some((f) => f.startsWith("src/components/models/loyKrathong/"))).toBe(true);
   });
+
+  it("IG5 the ornament inspect pick and anchor are in the walk; the DOM bubble / popup stay in the main chunk (MFW-112)", () => {
+    const files = [...reachable(ENTRY)].map(rel);
+    for (const f of ["src/components/canvas3d/christmas/OrnamentBubbleAnchor.tsx", "src/components/canvas3d/christmas/ornamentInspect.ts"]) {
+      expect(files).toContain(f);
+    }
+    for (const f of [
+      "src/components/ui/InspectPopup.tsx",
+      "src/components/ui/WishBubble.tsx",
+      "src/components/ui/ChristmasOrnamentInspect.tsx",
+    ]) {
+      expect(files).not.toContain(f);
+    }
+  });
 });
