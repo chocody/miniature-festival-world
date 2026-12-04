@@ -55,6 +55,8 @@ export interface TreeCameraRigProps {
   getRise?: () => TreeRiseState;
   /** MFW-109: the tree-anchored group whose Y is the rise offset. */
   riseGroupRef?: RefObject<Group | null>;
+  /** MFW-111: called once at the end of each frame with (performance.now(), a flight is running); true asks for another frame. */
+  onFrame?: (nowMs: number, flying: boolean) => boolean;
 }
 
 const M = CHRISTMAS_TREE_BAND_METRICS;
@@ -81,6 +83,7 @@ export function TreeCameraRig({
   onPoseApplied,
   getRise,
   riseGroupRef,
+  onFrame,
 }: TreeCameraRigProps): null {
   const invalidate = useThree((s) => s.invalidate);
   /** Last band reported to onBandChange (no repeat while the store catches up). */
@@ -190,6 +193,9 @@ export function TreeCameraRig({
         firedBand.current = null;
       }
     }
+
+    // MFW-111: the Find My mark's cue rides this one frame loop (no second useFrame).
+    if (onFrame?.(performance.now(), rig.phase === "FLIGHT")) state.invalidate();
   });
 
   return null;

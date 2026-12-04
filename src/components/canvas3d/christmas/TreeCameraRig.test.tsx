@@ -104,6 +104,7 @@ interface RigProps {
   /** MFW-109: the rise state and the rise group (both or neither). */
   rise?: TreeRiseState;
   riseGroup?: Group;
+  onFrame?: (nowMs: number, flying: boolean) => boolean;
 }
 
 function renderRig(props: RigProps = {}) {
@@ -125,6 +126,7 @@ function renderRig(props: RigProps = {}) {
       lightPresets={p.lightPresets}
       getRise={p.rise ? () => p.rise! : undefined}
       riseGroupRef={p.riseGroup ? { current: p.riseGroup } : undefined}
+      onFrame={p.onFrame}
     />
   );
   const result = render(view(props));
@@ -296,6 +298,24 @@ describe("TreeCameraRig (MFW-103)", () => {
     const snapshot = { ...rig };
     act(() => spring.props!.onRest!({ value: { yawRad: 1, depth: snapshot.depth } }));
     expect(rig).toEqual(snapshot);
+  });
+
+  it("TR-F1 MFW-111: onFrame runs once per frame with (performance.now(), flying); true asks for another frame", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1234);
+    let answer = false;
+    const onFrame = vi.fn<(nowMs: number, flying: boolean) => boolean>(() => answer);
+    const { handleRef } = renderRig({ reportBands: false, onFrame });
+    const manual = frame();
+    expect(onFrame).toHaveBeenCalledTimes(1);
+    expect(onFrame).toHaveBeenLastCalledWith(1234, false);
+    expect(manual.stateInvalidate).not.toHaveBeenCalled();
+    act(() => handleRef.current!.flyTo({ yawRad: 1, depth: bandFocusDepth(M, N, 10) }));
+    answer = true;
+    const flying = frame();
+    expect(onFrame).toHaveBeenCalledTimes(2);
+    expect(onFrame).toHaveBeenLastCalledWith(1234, true);
+    expect(flying.stateInvalidate).toHaveBeenCalledTimes(1);
+    now.mockRestore();
   });
 });
 

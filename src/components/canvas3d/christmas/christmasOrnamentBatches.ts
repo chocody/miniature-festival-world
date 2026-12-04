@@ -6,8 +6,15 @@ import {
 } from "@/config/events/christmas.ornaments.config";
 import { ORNAMENT_DESIGN_IDS, type OrnamentDesignId } from "@/config/ornamentDesigns.config";
 import { ORNAMENT_DESIGN_BODY_MATERIAL, ORNAMENT_WORLD_SCALE, type OrnamentLod } from "@/config/ornamentModels.config";
-import type { GrowingTreeConfig } from "@/core/world/growingTree";
-import { treeTierBaseYs, writeTreeOrnamentMatrix, type OrnamentInstancePlan } from "@/core/world/treeOrnaments";
+import type { OrnamentHookAnchor } from "@/core/customization/ornamentDesignGlb";
+import { treeTierGeometry, type GrowingTreeConfig } from "@/core/world/growingTree";
+import {
+  findOrnamentInstance,
+  treeTierBaseYs,
+  writeTreeOrnamentMatrix,
+  type OrnamentInstancePlan,
+  type TreeOrnamentPlacement,
+} from "@/core/world/treeOrnaments";
 import type { OrnamentAssets } from "@/components/models/christmas/ornamentAssets";
 import { ORNAMENT_DESIGN_USERDATA_KEY } from "@/components/models/christmas/OrnamentModel";
 
@@ -125,4 +132,47 @@ export function applyChristmasOrnaments(b: ChristmasOrnamentBatches, assets: Orn
 /** Ornament draw calls of a plan: one per design with ≥ 1 instance (≤ six). */
 export function christmasOrnamentDrawCalls(plan: OrnamentInstancePlan): number {
   return ORNAMENT_DESIGN_IDS.filter((d) => plan.byDesign[d].length > 0).length;
+}
+
+/** MFW-111: the instance of a marked creation in the batches and what its matrix needs (resolved off-frame). */
+export interface OrnamentMarkTarget {
+  readonly design: OrnamentDesignId;
+  readonly index: number;
+  readonly placement: TreeOrnamentPlacement;
+  readonly tierBaseY: number;
+  readonly hook: OrnamentHookAnchor;
+}
+
+/**
+ * MFW-111: off-frame (on a mark change or after applyChristmasOrnaments). null when `id` is not in input.plan. tierBaseY and hook are
+ * the ones applyChristmasOrnaments uses for that instance.
+ */
+export function resolveOrnamentMarkTarget(assets: OrnamentAssets, input: ChristmasOrnamentsInput, id: string): OrnamentMarkTarget | null {
+  const ref = findOrnamentInstance(input.plan, id);
+  if (ref === null) return null;
+  return {
+    design: ref.design,
+    index: ref.index,
+    placement: ref.placement,
+    tierBaseY: treeTierGeometry(input.tree, ref.placement.tierId, input.bandCount).baseY,
+    hook: assets.design(ref.design, input.lod)?.hook ?? ORNAMENT_DEFAULT_HOOK,
+  };
+}
+
+/**
+ * MFW-111: per frame, allocation-free: rewrites ONE instance matrix at ORNAMENT_WORLD_SCALE × factor (the hook stays on the slot) and
+ * flags the instance buffer for upload. index ≥ mesh.count is a no-op.
+ */
+export function writeOrnamentInstanceScale(b: ChristmasOrnamentBatches, target: OrnamentMarkTarget, factor: number): void {
+  const mesh = b.meshes[target.design];
+  if (target.index < 0 || target.index >= mesh.count) return;
+  writeTreeOrnamentMatrix(
+    mesh.instanceMatrix.array as Float32Array,
+    target.index * MATRIX_FLOATS,
+    target.placement,
+    target.tierBaseY,
+    ORNAMENT_WORLD_SCALE * factor,
+    target.hook,
+  );
+  mesh.instanceMatrix.needsUpdate = true;
 }

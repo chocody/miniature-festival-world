@@ -1,7 +1,7 @@
 "use client";
 
 import { useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type JSX } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type JSX } from "react";
 import { ORNAMENT_TIERS, TREE_RENDERED_BAND_MAX } from "@/config/events/christmas.ornaments.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { ORNAMENT_DESIGN_IDS } from "@/config/ornamentDesigns.config";
@@ -19,19 +19,26 @@ import {
 } from "./christmasOrnamentBatches";
 import { OrnamentBubbleAnchor } from "./OrnamentBubbleAnchor";
 import { createOrnamentClickHandlers, type ChristmasOrnamentInspectProps } from "./ornamentInspect";
+import { createOrnamentMark, type ChristmasOrnamentMarkProps } from "./ornamentMark";
 
 /*
  * MFW-104 (ornaments on the tree): every public ornament of the ornament bands hangs at its stored coord. Six instanced batches (one per
  * design) across the bands; each pose is derived from coord + band count whenever items, N, bands, tier or a load change (never
- * stored, never per frame: the scene is static under frameloop="demand", so reduced motion has nothing to switch).
+ * stored, never per frame: the scene is static under frameloop="demand", so reduced motion has nothing to switch). MFW-111: the one
+ * exception is the Find My mark, one instance rewritten by a tick that TreeCameraRig's useFrame calls (reduced motion: the steady KRATHONG_MARK_CUE size at once).
  */
 
 function ChristmasOrnamentBatchesView({
   layout,
   inspect,
+  mark: markProps,
+  markTickRef,
 }: {
   readonly layout: GrowingTreeLayout;
   readonly inspect?: ChristmasOrnamentInspectProps;
+  readonly mark?: ChristmasOrnamentMarkProps;
+  /** = mark.tickRef, passed on its own so this view may write the ref (a ref nested in a prop object reads as immutable). */
+  readonly markTickRef?: ChristmasOrnamentMarkProps["tickRef"];
 }): JSX.Element {
   const assets = useOrnamentAssets();
   const qualityTier = useDeviceStore((s) => s.qualityTier);
@@ -56,11 +63,37 @@ function ChristmasOrnamentBatchesView({
     for (const d of ORNAMENT_DESIGN_IDS) if (plan.byDesign[d].length > 0) assets.requestDesign(d, lod);
   }, [assets, profiled, plan, lod]);
 
+  // MFW-111: the Find My mark (one per mount; plain scratch, nothing to dispose). Declared before the apply effect that binds it.
+  const mark = useMemo(() => createOrnamentMark(), []);
+
   const bandCount = layout.bandCount;
   useLayoutEffect(() => {
-    applyChristmasOrnaments(batches, assets, { tree: CHRISTMAS_TREE, bandCount, plan, lod, bodyMaterial });
+    const input = { tree: CHRISTMAS_TREE, bandCount, plan, lod, bodyMaterial };
+    applyChristmasOrnaments(batches, assets, input);
+    mark.bind(batches, assets, input); // MFW-111: the rewrite reset the marked instance; re-resolve it
     invalidate();
-  }, [batches, assets, plan, bandCount, lod, bodyMaterial, designVersion, invalidate]);
+  }, [batches, assets, plan, bandCount, lod, bodyMaterial, designVersion, invalidate, mark]);
+
+  // MFW-111: Find My marks one ornament (no ring); TreeCameraRig's one useFrame drives the cue through `tickRef` (no useFrame here).
+  const markedId = markProps?.markedId ?? null;
+  const markRequestId = markProps?.requestId ?? 0;
+  const reducedMotion = useDeviceStore((s) => s.reducedMotion);
+  const reducedMotionRef = useRef(reducedMotion);
+  useLayoutEffect(() => {
+    reducedMotionRef.current = reducedMotion;
+  }, [reducedMotion]);
+  useLayoutEffect(() => {
+    mark.setMarked(markedId, performance.now());
+    invalidate();
+  }, [mark, markedId, markRequestId, invalidate]);
+  useLayoutEffect(() => {
+    if (!markTickRef) return;
+    markTickRef.current = (nowMs, flying) => mark.tick(nowMs, flying, reducedMotionRef.current);
+    invalidate();
+    return () => {
+      markTickRef.current = null;
+    };
+  }, [mark, markTickRef, invalidate]);
 
   const userData = useMemo(() => ({ [ORNAMENT_BANDS_USERDATA_KEY]: bands.join(",") }), [bands]);
 
@@ -83,15 +116,19 @@ function ChristmasOrnamentBatchesView({
   );
 }
 
-/** The tree ornaments of the mounted window. `loadDesign`: tests inject a loader. `inspect`: tap-to-inspect (MFW-112, WORLD_EXPLORE only). */
+/**
+ * The tree ornaments of the mounted window. `loadDesign`: tests inject a loader. `inspect`: tap-to-inspect (MFW-112, WORLD_EXPLORE only).
+ * `mark`: the Find My mark (MFW-111).
+ */
 export function ChristmasOrnaments(props: {
   readonly layout: GrowingTreeLayout;
   readonly loadDesign?: OrnamentDesignLoad;
   readonly inspect?: ChristmasOrnamentInspectProps;
+  readonly mark?: ChristmasOrnamentMarkProps;
 }): JSX.Element {
   return (
     <OrnamentAssetsProvider loadDesign={props.loadDesign}>
-      <ChristmasOrnamentBatchesView layout={props.layout} inspect={props.inspect} />
+      <ChristmasOrnamentBatchesView layout={props.layout} inspect={props.inspect} mark={props.mark} markTickRef={props.mark?.tickRef} />
     </OrnamentAssetsProvider>
   );
 }
