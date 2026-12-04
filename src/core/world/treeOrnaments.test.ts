@@ -14,6 +14,8 @@ import { growingTreeLayout } from "./growingTreeLayout";
 import {
   bandOrnamentPlacements,
   collectOrnamentInstances,
+  findOrnamentInstance,
+  findTreeOrnamentAngleDeg,
   ornamentBands,
   treeSlotPlacement,
   treeTierBaseYs,
@@ -242,5 +244,37 @@ describe("treeSlotPlacement (MFW-107)", () => {
         expect(treeSlotPlacement(TREE, coord, it.id, placements[i].design)).toEqual(placements[i]);
       });
     }
+  });
+});
+
+describe("Find My lookups (MFW-111)", () => {
+  it("TO-F1 findTreeOrnamentAngleDeg reads the cylindrical angle; anything else is null", () => {
+    const slot = slotsOfBand(TREE, 2)[0];
+    const items = [
+      item("a", 2, { ...slot, angleDeg: 195 }),
+      item("spline", 2, { mode: "SPLINE_PATH", laneId: 0, spawnProgress: 0.5, speedFactor: 1, lateralOffset: 0 }),
+      item("bad", 2, { mode: "CYLINDRICAL_SURFACE", tierId: 1, angleDeg: 10, heightRatio: 7 }),
+    ];
+    expect(findTreeOrnamentAngleDeg(items, "a")).toBe(195);
+    expect(findTreeOrnamentAngleDeg(items, "nope")).toBeNull();
+    expect(findTreeOrnamentAngleDeg(undefined, "a")).toBeNull();
+    expect(findTreeOrnamentAngleDeg(items, "spline")).toBeNull();
+    expect(findTreeOrnamentAngleDeg(items, "bad")).toBeNull();
+  });
+
+  it("TO-F2 findOrnamentInstance returns the plan's design / index / placement for every id; unknown -> null", () => {
+    const items = slotsOfBand(TREE, 2)
+      .slice(0, 12)
+      .map((c, i) => item(`f-${i}`, 2, { ...c }, { design: ORNAMENT_DESIGN_IDS[i % 3] }));
+    expect(items).toHaveLength(12);
+    const plan = collectOrnamentInstances(TREE, [2], { 2: items });
+    expect(plan.total).toBe(12);
+    for (const x of items) {
+      const r = findOrnamentInstance(plan, x.id);
+      expect(r).not.toBeNull();
+      expect(plan.byDesign[r!.design][r!.index].id).toBe(x.id);
+      expect(r!.placement).toBe(plan.byDesign[r!.design][r!.index]);
+    }
+    expect(findOrnamentInstance(plan, "unknown")).toBeNull();
   });
 });

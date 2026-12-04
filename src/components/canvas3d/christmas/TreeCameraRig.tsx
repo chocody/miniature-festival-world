@@ -50,6 +50,8 @@ export interface TreeCameraRigProps {
   lightPresets?: Readonly<Record<LightPresetId, SceneLightPresetSpec>>;
   /** MFW-107: called right after each applied pose (the hang ghost re-picks from the view centre). */
   onPoseApplied?: (camera: Camera) => void;
+  /** MFW-111: called once at the end of each frame with (performance.now(), a flight is running); true asks for another frame. */
+  onFrame?: (nowMs: number, flying: boolean) => boolean;
 }
 
 const M = CHRISTMAS_TREE_BAND_METRICS;
@@ -74,6 +76,7 @@ export function TreeCameraRig({
   lightPreset,
   lightPresets = LIGHT_PRESETS,
   onPoseApplied,
+  onFrame,
 }: TreeCameraRigProps): null {
   const invalidate = useThree((s) => s.invalidate);
   /** Last band reported to onBandChange (no repeat while the store catches up). */
@@ -170,6 +173,9 @@ export function TreeCameraRig({
         firedBand.current = null;
       }
     }
+
+    // MFW-111: the Find My mark's cue rides this one frame loop (no second useFrame).
+    if (onFrame?.(performance.now(), rig.phase === "FLIGHT")) state.invalidate();
   });
 
   return null;

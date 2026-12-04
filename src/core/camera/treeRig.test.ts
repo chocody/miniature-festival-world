@@ -14,6 +14,7 @@ import { CHRISTMAS_CAMERA_OFFSET, CHRISTMAS_TREE_BAND_METRICS } from "@/componen
 import { wrapAngleRad } from "@/core/interaction";
 import { tiersOfBand, treeTierGeometry } from "@/core/world/growingTree";
 import { growingTreeLayout } from "@/core/world/growingTreeLayout";
+import { treeSlotPlacement } from "@/core/world/treeOrnaments";
 import {
   applyTreeDrag,
   applyTreeRigPose,
@@ -28,6 +29,7 @@ import {
   endTreeRigFlight,
   getTreeBandPose,
   getTreeCustomizePose,
+  getTreeFindMyPose,
   getTreeRotateStepPose,
   getTreeTravelStepPose,
   stepTreeRig,
@@ -356,5 +358,69 @@ describe("tree rig hang bounds (MFW-107)", () => {
     applyTreeDrag(rig, 60, 0, ZOOM, 100, bounds, cfg);
     expect(rig.yawRad).not.toBe(yaw);
     expect(rig.depth).toBe(bounds.minDepth);
+  });
+});
+
+describe("getTreeFindMyPose (MFW-111)", () => {
+  const RAD = Math.PI / 180;
+
+  it("FP1 reaches the ornament's yaw the shorter way", () => {
+    const rig = createTreeRigState(0);
+    rig.yawRad = 0;
+    expect(Math.abs(getTreeFindMyPose(rig, M, 12, 2, 195).yawRad - -165 * RAD)).toBeLessThanOrEqual(EPS);
+    rig.yawRad = 170 * RAD;
+    expect(Math.abs(getTreeFindMyPose(rig, M, 12, 2, 195).yawRad - 195 * RAD)).toBeLessThanOrEqual(EPS);
+  });
+
+  it("FP2 builds on the running flight's destination yaw, not the current yaw", () => {
+    const rig = createTreeRigState(0);
+    rig.yawRad = 0;
+    beginTreeRigFlight(rig, { yawRad: 1, depth: bandFocusDepth(M, 12, 5) });
+    const pose = getTreeFindMyPose(rig, M, 12, 2, 90);
+    expect(Math.abs(pose.yawRad - (1 + wrapAngleRad(90 * RAD - 1)))).toBeLessThanOrEqual(EPS);
+    rig.yawRad = 3; // a mid-flight current yaw does not matter
+    expect(getTreeFindMyPose(rig, M, 12, 2, 90).yawRad).toBe(pose.yawRad);
+  });
+
+  it("FP3 the depth is the band focus; bands clamp to [1, n]", () => {
+    const rig = createTreeRigState(0);
+    expect(getTreeFindMyPose(rig, M, 12, 2, 15).depth).toBe(bandFocusDepth(M, 12, 2));
+    expect(getTreeFindMyPose(rig, M, 12, 0, 15).depth).toBe(bandFocusDepth(M, 12, 1));
+    expect(getTreeFindMyPose(rig, M, 12, 99, 15).depth).toBe(bandFocusDepth(M, 12, 12));
+  });
+
+  it("FP4 a non-finite angle keeps the base yaw; the depth is still the band focus", () => {
+    const rig = createTreeRigState(0);
+    rig.yawRad = 0.4;
+    for (const a of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const pose = getTreeFindMyPose(rig, M, 12, 2, a);
+      expect(pose.yawRad).toBe(0.4);
+      expect(pose.depth).toBe(bandFocusDepth(M, 12, 2));
+    }
+  });
+
+  it("FP5 the depth does not shift with N; the camera sits on the ornament's side", () => {
+    const rig = createTreeRigState(0);
+    const d12 = getTreeFindMyPose(rig, M, 12, 2, 15).depth;
+    const d13 = getTreeFindMyPose(rig, M, 13, 2, 15).depth;
+    expect(d13).toBe(d12);
+    expect(Math.abs(treeTopY(M, 13) - d13 - (treeTopY(M, 12) - d12) - M.skirtBandHeight)).toBeLessThanOrEqual(EPS);
+
+    const camera = new OrthographicCamera();
+    for (const angleDeg of [0, 15, 195, 359]) {
+      const r = createTreeRigState(0);
+      r.yawRad = 0;
+      cutTreeRigTo(r, getTreeFindMyPose(r, M, 12, 2, angleDeg));
+      applyTreeRigPose(r, cfg, treeTopY(M, 12), camera);
+      const p = treeSlotPlacement(CHRISTMAS_TREE, { mode: "CYLINDRICAL_SURFACE", tierId: 5, angleDeg, heightRatio: 0.625 }, "x", "ball_01");
+      const cl = Math.hypot(camera.position.x, camera.position.z);
+      const pl = Math.hypot(p.x, p.z);
+      const cx = camera.position.x / cl;
+      const cz = camera.position.z / cl;
+      const px = p.x / pl;
+      const pz = p.z / pl;
+      expect({ angleDeg, cross: Math.abs(cx * pz - cz * px) < 1e-9 }).toEqual({ angleDeg, cross: true });
+      expect({ angleDeg, dot: cx * px + cz * pz > 0 }).toEqual({ angleDeg, dot: true });
+    }
   });
 });
