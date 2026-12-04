@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { CAMERA_FLIGHT_SPRING_CONFIG, CAMERA_PAN_REST_EPSILON, CAMERA_PAN_STOP_SPEED } from "@/config/camera.config";
 import {
   CHRISTMAS_CAMERA_DISTANCE,
   CHRISTMAS_GIFT_PILE_RESERVATION,
@@ -8,6 +9,7 @@ import {
   CHRISTMAS_TREE_LOOK,
   CHRISTMAS_TREE_MOUNTED_SKIRT_TIER_CAP,
   CHRISTMAS_TREE_RADIAL_SEGMENTS,
+  CHRISTMAS_TREE_RISE,
   CHRISTMAS_TRUNK_RADIAL_SEGMENTS,
 } from "./christmas.scene.config";
 import { CHRISTMAS_TREE } from "./christmas.tree.config";
@@ -60,5 +62,15 @@ describe("christmas scene config (MFW-100)", () => {
       CHRISTMAS_TREE.skirtTier.bottomRadius,
     );
     expect(CHRISTMAS_GIFT_PILE_RESERVATION.height).toBeLessThanOrEqual(CHRISTMAS_TREE.trunkHeight);
+  });
+
+  it("SR1 (MFW-109) the tree rise is the camera-flight spring with the camera pan's rest thresholds; frozen", () => {
+    expect(Object.isFrozen(CHRISTMAS_TREE_RISE)).toBe(true);
+    expect(CHRISTMAS_TREE_RISE.mass).toBe(CAMERA_FLIGHT_SPRING_CONFIG.mass);
+    expect(CHRISTMAS_TREE_RISE.tension).toBe(CAMERA_FLIGHT_SPRING_CONFIG.tension);
+    expect(CHRISTMAS_TREE_RISE.friction).toBe(CAMERA_FLIGHT_SPRING_CONFIG.friction);
+    expect(CHRISTMAS_TREE_RISE.stepMs).toBeGreaterThan(0);
+    expect(CHRISTMAS_TREE_RISE.restEpsilon).toBe(CAMERA_PAN_REST_EPSILON);
+    expect(CHRISTMAS_TREE_RISE.restSpeed).toBe(CAMERA_PAN_STOP_SPEED);
   });
 });

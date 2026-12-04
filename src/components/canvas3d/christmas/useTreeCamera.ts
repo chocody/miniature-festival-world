@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { DirectionalLight, OrthographicCamera } from "three";
+import type { DirectionalLight, Group, OrthographicCamera } from "three";
 import { DEFAULT_VIEW_YAW_RAD, SCENE_CAMERA_ZOOM } from "@/config/camera.config";
 import { CHRISTMAS_FRAME_VIEW_SIZE } from "@/config/events/christmas.camera.config";
 import { CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
@@ -22,12 +22,20 @@ import {
   treeBandWithHysteresis,
   treeHangBounds,
   treeRigBounds,
-  treeTopY,
   twistTreeRig,
   type TreeRigBounds,
   type TreeRigPose,
   type TreeRigState,
 } from "@/core/camera/treeRig";
+import {
+  applyTreeGrowthToRig,
+  createTreeRiseState,
+  cutTreeRise,
+  startTreeRise,
+  treeGrowthRise,
+  treeRiseCameraTopY,
+  type TreeRiseState,
+} from "@/core/camera/treeGrowth";
 import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
 import {
   getPinchZoomFactor,
@@ -54,6 +62,10 @@ export interface TreeCameraControls {
   onBandChange: (band: number) => void;
   /** MFW-107: the canvas camera (null before the canvas is created); the hang ghost and taps cast rays from it. */
   getCamera: () => OrthographicCamera | null;
+  /** MFW-109: the tree rise after a growth (stable); TreeCameraRig steps it. */
+  getRise: () => TreeRiseState;
+  /** MFW-109: the tree-anchored group that rises (ChristmasTreeScene's rise group). */
+  riseGroupRef: RefObject<Group | null>;
   /** MFW-111: flies to the Find My pose of an ornament (getTreeFindMyPose with the current bandCount); an instant cut under reduced motion (the rig handle cuts). */
   flyToTreeSlot: (band: number, angleDeg: number) => void;
 }
@@ -102,6 +114,11 @@ export function useTreeCamera({
   const keyLightRef = useRef<DirectionalLight | null>(null);
   const [rig] = useState(() => createTreeRigState(bandFocusDepth(M, bandCount, band)));
   const getRig = useCallback(() => rig, [rig]);
+  // MFW-109: the tree rise (render-only) and the band count of the last band-follow commit (NaN: no known band).
+  const [rise] = useState(createTreeRiseState);
+  const getRise = useCallback(() => rise, [rise]);
+  const riseGroupRef = useRef<Group | null>(null);
+  const prevBandCountRef = useRef(Number.NaN);
   const verticalTravelLocked = useWorldStore((s) => s.verticalTravelLocked);
   const bounds = useMemo(
     () => (hangBand !== null && verticalTravelLocked ? treeHangBounds(M, bandCount, hangBand) : treeRigBounds(M, bandCount)),
@@ -121,9 +138,9 @@ export function useTreeCamera({
 
   const applyPose = useCallback(() => {
     const camera = cameraRef.current;
-    if (camera) applyTreeRigPose(rig, CFG, treeTopY(M, bandCountRef.current), camera);
+    if (camera) applyTreeRigPose(rig, CFG, treeRiseCameraTopY(M, bandCountRef.current, rise), camera);
     invalidateRef.current?.();
-  }, [rig]);
+  }, [rig, rise]);
 
   const applyZoom = useCallback(() => {
     const camera = cameraRef.current;
@@ -157,24 +174,46 @@ export function useTreeCamera({
 
   // Band follow: the first known band is a cut; afterwards growth keeps the depth and an outside band change flies there.
   useLayoutEffect(() => {
+    // MFW-109: the band count of the previous commit (NaN while no band is known: entering the world is never a growth).
+    const prevBandCount = prevBandCountRef.current;
+    prevBandCountRef.current = currentZoneId === null ? Number.NaN : bandCount;
+    // /MFW-109
     if (currentZoneId === null) {
+      cutTreeRise(rise); // MFW-109
       cutTreeRigTo(rig, { yawRad: rig.yawRad, depth: bandFocusDepth(M, bandCount, bandCount) });
     } else if (!knownBandRef.current) {
       knownBandRef.current = true;
       cutTreeRigTo(rig, { yawRad: rig.yawRad, depth: bandFocusDepth(M, bandCount, band) });
-    } else if (hangBand !== null) {
-      // MFW-107: hanging keeps the camera on the open band's focus (flyTo cuts under reduced motion).
-      const depth = rig.phase === "FLIGHT" ? rig.targetDepth : rig.depth;
-      if (depth !== bandFocusDepth(M, bandCount, hangBand)) flyTo(getTreeBandPose(rig, M, bandCount, hangBand));
     } else {
-      clampTreeRigDepth(rig, bounds);
-      const depth = rig.phase === "FLIGHT" ? rig.targetDepth : rig.depth;
-      if (treeBandWithHysteresis(M, bandCount, depth, band, CFG.bandSwitchHysteresis) !== band) {
-        flyTo(getTreeBandPose(rig, M, bandCount, band));
+      // MFW-109: a growth raises the tree (a spring; none under reduced motion). A newest-band viewer is held in world space and
+      // ends on the new newest band; anyone else keeps their depth and the camera rides the rise. A shrink cuts any rise.
+      let followsNewest = false;
+      if (bandCount > prevBandCount) {
+        const outcome = applyTreeGrowthToRig(rig, M, prevBandCount, bandCount);
+        followsNewest = outcome.followsNewest;
+        startTreeRise(rise, treeGrowthRise(M, prevBandCount, bandCount), !followsNewest, useDeviceStore.getState().reducedMotion);
+        if (outcome.flyTo) flyTo(outcome.flyTo);
+        // = onBandChange (the store clamps it while the band is virtual).
+        if (followsNewest) getZonePagination().setCurrentStretch(bandCount);
+      } else if (bandCount < prevBandCount) {
+        cutTreeRise(rise);
+      }
+      // /MFW-109
+      if (hangBand !== null) {
+        // MFW-107: hanging keeps the camera on the open band's focus (flyTo cuts under reduced motion).
+        const depth = rig.phase === "FLIGHT" ? rig.targetDepth : rig.depth;
+        if (depth !== bandFocusDepth(M, bandCount, hangBand)) flyTo(getTreeBandPose(rig, M, bandCount, hangBand));
+      } else {
+        clampTreeRigDepth(rig, bounds);
+        const depth = rig.phase === "FLIGHT" ? rig.targetDepth : rig.depth;
+        // MFW-109: not in a commit where the viewer follows the newest band (the store has not caught up yet).
+        if (!followsNewest && treeBandWithHysteresis(M, bandCount, depth, band, CFG.bandSwitchHysteresis) !== band) {
+          flyTo(getTreeBandPose(rig, M, bandCount, band));
+        }
       }
     }
     applyPose();
-  }, [bandCount, band, currentZoneId, hangBand, rig, bounds, flyTo, applyPose]);
+  }, [bandCount, band, currentZoneId, hangBand, rig, rise, bounds, flyTo, applyPose]);
 
   // Entering CUSTOMIZE: zoom × 1 and the hero pose (yaw 0 the short way, the band focus).
   useLayoutEffect(() => {
@@ -289,5 +328,17 @@ export function useTreeCamera({
     [rig, flyTo],
   );
 
-  return { getRig, rigHandleRef, keyLightRef, bounds, onAction, onCameraCreated, onBandChange, getCamera, flyToTreeSlot };
+  return {
+    getRig,
+    rigHandleRef,
+    keyLightRef,
+    bounds,
+    onAction,
+    onCameraCreated,
+    onBandChange,
+    getCamera,
+    getRise, // MFW-109
+    riseGroupRef, // MFW-109
+    flyToTreeSlot, // MFW-111
+  };
 }

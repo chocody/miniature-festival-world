@@ -355,13 +355,82 @@ describe("ChristmasSceneViewport tree camera (MFW-103)", () => {
     expect(pagination.unregisterTravel).toHaveBeenCalledTimes(1);
   });
 
-  it("CV17 growth keeps the depth: 3 → 4 bands at band 2 raises the camera by exactly one skirt band", () => {
+  // MFW-109: CG1 replaces CV17 (under normal motion the camera now rides the tree's rise; reduced motion keeps CV17's jump).
+  it("CG1 (F) reduced motion, growth 3 → 4 at band 2: depth kept, the camera rises by exactly one skirt band at once", () => {
+    useDeviceStore.setState({ reducedMotion: true });
     useWorldStore.setState({ zoneCount: 3, currentZoneId: 2 });
     render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
     const y3 = camera().position.y;
     act(() => useWorldStore.setState({ zoneCount: 4 }));
     expect(section()).toHaveAttribute("data-tree-current-band", "2");
     expect(Math.abs(camera().position.y - y3 - bandHeight(CHRISTMAS_TREE, 2))).toBeLessThanOrEqual(1e-12);
+    expect(pagination.setCurrentStretch).not.toHaveBeenCalledWith(4);
+  });
+
+  it("CG2 normal motion, growth 3 → 4 at band 2: the camera rides a rise that starts where the tree was", () => {
+    useWorldStore.setState({ zoneCount: 3, currentZoneId: 2 });
+    render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    const y3 = camera().position.y;
+    act(() => useWorldStore.setState({ zoneCount: 4 }));
+    expect(Math.abs(camera().position.y - y3)).toBeLessThanOrEqual(1e-12);
+    expect(section()).toHaveAttribute("data-tree-band-count", "4");
+    expect(section()).toHaveAttribute("data-tree-current-band", "2");
+    expect(spring.api.start).not.toHaveBeenCalled();
+  });
+
+  it("CG3 (F) reduced motion, growth 3 → 4 at the newest band: the camera stays in world space on band 4's focus", () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    useWorldStore.setState({ zoneCount: 3, currentZoneId: 3 });
+    render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    const y3 = camera().position.y;
+    act(() => useWorldStore.setState({ zoneCount: 4 }));
+    expect(Math.abs(camera().position.y - y3)).toBeLessThanOrEqual(1e-12);
+    expect(Math.abs(y3 - (focusYOf(4, 4) + CHRISTMAS_CAMERA_OFFSET[1]))).toBeLessThanOrEqual(1e-12);
+    expect(pagination.setCurrentStretch).toHaveBeenCalledWith(4);
+    act(() => useWorldStore.setState({ currentZoneId: 4 }));
+    expect(Math.abs(camera().position.y - y3)).toBeLessThanOrEqual(1e-12);
+    expect(spring.api.start).not.toHaveBeenCalled();
+    expect(pagination.setCurrentStretch).not.toHaveBeenCalledWith(3);
+  });
+
+  it("CG4 normal motion, growth 3 → 4 at the newest band: no flight, the camera stays, band 4 is requested", () => {
+    useWorldStore.setState({ zoneCount: 3, currentZoneId: 3 });
+    render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    const y3 = camera().position.y;
+    act(() => useWorldStore.setState({ zoneCount: 4 }));
+    expect(Math.abs(camera().position.y - y3)).toBeLessThanOrEqual(1e-12);
+    expect(spring.api.start).not.toHaveBeenCalled();
+    expect(pagination.setCurrentStretch).toHaveBeenCalledWith(4);
+  });
+
+  it("CG5 (A) growth never touches a stored coord: same objects, same values", () => {
+    const items = (b: number): PublicCreation[] =>
+      slotsOfBand(CHRISTMAS_TREE, b)
+        .slice(0, 3)
+        .map((c, i) => ({
+          id: `b${b}-${i}`,
+          eventId: "christmas",
+          zoneId: b,
+          appearance: { design: "ball_01" },
+          coord: { ...c },
+          publicWishText: null,
+          createdAt: "2026-12-20T00:00:00.000Z",
+          expiresAt: "2027-01-20T00:00:00.000Z",
+          displayName: null,
+        }));
+    const streamed = { 1: items(1), 2: items(2), 3: items(3) };
+    const coords = [1, 2, 3].flatMap((b) => streamed[b as 1 | 2 | 3].map((c) => c.coord));
+    const copies = structuredClone(coords);
+    useWorldStore.setState({ zoneCount: 3, currentZoneId: 3, streamedZoneItems: streamed });
+    render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+    act(() => useWorldStore.setState({ zoneCount: 4 }));
+    expect(section()).toHaveAttribute("data-tree-band-count", "4");
+    const after = [1, 2, 3].flatMap((b) => useWorldStore.getState().streamedZoneItems[b].map((c) => c.coord));
+    expect(after).toHaveLength(coords.length);
+    after.forEach((c, i) => {
+      expect(c).toBe(coords[i]);
+      expect(c).toEqual(copies[i]);
+    });
   });
 
   it("CV18 reduced motion: an outside band change (12 → 9) moves the camera to band 9 at once", () => {
@@ -719,5 +788,31 @@ describe("ChristmasSceneViewport hang mode (MFW-107)", () => {
     fireEvent.pointerUp(canvas, { pointerId: 3, clientX: centre.x, clientY: centre.y, pointerType: "mouse" });
     expect(el.setPointerCapture).not.toHaveBeenCalled();
     expect(onHang).toHaveBeenCalledTimes(1);
+  });
+
+  it("CG6 (MFW-109 × MFW-107) the virtual band becomes the world's band 4 without a beat on band 3", () => {
+    useWorldStore.setState({ streamedZoneItems: { 1: [], 2: [], 3: fullBand3() } });
+    const { el, container, rerender, ghost } = mount();
+    const expectBand4 = () => {
+      expect(el).toHaveAttribute("data-tree-band-count", "4");
+      expect(el).toHaveAttribute("data-tree-current-band", "4");
+    };
+    expectBand4();
+    const slot = slotsOfBand(CHRISTMAS_TREE, 4)[0];
+    const d = (e: RitualEvent) => act(() => useUIStore.getState().dispatchRitual(e));
+    d({ type: "RELEASE_STARTED", attempt: 1, origin: { kind: "hang", candidate: slot } });
+    expectBand4();
+    d({ type: "LANDING_RESOLVED", attempt: 1, landing: slot, collided: false });
+    expectBand4();
+    d({ type: "SAVED", attempt: 1, saved: savedOn(slot, 4) });
+    expectBand4();
+    act(() => useWorldStore.setState({ currentZoneId: 4, currentStretchIndex: 4 }));
+    expectBand4();
+    const y = camera().position.y;
+    rerender(<ChristmasSceneViewport mode="WORLD_EXPLORE" hangGhostRef={ghost} />);
+    expectBand4();
+    expect(container.querySelectorAll(HANG_MESH)).toHaveLength(1);
+    expect(Math.abs(camera().position.y - y)).toBeLessThanOrEqual(EPS);
+    expect(pagination.setCurrentStretch).not.toHaveBeenCalledWith(3);
   });
 });

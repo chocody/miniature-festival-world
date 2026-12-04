@@ -7,6 +7,8 @@ export const CHRISTMAS_SCENE_OBJECT_NAMES = Object.freeze({
   ground: "christmas-snow-ground",
   ringPath: "christmas-plaza-ring-path",
   giftPileAnchor: "christmas-gift-pile-anchor",
+  /** MFW-109: the tree-anchored group that rises when the band count grows. */
+  riseGroup: "christmas-tree-rise",
 });
 
 /** aria-label of the Christmas canvas (the e2e chunk check looks for it in the fetched scripts). */

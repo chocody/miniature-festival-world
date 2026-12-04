@@ -213,3 +213,33 @@ describe("ChristmasTreeScene (MFW-100)", () => {
     expect(new Set(village.calls.map((c) => typeof c.visible))).toEqual(new Set(["boolean"]));
   });
 });
+
+describe("ChristmasTreeScene rise group (MFW-109)", () => {
+  it("TS9 skirt, crown, star and children rise with the tree; trunk, ground, ring path and gift pile stay outside", () => {
+    const { container } = render(
+      <ChristmasTreeScene layout={layoutOf(3, 3)} shadows>
+        <group name="probe-child" />
+      </ChristmasTreeScene>,
+    );
+    const groups = container.querySelectorAll(`group[name="${CHRISTMAS_SCENE_OBJECT_NAMES.riseGroup}"]`);
+    expect(groups).toHaveLength(1);
+    const rise = groups[0];
+    const prim = (name: string) => container.querySelector(`primitive[object="${name}"]`);
+    for (const name of [CHRISTMAS_SCENE_OBJECT_NAMES.skirt, CHRISTMAS_SCENE_OBJECT_NAMES.crown, CHRISTMAS_SCENE_OBJECT_NAMES.star]) {
+      const el = prim(name);
+      expect(el).not.toBeNull();
+      expect(rise.contains(el)).toBe(true);
+    }
+    const child = container.querySelector('group[name="probe-child"]');
+    expect(child).not.toBeNull();
+    expect(rise.contains(child)).toBe(true);
+    for (const name of [CHRISTMAS_SCENE_OBJECT_NAMES.trunk, CHRISTMAS_SCENE_OBJECT_NAMES.ground, CHRISTMAS_SCENE_OBJECT_NAMES.ringPath]) {
+      const el = prim(name);
+      expect(el).not.toBeNull();
+      expect(rise.contains(el)).toBe(false);
+    }
+    const gift = container.querySelector(`group[name="${CHRISTMAS_SCENE_OBJECT_NAMES.giftPileAnchor}"]`);
+    expect(gift).not.toBeNull();
+    expect(rise.contains(gift)).toBe(false);
+  });
+});

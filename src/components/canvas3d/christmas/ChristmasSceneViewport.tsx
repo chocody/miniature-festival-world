@@ -316,12 +316,22 @@ export function ChristmasSceneViewport({
           lightPreset={lightPreset}
           lightPresets={CHRISTMAS_LIGHT_PRESETS}
           onPoseApplied={hangControls.onPoseApplied}
-          onFrame={onRigFrame}
+          getRise={cam.getRise} // MFW-109
+          riseGroupRef={cam.riseGroupRef} // MFW-109
+          onFrame={onRigFrame} // MFW-111
         />
-        <ChristmasTreeScene layout={layout} shadows={settings.shadows} ornamentInspect={mode === "WORLD_EXPLORE" ? ornamentInspect : undefined} ornamentMark={ornamentMark} />
-        {showHangMesh && (
-          <ChristmasHangMesh design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} bandCount={bandCount} handleRef={hangMeshRef} />
-        )}
+        {/* MFW-109: the hang mesh is a child of the tree's rise group (it rises with the tree). */}
+        <ChristmasTreeScene
+          layout={layout}
+          shadows={settings.shadows}
+          ornamentInspect={mode === "WORLD_EXPLORE" ? ornamentInspect : undefined}
+          riseGroupRef={cam.riseGroupRef}
+          ornamentMark={ornamentMark}
+        >
+          {showHangMesh && (
+            <ChristmasHangMesh design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} bandCount={bandCount} handleRef={hangMeshRef} />
+          )}
+        </ChristmasTreeScene>
         {mode === "CUSTOMIZE" && <ChristmasHeroOrnament design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} focusY={focusY} control={hero.control} />}
       </Canvas>
     </section>
