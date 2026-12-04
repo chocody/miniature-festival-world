@@ -36,7 +36,9 @@ import { ChristmasHeroOrnament } from "./ChristmasHeroOrnament";
 import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
 import { ChristmasTreeScene } from "./ChristmasTreeScene";
 import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
+import type { ChristmasOrnamentMarkProps, OrnamentFrameTick } from "./ornamentMark";
 import { TreeCameraRig } from "./TreeCameraRig";
+import { useChristmasFindMy } from "./useChristmasFindMy";
 import { useChristmasHeroView } from "./useChristmasHeroView";
 import { useTreeCamera } from "./useTreeCamera";
 import { hangMeshWanted, useOpenHangBand, useTreeHang } from "./useTreeHang";
@@ -130,6 +132,15 @@ export function ChristmasSceneViewport({
 
   const sectionRef = useRef<HTMLElement>(null);
   const cam = useTreeCamera({ sectionRef, mode, bandCount, band, currentZoneId, sceneShown, hangBand: hang?.band ?? null });
+
+  // MFW-111: Find My flies to the ornament (band + yaw, the shorter way) and marks it; the mark's cue rides TreeCameraRig's frame.
+  const findMy = useChristmasFindMy({ mode, sceneShown, flyToTreeSlot: cam.flyToTreeSlot });
+  const ornamentTickRef = useRef<OrnamentFrameTick | null>(null);
+  const onRigFrame = useCallback((nowMs: number, flying: boolean) => ornamentTickRef.current?.(nowMs, flying) ?? false, []);
+  const ornamentMark = useMemo<ChristmasOrnamentMarkProps>(
+    () => ({ markedId: findMy.markedId, requestId: findMy.requestId, tickRef: ornamentTickRef }),
+    [findMy.markedId, findMy.requestId],
+  );
   const hangMeshRef = useRef<ChristmasHangMeshHandle | null>(null);
   const hangControls = useTreeHang({
     sectionRef,
@@ -305,8 +316,9 @@ export function ChristmasSceneViewport({
           lightPreset={lightPreset}
           lightPresets={CHRISTMAS_LIGHT_PRESETS}
           onPoseApplied={hangControls.onPoseApplied}
+          onFrame={onRigFrame}
         />
-        <ChristmasTreeScene layout={layout} shadows={settings.shadows} ornamentInspect={mode === "WORLD_EXPLORE" ? ornamentInspect : undefined} />
+        <ChristmasTreeScene layout={layout} shadows={settings.shadows} ornamentInspect={mode === "WORLD_EXPLORE" ? ornamentInspect : undefined} ornamentMark={ornamentMark} />
         {showHangMesh && (
           <ChristmasHangMesh design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} bandCount={bandCount} handleRef={hangMeshRef} />
         )}

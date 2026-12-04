@@ -16,6 +16,7 @@ import {
   endTreeDrag,
   getTreeBandPose,
   getTreeCustomizePose,
+  getTreeFindMyPose,
   getTreeRotateStepPose,
   getTreeTravelStepPose,
   treeBandWithHysteresis,
@@ -53,6 +54,8 @@ export interface TreeCameraControls {
   onBandChange: (band: number) => void;
   /** MFW-107: the canvas camera (null before the canvas is created); the hang ghost and taps cast rays from it. */
   getCamera: () => OrthographicCamera | null;
+  /** MFW-111: flies to the Find My pose of an ornament (getTreeFindMyPose with the current bandCount); an instant cut under reduced motion (the rig handle cuts). */
+  flyToTreeSlot: (band: number, angleDeg: number) => void;
 }
 
 export interface UseTreeCameraArgs {
@@ -280,5 +283,11 @@ export function useTreeCamera({
   const onBandChange = useCallback((b: number) => getZonePagination().setCurrentStretch(b), []);
   const getCamera = useCallback(() => cameraRef.current, []);
 
-  return { getRig, rigHandleRef, keyLightRef, bounds, onAction, onCameraCreated, onBandChange, getCamera };
+  // MFW-111: Find My builds on the band-follow flight loadZone started (same spring, retargeted; the shorter way round).
+  const flyToTreeSlot = useCallback(
+    (b: number, angleDeg: number) => flyTo(getTreeFindMyPose(rig, M, bandCountRef.current, b, angleDeg)),
+    [rig, flyTo],
+  );
+
+  return { getRig, rigHandleRef, keyLightRef, bounds, onAction, onCameraCreated, onBandChange, getCamera, flyToTreeSlot };
 }

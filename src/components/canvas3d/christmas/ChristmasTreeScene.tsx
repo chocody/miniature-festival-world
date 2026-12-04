@@ -9,6 +9,7 @@ import { CHRISTMAS_SCENE_OBJECT_NAMES } from "./christmasSceneNames";
 import { applyChristmasTreeLayout, applyChristmasTreeShadows, createChristmasTreeAssets } from "./christmasTreeMeshes";
 import { ChristmasOrnaments } from "./ChristmasOrnaments";
 import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
+import type { ChristmasOrnamentMarkProps } from "./ornamentMark";
 
 const GIFT_PILE_ANCHOR = trunkBasePropAnchor(CHRISTMAS_TREE, CHRISTMAS_TREE_LOOK.trunkRadius, CHRISTMAS_GIFT_PILE_RESERVATION);
 /** Reserved gift-pile anchor (the L16 prop-placement card puts the prop in it); never moves when the tree grows. */
@@ -27,11 +28,14 @@ export function ChristmasTreeScene({
   layout,
   shadows,
   ornamentInspect,
+  ornamentMark,
 }: {
   readonly layout: GrowingTreeLayout;
   readonly shadows: boolean;
   /** MFW-112: ornament tap-to-inspect; FlowRoot passes it only in WORLD_EXPLORE. */
   readonly ornamentInspect?: ChristmasOrnamentInspectProps;
+  /** MFW-111: the Find My mark on one ornament (the viewport passes it; absent = no mark). */
+  readonly ornamentMark?: ChristmasOrnamentMarkProps;
 }): JSX.Element {
   const assets = useMemo(() => createChristmasTreeAssets(CHRISTMAS_TREE), []);
   useEffect(() => () => assets.dispose(), [assets]);
@@ -64,7 +68,7 @@ export function ChristmasTreeScene({
           <primitive object={assets.star} />
         </>
       )}
-      <ChristmasOrnaments layout={layout} inspect={ornamentInspect} />
+      <ChristmasOrnaments layout={layout} inspect={ornamentInspect} mark={ornamentMark} />
     </>
   );
 }

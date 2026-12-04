@@ -21,7 +21,7 @@ import {
  * it is kept as a DEPTH below the top of tier 0 (depth = treeTopY(N) − y), so when the tree grows (N + 1: every tier moves up by
  * one skirt band) the view stays on the same tiers. The camera orbits the axis at yaw ψ (0 = +Z, the CylindricalCoord front).
  * Render-only state, never persisted (invariant A). Pure, no three import; no allocation outside treeBandMetrics, treeRigBounds,
- * createTreeRigState and the four get…Pose functions (per tap only): every per-move / per-frame function mutates in place.
+ * createTreeRigState and the get…Pose functions (per tap only): every per-move / per-frame function mutates in place.
  */
 
 export interface TreeRigConfig {
@@ -306,6 +306,17 @@ export function getTreeTravelStepPose(rig: TreeRigState, m: TreeBandMetrics, n: 
 export function getTreeCustomizePose(rig: TreeRigState, m: TreeBandMetrics, n: number, b: number): TreeRigPose {
   const yaw = baseYaw(rig);
   return { yawRad: yaw + wrapAngleRad(DEFAULT_VIEW_YAW_RAD - yaw), depth: bandFocusDepth(m, n, clampBand(b, n)) };
+}
+
+/**
+ * MFW-111: the Find My pose: the focus of band b (clamped to [1, n]) and the yaw that faces the ornament at angleDeg, reached the
+ * shorter way from the current (or flight-destination) yaw. The camera at yaw ψ sits toward (sin ψ, cos ψ) and the coord puts the
+ * ornament at (sin a, cos a), so ψ = a faces it. A non-finite angleDeg keeps the yaw (depth only).
+ */
+export function getTreeFindMyPose(rig: TreeRigState, m: TreeBandMetrics, n: number, b: number, angleDeg: number): TreeRigPose {
+  const base = baseYaw(rig);
+  const yawRad = Number.isFinite(angleDeg) ? base + wrapAngleRad(angleDeg * DEG_TO_RAD - base) : base;
+  return { yawRad, depth: bandFocusDepth(m, n, clampBand(b, n)) };
 }
 
 export function beginTreeRigFlight(rig: TreeRigState, to: TreeRigPose): void {
