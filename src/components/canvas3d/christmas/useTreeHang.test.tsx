@@ -94,3 +94,37 @@ describe("useOpenHangBand (MFW-107 fix round)", () => {
     expect(result.current).toBeNull();
   });
 });
+
+describe("useOpenHangBand follows a server-moved save (MFW-108)", () => {
+  type P = { phase: RitualPhase; saved: number | null; count?: number };
+  const STREAMED: Record<number, readonly PublicCreation[]> = { 2: [], 3: [] };
+  const hook = (initial: P) =>
+    renderHook(({ phase, saved, count }: P) => useOpenHangBand("RITUAL_RELEASE", count ?? 3, STREAMED, phase, saved), {
+      initialProps: initial,
+    });
+
+  it("HK5 RELEASING on kept band 3, saved zone 4 → {4, virtual} with a stable identity; saved zone 3 → the kept band", () => {
+    const { result, rerender } = hook({ phase: "IDLE", saved: null });
+    const kept = result.current;
+    expect(kept).toEqual({ band: 3, virtual: false });
+    rerender({ phase: "RELEASING", saved: 4 });
+    const moved = result.current;
+    expect(moved).toEqual({ band: 4, virtual: true });
+    rerender({ phase: "RELEASING", saved: 4 });
+    expect(result.current).toBe(moved);
+    rerender({ phase: "RELEASING", saved: 3 });
+    expect(result.current).toBe(kept);
+  });
+
+  it("HK6 saved zone 2 with store count 3 → {2, not virtual}; IDLE or a zone outside [1, maxBands] is ignored", () => {
+    const { result, rerender } = hook({ phase: "IDLE", saved: null });
+    rerender({ phase: "RELEASING", saved: 2 });
+    expect(result.current).toEqual({ band: 2, virtual: false });
+    rerender({ phase: "IDLE", saved: 4 });
+    expect(result.current).toEqual({ band: 3, virtual: false });
+    for (const bad of [0, -1, TREE.maxBands + 1, 2.5]) {
+      rerender({ phase: "RELEASING", saved: bad });
+      expect(result.current, String(bad)).toEqual({ band: 3, virtual: false });
+    }
+  });
+});

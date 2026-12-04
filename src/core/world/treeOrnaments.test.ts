@@ -20,7 +20,9 @@ import {
   treeSlotPlacement,
   treeTierBaseYs,
   writeTreeOrnamentMatrix,
+  writeTreeOrnamentMatrixPosed,
   type TreeOrnamentPlacement,
+  type TreeOrnamentPose,
 } from "./treeOrnaments";
 
 const TREE = CHRISTMAS_TREE;
@@ -186,6 +188,67 @@ describe("writeTreeOrnamentMatrix (MFW-104, invariant B round trip)", () => {
     const single = new Float32Array(16);
     writeTreeOrnamentMatrix(single, 0, p, 10, ORNAMENT_WORLD_SCALE, HOOK);
     expect([...out.slice(16, 32)]).toEqual([...single]);
+  });
+});
+
+describe("writeTreeOrnamentMatrixPosed (MFW-108)", () => {
+  const N = 12;
+  const zero = (): TreeOrnamentPose => ({ from: null, fromTierBaseY: 0, blend: 1, out: 0, up: 0, swingRad: 0 });
+  /** Float64 buffer (the writer only indexes it): tolerances below Float32 precision. */
+  const f64 = () => new Float64Array(16) as unknown as Float32Array;
+  const baseY = (p: TreeOrnamentPlacement) => treeTierGeometry(TREE, p.tierId, N).baseY;
+  const slotP = (p: TreeOrnamentPlacement) => ({ x: p.x, y: baseY(p) + p.yAboveTierBase, z: p.z });
+  const posed = (p: TreeOrnamentPlacement, pose: TreeOrnamentPose) => {
+    const m = f64();
+    writeTreeOrnamentMatrixPosed(m, 0, p, baseY(p), ORNAMENT_WORLD_SCALE, HOOK, pose);
+    return m;
+  };
+  const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, tol: number) => {
+    expect(Math.abs(a.x - b.x)).toBeLessThan(tol);
+    expect(Math.abs(a.y - b.y)).toBeLessThan(tol);
+    expect(Math.abs(a.z - b.z)).toBeLessThan(tol);
+  };
+  const band3 = () => bandOrnamentPlacements(TREE, 3, fullBand(3));
+
+  it("TO9 a zero pose equals writeTreeOrnamentMatrix element-wise", () => {
+    for (const p of band3()) {
+      const a = new Float32Array(16);
+      const b = new Float32Array(16);
+      writeTreeOrnamentMatrix(a, 0, p, baseY(p), ORNAMENT_WORLD_SCALE, HOOK);
+      writeTreeOrnamentMatrixPosed(b, 0, p, baseY(p), ORNAMENT_WORLD_SCALE, HOOK, zero());
+      expect([...b]).toEqual([...a]);
+    }
+  });
+
+  it("TO10 a swing keeps the hook on P and Z′; the basis stays orthogonal with length = scale", () => {
+    const p = band3()[5];
+    const m = posed(p, { ...zero(), swingRad: 0.3 });
+    near(apply(m, 0, HOOK), slotP(p), 1e-9);
+    const rest = posed(p, zero());
+    for (let k = 8; k < 11; k++) expect(m[k]).toBe(rest[k]);
+    const [c0, c1, c2] = [col(m, 0), col(m, 1), col(m, 2)];
+    for (const c of [c0, c1, c2]) expect(Math.abs(len(c) - ORNAMENT_WORLD_SCALE)).toBeLessThan(1e-9);
+    expect(Math.abs(dot(c0, c1))).toBeLessThan(1e-12);
+    expect(Math.abs(dot(c0, c2))).toBeLessThan(1e-12);
+    expect(Math.abs(dot(c1, c2))).toBeLessThan(1e-12);
+    expect(Math.abs(c0[0] - rest[0])).toBeGreaterThan(1e-6); // it really rotated
+  });
+
+  it("TO11 out / up offsets; blend 0 = the from slot, blend 1 = the target", () => {
+    const list = band3();
+    const p = list[0];
+    const q = list[list.length - 1];
+    const P = slotP(p);
+    near(apply(posed(p, { ...zero(), out: 0.4 }), 0, HOOK), { x: P.x + p.nx * 0.4, y: P.y + p.ny * 0.4, z: P.z + p.nz * 0.4 }, 1e-9);
+    near(apply(posed(p, { ...zero(), up: 0.3 }), 0, HOOK), { x: P.x, y: P.y + 0.3, z: P.z }, 1e-9);
+    const from0 = posed(p, { ...zero(), from: q, fromTierBaseY: baseY(q), blend: 0 });
+    near(apply(from0, 0, HOOK), slotP(q), 1e-9);
+    const z0 = col(from0, 2).map((v) => v / ORNAMENT_WORLD_SCALE);
+    expect(Math.abs(z0[0] - q.nx)).toBeLessThan(1e-9);
+    expect(Math.abs(z0[1] - q.ny)).toBeLessThan(1e-9);
+    expect(Math.abs(z0[2] - q.nz)).toBeLessThan(1e-9);
+    const from1 = posed(p, { ...zero(), from: q, fromTierBaseY: baseY(q), blend: 1 });
+    expect([...from1]).toEqual([...posed(p, zero())]);
   });
 });
 

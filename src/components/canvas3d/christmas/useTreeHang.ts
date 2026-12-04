@@ -8,7 +8,6 @@ import { ZONE_ID_MIN } from "@/config/world.config";
 import { treeTopY } from "@/core/camera/treeRig";
 import type { InteractionAction, InteractionMode } from "@/core/interaction";
 import { isTreeSlot, type RitualPhase, type RitualState, type TreeSlot } from "@/core/ritual/ritualStateMachine";
-import { nextTreeHangRitualEvent } from "@/core/ritual/treeHangRitual";
 import { bandOfTier, isTreeTierId, treeSlotKey } from "@/core/world/growingTree";
 import {
   createHangSlotPicker,
@@ -83,13 +82,16 @@ const sameHang = (a: HangBand | null, b: HangBand | null) =>
 /**
  * The open band in RITUAL_RELEASE (openHangBand over the store's band count and streamed items), null in any other mode. While the
  * ritual is not IDLE the band of the release is frozen: a stream refresh mid-release neither drops it nor flips it to a virtual
- * N + 1 (the camera and the mesh stay where the ornament is hanging).
+ * N + 1 (the camera and the mesh stay where the ornament is hanging). MFW-108: a save the server moved to another band
+ * (`savedZoneId`, an integer in [ZONE_ID_MIN, TREE.maxBands]) moves the band there — virtual when it is above the store's band count,
+ * so the tree grows at once and the camera follows (a display override, never written to the store).
  */
 export function useOpenHangBand(
   mode: InteractionMode | null,
   storeBandCount: number,
   streamed: Readonly<Record<number, readonly PublicCreation[]>>,
   ritualPhase: RitualPhase,
+  savedZoneId: number | null = null,
 ): HangBand | null {
   const live = useMemo(
     () => (mode === "RITUAL_RELEASE" ? openHangBand(TREE, storeBandCount, streamed) : null),
@@ -97,9 +99,18 @@ export function useOpenHangBand(
   );
   const [kept, setKept] = useState<HangBand | null>(null);
   const frozen = ritualPhase !== "IDLE" && kept !== null;
+  const savedBand =
+    savedZoneId !== null && Number.isInteger(savedZoneId) && savedZoneId >= ZONE_ID_MIN && savedZoneId <= TREE.maxBands
+      ? savedZoneId
+      : null;
+  const moved = useMemo<HangBand | null>(
+    () => (savedBand === null ? null : { band: savedBand, virtual: savedBand > storeBandCount }),
+    [savedBand, storeBandCount],
+  );
   // Information from earlier renders (React's documented pattern): remember the last non-null band, never mid-release.
   if (!frozen && live !== null && !sameHang(live, kept)) setKept(live);
   if (mode !== "RITUAL_RELEASE") return null;
+  if (frozen && moved !== null && moved.band !== kept.band) return moved;
   if (frozen) return kept;
   if (live !== null) return sameHang(live, kept) ? kept : live;
   return null;
@@ -357,13 +368,6 @@ export function useTreeHang({
   useEffect(() => {
     showOnMesh(hangMeshSlot(mode, ritual, ghostSlotRef.current, displayBandCount, streamed));
   }, [mode, ritual, displayBandCount, streamed, model, showOnMesh]);
-
-  // The hang ritual finishes at once (TOUCHED_DOWN on landing, SETTLED on save); the flight card (MFW backlog L16) replaces this.
-  useEffect(() => {
-    if (mode !== "RITUAL_RELEASE") return;
-    const next = nextTreeHangRitualEvent(ritual);
-    if (next !== null) useUIStore.getState().dispatchRitual(next);
-  }, [mode, ritual]);
 
   // The vertical travel lock (the vertical navigator card reads it): this card is the only writer.
   const locked = mode === "RITUAL_RELEASE" && hang !== null;
