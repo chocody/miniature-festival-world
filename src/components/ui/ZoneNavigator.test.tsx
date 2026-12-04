@@ -126,18 +126,122 @@ describe("ZoneNavigator", () => {
     expect(container.innerHTML).not.toMatch(/animate-|transition/);
   });
 
-  it("CC8 (MFW-91): christmas copy: nav and arrow names; the vertical labels are not rendered yet", () => {
-    setWorld({ eventId: "christmas", zoneStatus: "ready", currentZoneId: 2, zoneCount: 3 });
-    render(
-      <EventCopyProvider eventId="christmas">
-        <ZoneNavigator pagination={pagination} />
-      </EventCopyProvider>,
-    );
+  describe("vertical variant (MFW-110)", () => {
     const c = CHRISTMAS_COPY.zoneNav;
-    expect(screen.getByRole("navigation", { name: c.navLabel })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: c.upstream })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: c.downstream })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: c.vertical!.up })).toBeNull();
-    expect(screen.queryByRole("button", { name: c.vertical!.down })).toBeNull();
+    const vbase: Partial<WorldState> = { eventId: "christmas", zoneStatus: "ready" };
+    const renderXmas = () =>
+      render(
+        <EventCopyProvider eventId="christmas">
+          <ZoneNavigator pagination={pagination} />
+        </EventCopyProvider>,
+      );
+    const upBtn = () => screen.getByRole("button", { name: c.vertical!.up });
+    const downBtn = () => screen.getByRole("button", { name: c.vertical!.down });
+
+    it("ZV1 zone 5 of 12: up and down buttons, the glyphs, the vertical nav with a meter", () => {
+      setWorld({ ...vbase, currentZoneId: 5, zoneCount: 12 });
+      const { container } = renderXmas();
+      const buttons = screen.getAllByRole("button");
+      expect(buttons).toHaveLength(2);
+      expect(buttons[0]).toHaveAccessibleName(c.vertical!.up);
+      expect(buttons[1]).toHaveAccessibleName(c.vertical!.down);
+      expect(buttons[0].querySelector('span[aria-hidden="true"]')).toHaveTextContent("▲");
+      expect(buttons[1].querySelector('span[aria-hidden="true"]')).toHaveTextContent("▼");
+      expect(screen.queryByRole("button", { name: c.upstream })).toBeNull();
+      expect(screen.queryByRole("button", { name: c.downstream })).toBeNull();
+      const nav = screen.getByRole("navigation", { name: c.navLabel });
+      expect(nav).toHaveAttribute("data-nav-variant", "vertical");
+      expect(nav).toHaveAttribute("data-zone-id", "5");
+      expect(nav).toHaveAttribute("data-zone-count", "12");
+      expect(nav.querySelector('[role="meter"]')).not.toBeNull();
+      expect(container.querySelectorAll("nav")).toHaveLength(1);
+    });
+
+    it("ZV2 up calls jumpBy(-1), down calls jumpBy(1)", () => {
+      setWorld({ ...vbase, currentZoneId: 5, zoneCount: 12 });
+      renderXmas();
+      fireEvent.click(upBtn());
+      expect(pagination.jumpBy).toHaveBeenLastCalledWith(-1);
+      fireEvent.click(downBtn());
+      expect(pagination.jumpBy).toHaveBeenLastCalledWith(1);
+      expect(pagination.jumpBy).toHaveBeenCalledTimes(2);
+    });
+
+    it("ZV3 the ends disable (no wrap); a stale zoneCount does not shrink N", () => {
+      setWorld({ ...vbase, currentZoneId: 1, zoneCount: 12 });
+      const first = renderXmas();
+      expect(upBtn()).toBeDisabled();
+      expect(downBtn()).toBeEnabled();
+      fireEvent.click(upBtn());
+      expect(pagination.jumpBy).not.toHaveBeenCalled();
+      first.unmount();
+      setWorld({ ...vbase, currentZoneId: 12, zoneCount: 12 });
+      const second = renderXmas();
+      expect(downBtn()).toBeDisabled();
+      expect(upBtn()).toBeEnabled();
+      second.unmount();
+      setWorld({ ...vbase, currentZoneId: 12, zoneCount: 3 });
+      renderXmas();
+      expect(downBtn()).toBeDisabled();
+    });
+
+    it("ZV4 one band: the nav is hidden, no button, no meter", () => {
+      setWorld({ ...vbase, currentZoneId: 1, zoneCount: 1 });
+      const { container } = renderXmas();
+      const nav = container.querySelector("nav")!;
+      expect(nav).toHaveAttribute("hidden");
+      expect(nav).toHaveAttribute("data-zone-count", "1");
+      expect(nav).toHaveTextContent("");
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(container.querySelector('[role="meter"]')).toBeNull();
+    });
+
+    it("ZV5 the travel lock disables both buttons and keeps the meter", () => {
+      setWorld({ ...vbase, currentZoneId: 5, zoneCount: 12, verticalTravelLocked: true });
+      const { container } = renderXmas();
+      expect(upBtn()).toBeDisabled();
+      expect(downBtn()).toBeDisabled();
+      expect(screen.getByRole("navigation", { name: c.navLabel })).toHaveAttribute("data-travel-locked", "true");
+      expect(container.querySelector('[role="meter"]')).not.toBeNull();
+      fireEvent.click(upBtn());
+      fireEvent.click(downBtn());
+      expect(pagination.jumpBy).not.toHaveBeenCalled();
+      setWorld({ verticalTravelLocked: false });
+      expect(upBtn()).toBeEnabled();
+      expect(downBtn()).toBeEnabled();
+    });
+
+    it("ZV6 loading and error texts; retry calls pagination.retry", () => {
+      setWorld({ ...vbase, zoneStatus: "loading", currentZoneId: null, zoneCount: null });
+      const first = renderXmas();
+      expect(screen.getByText(c.loading)).toBeInTheDocument();
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(first.container.querySelector("nav")).not.toHaveAttribute("hidden");
+      first.unmount();
+      setWorld({ ...vbase, zoneStatus: "error", currentZoneId: null, zoneCount: null });
+      renderXmas();
+      expect(screen.getByText(c.error)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: c.retry }));
+      expect(pagination.retry).toHaveBeenCalledTimes(1);
+    });
+
+    it("ZV7 Loy keeps the ring navigator: arrows, no variant attribute, no meter", () => {
+      setWorld({ ...base, currentZoneId: 2, zoneCount: 3 });
+      const { container } = render(<ZoneNavigator pagination={pagination} />);
+      expect(screen.getAllByRole("button")).toHaveLength(2);
+      expect(screen.getByRole("button", { name: ZONE_NAV_COPY.upstream })).toBeInTheDocument();
+      expect(container.querySelector("nav")).not.toHaveAttribute("data-nav-variant");
+      expect(container.querySelector('[role="meter"]')).toBeNull();
+    });
+
+    it("ZV9 touch-target classes and no animation", () => {
+      setWorld({ ...vbase, currentZoneId: 5, zoneCount: 12 });
+      const { container } = renderXmas();
+      for (const b of screen.getAllByRole("button")) {
+        expect(b.className).toContain("min-h-11");
+        expect(b.className).toContain("min-w-11");
+      }
+      expect(container.innerHTML).not.toMatch(/animate-|transition/);
+    });
   });
 });

@@ -1,10 +1,12 @@
 "use client";
 
+import { eventZoneTopology } from "@/config/events/eventWorld.config";
 import { describeGrowingWorld } from "@/core/world/growingWorldScaler";
 import { getZonePagination, type ZonePagination } from "@/services/api/zonePagination";
 import { useWorldStore } from "@/store/useWorldStore";
 import { useEventCopy } from "./EventCopyContext";
 import { UI_CLASSES, UI_GLYPHS } from "./uiClasses";
+import { VerticalZoneNavigator } from "./VerticalZoneNavigator";
 
 export interface ZoneNavigatorProps {
   readonly pagination?: Pick<ZonePagination, "jumpBy" | "retry">;
@@ -26,6 +28,7 @@ export function ZoneNavigator({ pagination }: ZoneNavigatorProps) {
   const stretchIndex = useWorldStore((s) => s.currentStretchIndex);
   if (eventId === null) return null;
   const p = pagination ?? getZonePagination();
+  if (eventZoneTopology(eventId) === "linear") return <VerticalZoneNavigator pagination={p} />; // MFW-110
   const view = describeGrowingWorld(zoneCount, currentZoneId);
   const up = view?.upstreamZoneId ?? null;
   const down = view?.downstreamZoneId ?? null;
