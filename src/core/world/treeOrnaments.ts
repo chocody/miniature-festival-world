@@ -202,3 +202,33 @@ export function writeTreeOrnamentMatrix(
   out[offset + 14] = p.z - scale * (xz * hook.x + uz * hook.y + nz * hook.z);
   out[offset + 15] = 1;
 }
+
+/**
+ * MFW-111: angleDeg of the CYLINDRICAL_SURFACE coord of the item `id` in `items`, or null (no items, no such id, any other coord
+ * mode, an invalid coord). Read once per Find My request, never per frame.
+ */
+export function findTreeOrnamentAngleDeg(items: readonly PublicCreation[] | undefined, id: string): number | null {
+  if (!items) return null;
+  const item = items.find((x) => x.id === id);
+  if (!item) return null;
+  const parsed = parsePersistableCoord(item.coord);
+  if (!parsed.ok || parsed.coord.mode !== "CYLINDRICAL_SURFACE") return null;
+  return parsed.coord.angleDeg;
+}
+
+export interface OrnamentInstanceRef {
+  readonly design: OrnamentDesignId;
+  readonly index: number;
+  readonly placement: TreeOrnamentPlacement;
+}
+
+/** MFW-111: where creation `id` sits in the plan: `plan.byDesign[design][index]` (the instance index applyChristmasOrnaments writes), or null. */
+export function findOrnamentInstance(plan: OrnamentInstancePlan, id: string): OrnamentInstanceRef | null {
+  for (const design of ORNAMENT_DESIGN_IDS) {
+    const list = plan.byDesign[design];
+    for (let index = 0; index < list.length; index++) {
+      if (list[index].id === id) return { design, index, placement: list[index] };
+    }
+  }
+  return null;
+}

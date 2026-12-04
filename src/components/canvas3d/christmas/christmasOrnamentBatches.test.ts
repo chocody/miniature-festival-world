@@ -5,7 +5,7 @@ import { ORNAMENT_BATCH_CAPACITY } from "@/config/events/christmas.ornaments.con
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { ORNAMENT_DESIGN_IDS, type OrnamentDesignId } from "@/config/ornamentDesigns.config";
 import type { PublicCreation } from "@/services/api/creationTypes";
-import { slotsOfBand, treeCoordToWorld } from "@/core/world/growingTree";
+import { slotsOfBand, treeCoordToWorld, treeTierGeometry } from "@/core/world/growingTree";
 import { collectOrnamentInstances, type OrnamentInstancePlan, type TreeOrnamentPlacement } from "@/core/world/treeOrnaments";
 import { createOrnamentAssets } from "@/components/models/christmas/ornamentAssets";
 import { ORNAMENT_DESIGN_USERDATA_KEY } from "@/components/models/christmas/OrnamentModel";
@@ -18,6 +18,8 @@ import {
   ORNAMENT_IDS_USERDATA_KEY,
   ORNAMENT_LOD_USERDATA_KEY,
   ORNAMENT_SOURCE_USERDATA_KEY,
+  resolveOrnamentMarkTarget,
+  writeOrnamentInstanceScale,
 } from "./christmasOrnamentBatches";
 
 const TREE = CHRISTMAS_TREE;
@@ -170,5 +172,66 @@ describe("christmasOrnamentBatches (MFW-104)", () => {
       expect(b.meshes[d].userData[ORNAMENT_IDS_USERDATA_KEY]).toBe(before[i]);
       expect(b.meshes[d].userData[ORNAMENT_IDS_USERDATA_KEY]).toEqual(plan.byDesign[d].map((x) => x.id));
     });
+  });
+
+  it("OB2 MFW-111: writeOrnamentInstanceScale scales one instance about its hook; factor 1 restores the applied floats", async () => {
+    const assets = createOrnamentAssets({ loadDesign: loadOrnamentGlbFromDisk });
+    const b = createChristmasOrnamentBatches(assets);
+    assets.requestDesign("ball_01", "medium");
+    await flush();
+    const plan = collectOrnamentInstances(TREE, [12], { 12: fullBand(12) });
+    const input = { tree: TREE, bandCount: 12, plan, lod: "medium", bodyMaterial: "standard" } as const;
+    applyChristmasOrnaments(b, assets, input);
+    const id = plan.byDesign.ball_01[1].id;
+    const t = resolveOrnamentMarkTarget(assets, input, id)!;
+    expect(t).not.toBeNull();
+    expect(t.design).toBe("ball_01");
+    expect(t.index).toBe(1);
+    expect(t.hook).toEqual(assets.design("ball_01", "medium")!.hook);
+    expect(t.tierBaseY).toBe(treeTierGeometry(TREE, t.placement.tierId, 12).baseY);
+    const mesh = b.meshes.ball_01;
+    const arr = mesh.instanceMatrix.array;
+    const applied = Array.from(arr.slice(0, mesh.count * 16));
+    const o = t.index * 16;
+    const colLen = () => Math.hypot(arr[o], arr[o + 1], arr[o + 2]);
+    const slot = { x: t.placement.x, y: t.tierBaseY + t.placement.yAboveTierBase, z: t.placement.z };
+    const len1 = colLen();
+    const v0 = mesh.instanceMatrix.version;
+    writeOrnamentInstanceScale(b, t, 1.2);
+    expect(mesh.instanceMatrix.version).toBeGreaterThan(v0);
+    expect(Math.abs(colLen() / len1 - 1.2)).toBeLessThan(1e-6);
+    for (const factor of [1.2, 1]) {
+      writeOrnamentInstanceScale(b, t, factor);
+      const hook = applyM(arr, o, t.hook);
+      // Float32 storage: the tolerance is the buffer's precision at the slot's magnitude.
+      expect(Math.abs(hook.x - slot.x)).toBeLessThan(1e-5);
+      expect(Math.abs(hook.y - slot.y)).toBeLessThan(1e-5);
+      expect(Math.abs(hook.z - slot.z)).toBeLessThan(1e-5);
+    }
+    writeOrnamentInstanceScale(b, t, 1.2);
+    const after = Array.from(arr.slice(0, mesh.count * 16));
+    for (let i = 0; i < after.length; i++) if (i < o || i >= o + 16) expect(after[i]).toBe(applied[i]);
+    writeOrnamentInstanceScale(b, t, 1);
+    expect(Array.from(arr.slice(0, mesh.count * 16))).toEqual(applied);
+    b.dispose();
+    assets.dispose();
+  });
+
+  it("OB3 MFW-111: an unknown id resolves to null; an index past the mesh count writes nothing", () => {
+    const assets = createOrnamentAssets({ loadDesign: loadOrnamentGlbFromDisk });
+    const b = createChristmasOrnamentBatches(assets);
+    const plan = collectOrnamentInstances(TREE, [12], { 12: fullBand(12) });
+    const input = { tree: TREE, bandCount: 12, plan, lod: "medium", bodyMaterial: "standard" } as const;
+    applyChristmasOrnaments(b, assets, input);
+    expect(resolveOrnamentMarkTarget(assets, input, "unknown")).toBeNull();
+    const t = resolveOrnamentMarkTarget(assets, input, plan.byDesign.ball_01[0].id)!;
+    const mesh = b.meshes.ball_01;
+    const before = Array.from(mesh.instanceMatrix.array);
+    const v0 = mesh.instanceMatrix.version;
+    expect(() => writeOrnamentInstanceScale(b, { ...t, index: mesh.count }, 1.2)).not.toThrow();
+    expect(mesh.instanceMatrix.version).toBe(v0);
+    expect(Array.from(mesh.instanceMatrix.array)).toEqual(before);
+    b.dispose();
+    assets.dispose();
   });
 });

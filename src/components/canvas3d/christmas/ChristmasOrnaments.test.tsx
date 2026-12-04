@@ -6,6 +6,7 @@ import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { ORNAMENT_DESIGN_IDS, type OrnamentDesignId } from "@/config/ornamentDesigns.config";
 import type { QualityTier } from "@/config/performance.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
+import { GIMMICK_BOUNCE, KRATHONG_MARK_CUE } from "@/config/gimmicks.config";
 import { slotsOfBand, treeCoordToWorld } from "@/core/world/growingTree";
 import { growingTreeLayout, type GrowingTreeLayout } from "@/core/world/growingTreeLayout";
 import type { OrnamentAssets } from "@/components/models/christmas/ornamentAssets";
@@ -16,6 +17,7 @@ import { useWorldStore } from "@/store/useWorldStore";
 import { loadOrnamentGlbFromDisk, readOrnamentGlb } from "../../../../tests/unit/fixtures/ornamentGlbLoader";
 import { ORNAMENT_SOURCE_USERDATA_KEY, type ChristmasOrnamentBatches, type ChristmasOrnamentsInput } from "./christmasOrnamentBatches";
 import { ChristmasOrnaments } from "./ChristmasOrnaments";
+import type { OrnamentFrameTick } from "./ornamentMark";
 
 const r3f = vi.hoisted(() => ({ invalidate: vi.fn(), useFrame: vi.fn() }));
 vi.mock("@react-three/fiber", () => ({
@@ -339,6 +341,78 @@ describe("ChristmasOrnaments (MFW-104)", () => {
       await flushLoads();
       expect(r3f.useFrame).toHaveBeenCalled();
       expect(mounts).toBe(1);
+    });
+  });
+
+  describe("MFW-111 Find My mark", () => {
+    const MARKED = "b12-0"; // ball_01, instance 0
+    const SIBLING = "b12-6"; // ball_01, instance 1
+    const colLen = (b: ChristmasOrnamentBatches, i: number) => {
+      const a = b.meshes.ball_01.instanceMatrix.array;
+      return Math.hypot(a[i * 16], a[i * 16 + 1], a[i * 16 + 2]);
+    };
+    const indexOf = (b: ChristmasOrnamentBatches, id: string) => b.creationIds.ball_01.indexOf(id);
+    const ratio = (b: ChristmasOrnamentBatches) => colLen(b, indexOf(b, MARKED)) / colLen(b, indexOf(b, SIBLING));
+
+    it("CO-F1 reduced motion: the registered tick writes the marked instance at 1.2x and returns false; others stay 1x", async () => {
+      setTier("HIGH");
+      useDeviceStore.setState({ reducedMotion: true });
+      setStreamed(stream([12]));
+      const tickRef: { current: OrnamentFrameTick | null } = { current: null };
+      render(<ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} mark={{ markedId: MARKED, requestId: 1, tickRef }} />);
+      await flushLoads();
+      expect(typeof tickRef.current).toBe("function");
+      expect(tickRef.current!(performance.now(), false)).toBe(false);
+      const b = lastBatches();
+      expect(indexOf(b, MARKED)).toBe(0);
+      expect(Math.abs(ratio(b) - KRATHONG_MARK_CUE.scale)).toBeLessThan(1e-6);
+      for (const d of ORNAMENT_DESIGN_IDS) {
+        const lens = b.creationIds[d].map((id, i) => (id === MARKED ? null : Math.hypot(...b.meshes[d].instanceMatrix.array.slice(i * 16, i * 16 + 3))));
+        const unit = lens.find((x) => x !== null)!;
+        for (const l of lens) if (l !== null) expect(Math.abs(l - unit)).toBeLessThan(1e-6);
+      }
+    });
+
+    it("CO-F2 a new streamed band re-applies the mark; a new requestId with the same id restarts the bounce", async () => {
+      setTier("HIGH");
+      useDeviceStore.setState({ reducedMotion: true });
+      setStreamed(stream([12]));
+      const tickRef: { current: OrnamentFrameTick | null } = { current: null };
+      const { rerender } = render(
+        <ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} mark={{ markedId: MARKED, requestId: 1, tickRef }} />,
+      );
+      await flushLoads();
+      tickRef.current!(performance.now(), false);
+      act(() => setStreamed(stream([11, 12])));
+      const b = lastBatches();
+      tickRef.current!(performance.now(), false);
+      expect(Math.abs(ratio(b) - KRATHONG_MARK_CUE.scale)).toBeLessThan(1e-6);
+
+      act(() => useDeviceStore.setState({ reducedMotion: false }));
+      // Let the first cue end, then a new request for the same id restarts it.
+      tickRef.current!(performance.now() + GIMMICK_BOUNCE.durationMs * 10, false);
+      rerender(<ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} mark={{ markedId: MARKED, requestId: 2, tickRef }} />);
+      const now = performance.now();
+      expect(tickRef.current!(now, false)).toBe(true);
+      expect(Math.abs(ratio(b) - KRATHONG_MARK_CUE.scale)).toBeLessThan(1e-3); // the bounce has barely started
+    });
+
+    it("CO-F3 unmount clears tickRef; without the prop nothing registers; useFrame is never called", async () => {
+      setTier("HIGH");
+      setStreamed(stream([12]));
+      const tickRef: { current: OrnamentFrameTick | null } = { current: null };
+      const { unmount } = render(
+        <ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} mark={{ markedId: MARKED, requestId: 1, tickRef }} />,
+      );
+      await flushLoads();
+      expect(tickRef.current).not.toBeNull();
+      unmount();
+      expect(tickRef.current).toBeNull();
+      const spare: { current: OrnamentFrameTick | null } = { current: null };
+      render(<ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} />);
+      await flushLoads();
+      expect(spare.current).toBeNull();
+      expect(r3f.useFrame).not.toHaveBeenCalled();
     });
   });
 });
