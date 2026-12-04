@@ -678,4 +678,17 @@ describe("ChristmasSceneViewport hang mode (MFW-107)", () => {
     expect(onHang).not.toHaveBeenCalled();
     expect(useUIStore.getState().ritual.hint).toBe("TAP_ON_TREE");
   });
+
+  it("CV-H15 (MFW-155 × MFW-107) a hang pointerdown on the canvas captures on the canvas, never the section; the tap still hangs", () => {
+    const onHang = vi.fn();
+    const { el } = mount({ onHang });
+    const canvas = screen.getByTestId("r3f-canvas");
+    stubCapture(canvas);
+    fireEvent.pointerDown(canvas, { pointerId: 3, clientX: centre.x, clientY: centre.y, pointerType: "mouse" });
+    expect(canvas.setPointerCapture).toHaveBeenCalledWith(3);
+    expect(el.setPointerCapture).not.toHaveBeenCalled();
+    fireEvent.pointerUp(canvas, { pointerId: 3, clientX: centre.x, clientY: centre.y, pointerType: "mouse" });
+    expect(el.setPointerCapture).not.toHaveBeenCalled();
+    expect(onHang).toHaveBeenCalledTimes(1);
+  });
 });
