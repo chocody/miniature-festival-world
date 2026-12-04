@@ -1,9 +1,13 @@
 import { createRef } from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DirectionalLight, OrthographicCamera, Vector3 } from "three";
+import { DirectionalLight, Group, OrthographicCamera, Vector3 } from "three";
 import { CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
+import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { LIGHT_PRESETS, type LightPresetId, type SceneLightPresetSpec } from "@/config/look.config";
+import { createTreeRiseState, startTreeRise, stepTreeRise, type TreeRiseState } from "@/core/camera/treeGrowth";
+import { CHRISTMAS_TREE_RISE } from "@/config/events/christmas.scene.config";
+import { bandHeight } from "@/core/world/growingTree";
 import {
   applyTreeDrag,
   applyTreeRigPose,
@@ -97,6 +101,9 @@ interface RigProps {
   reducedMotion?: boolean;
   lightPreset?: LightPresetId;
   lightPresets?: Readonly<Record<LightPresetId, SceneLightPresetSpec>>;
+  /** MFW-109: the rise state and the rise group (both or neither). */
+  rise?: TreeRiseState;
+  riseGroup?: Group;
   onFrame?: (nowMs: number, flying: boolean) => boolean;
 }
 
@@ -117,6 +124,8 @@ function renderRig(props: RigProps = {}) {
       keyLightRef={keyLightRef}
       lightPreset={p.lightPreset ?? "DAY"}
       lightPresets={p.lightPresets}
+      getRise={p.rise ? () => p.rise! : undefined}
+      riseGroupRef={p.riseGroup ? { current: p.riseGroup } : undefined}
       onFrame={p.onFrame}
     />
   );
@@ -307,5 +316,85 @@ describe("TreeCameraRig (MFW-103)", () => {
     expect(onFrame).toHaveBeenLastCalledWith(1234, true);
     expect(flying.stateInvalidate).toHaveBeenCalledTimes(1);
     now.mockRestore();
+  });
+});
+
+describe("TreeCameraRig tree rise (MFW-109)", () => {
+  const S = bandHeight(CHRISTMAS_TREE, 2);
+  /** Camera Y of the rig with no rise. */
+  const restingCameraY = () => {
+    const c = new OrthographicCamera();
+    applyTreeRigPose(rig, CFG, treeTopY(M, N), c);
+    return c.position.y;
+  };
+
+  it("TC10 a riding rise: the group starts at −S, springs to 0 on the rig's clock, and the camera rides it", () => {
+    const rise = createTreeRiseState();
+    startTreeRise(rise, S, true, false);
+    const group = new Group();
+    renderRig({ reportBands: false, rise, riseGroup: group });
+    const base = restingCameraY();
+    const camera = new OrthographicCamera();
+
+    const f1 = frame(camera);
+    expect(group.position.y).toBe(-S);
+    expect(Math.abs(camera.position.y - (base - S))).toBeLessThanOrEqual(EPS);
+    expect(f1.stateInvalidate).toHaveBeenCalled();
+
+    frame(camera);
+    expect(group.position.y).toBeGreaterThan(-S);
+    expect(group.position.y).toBeLessThan(0);
+    expect(Math.abs(camera.position.y - base - group.position.y)).toBeLessThanOrEqual(EPS);
+
+    let last = f1;
+    for (let i = 0; i < 180 && group.position.y !== 0; i += 1) last = frame(camera);
+    expect(group.position.y).toBe(0);
+    expect(rise.offset).toBe(0);
+    expect(last.stateInvalidate).not.toHaveBeenCalled();
+    expect(Math.abs(camera.position.y - base)).toBeLessThanOrEqual(EPS);
+  });
+
+  it("TC11 a held rise (cameraRides false): the camera stays put while the group goes from −S to 0", () => {
+    const rise = createTreeRiseState();
+    startTreeRise(rise, S, false, false);
+    const group = new Group();
+    renderRig({ reportBands: false, rise, riseGroup: group });
+    const base = restingCameraY();
+    const camera = new OrthographicCamera();
+    frame(camera);
+    expect(group.position.y).toBe(-S);
+    for (let i = 0; i < 180 && group.position.y !== 0; i += 1) {
+      expect(Math.abs(camera.position.y - base)).toBeLessThanOrEqual(EPS);
+      frame(camera);
+    }
+    expect(group.position.y).toBe(0);
+    expect(Math.abs(camera.position.y - base)).toBeLessThanOrEqual(EPS);
+  });
+
+  it("TC12 (F) reduced motion ends a running rise in one frame", () => {
+    const rise = createTreeRiseState();
+    startTreeRise(rise, S, true, false);
+    stepTreeRise(rise, 16, false, CHRISTMAS_TREE_RISE);
+    stepTreeRise(rise, 16, false, CHRISTMAS_TREE_RISE);
+    expect(rise.offset).not.toBe(0);
+    const group = new Group();
+    renderRig({ reportBands: false, reducedMotion: true, rise, riseGroup: group });
+    frame();
+    expect(group.position.y).toBe(0);
+    expect(rise.offset).toBe(0);
+  });
+
+  it("TC13 a store band change during a FLIGHT is reported again after the flight rests", () => {
+    const { handleRef, onBandChange, rerender } = renderRig({ band: 12 });
+    act(() => handleRef.current!.flyTo(getTreeBandPose(rig, M, 12, 9)));
+    expect(onBandChange).toHaveBeenCalledTimes(1);
+    expect(onBandChange).toHaveBeenLastCalledWith(9);
+    rerender({ band: 9 });
+    rerender({ band: 12 }); // an outside store change while the flight is still running
+    act(() => spring.props!.onRest!({ value: { yawRad: rig.targetYawRad, depth: rig.targetDepth } }));
+    expect(rig.phase).toBe("MANUAL");
+    frame();
+    expect(onBandChange).toHaveBeenCalledTimes(2);
+    expect(onBandChange).toHaveBeenLastCalledWith(9);
   });
 });

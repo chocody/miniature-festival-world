@@ -18,6 +18,15 @@ vi.mock("@react-three/fiber", () => ({
   useFrame: r3f.useFrame,
 }));
 
+// MFW-105: the village is recorded, not rendered (its own tests cover it).
+const village = vi.hoisted(() => ({ calls: [] as { visible: boolean; shadows: boolean }[] }));
+vi.mock("@/components/models/christmas/ChristmasVillage", () => ({
+  ChristmasVillage: (p: { visible: boolean; shadows: boolean }) => {
+    village.calls.push(p);
+    return null;
+  },
+}));
+
 const created = vi.hoisted(() => ({ assets: [] as ChristmasTreeAssets[] }));
 vi.mock("./christmasTreeMeshes", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./christmasTreeMeshes")>();
@@ -38,6 +47,7 @@ const layoutOf = (n: number, b: number): GrowingTreeLayout =>
 
 beforeEach(() => {
   created.assets.length = 0;
+  village.calls.length = 0;
   r3f.invalidate.mockClear();
   r3f.useFrame.mockClear();
   useDeviceStore.setState(useDeviceStore.getInitialState(), true);
@@ -191,5 +201,45 @@ describe("ChristmasTreeScene (MFW-100)", () => {
     expect(layoutOf(12, 1).baseMounted).toBe(false);
     expect(top.container.querySelectorAll(ringSelector)).toHaveLength(0);
     expect(top.container.querySelectorAll(groundSelector)).toHaveLength(0);
+  });
+
+  it("TS9 MFW-105: one village, shown only with the tree base; shadows passed through", () => {
+    const base = render(<ChristmasTreeScene layout={layoutOf(12, 12)} shadows />);
+    expect(village.calls.at(-1)).toEqual({ visible: true, shadows: true });
+    base.rerender(<ChristmasTreeScene layout={layoutOf(12, 12)} shadows={false} />);
+    expect(village.calls.at(-1)).toEqual({ visible: true, shadows: false });
+    base.rerender(<ChristmasTreeScene layout={layoutOf(12, 1)} shadows={false} />);
+    expect(village.calls.at(-1)).toEqual({ visible: false, shadows: false });
+    expect(new Set(village.calls.map((c) => typeof c.visible))).toEqual(new Set(["boolean"]));
+  });
+});
+
+describe("ChristmasTreeScene rise group (MFW-109)", () => {
+  it("TS9 skirt, crown, star and children rise with the tree; trunk, ground, ring path and gift pile stay outside", () => {
+    const { container } = render(
+      <ChristmasTreeScene layout={layoutOf(3, 3)} shadows>
+        <group name="probe-child" />
+      </ChristmasTreeScene>,
+    );
+    const groups = container.querySelectorAll(`group[name="${CHRISTMAS_SCENE_OBJECT_NAMES.riseGroup}"]`);
+    expect(groups).toHaveLength(1);
+    const rise = groups[0];
+    const prim = (name: string) => container.querySelector(`primitive[object="${name}"]`);
+    for (const name of [CHRISTMAS_SCENE_OBJECT_NAMES.skirt, CHRISTMAS_SCENE_OBJECT_NAMES.crown, CHRISTMAS_SCENE_OBJECT_NAMES.star]) {
+      const el = prim(name);
+      expect(el).not.toBeNull();
+      expect(rise.contains(el)).toBe(true);
+    }
+    const child = container.querySelector('group[name="probe-child"]');
+    expect(child).not.toBeNull();
+    expect(rise.contains(child)).toBe(true);
+    for (const name of [CHRISTMAS_SCENE_OBJECT_NAMES.trunk, CHRISTMAS_SCENE_OBJECT_NAMES.ground, CHRISTMAS_SCENE_OBJECT_NAMES.ringPath]) {
+      const el = prim(name);
+      expect(el).not.toBeNull();
+      expect(rise.contains(el)).toBe(false);
+    }
+    const gift = container.querySelector(`group[name="${CHRISTMAS_SCENE_OBJECT_NAMES.giftPileAnchor}"]`);
+    expect(gift).not.toBeNull();
+    expect(rise.contains(gift)).toBe(false);
   });
 });

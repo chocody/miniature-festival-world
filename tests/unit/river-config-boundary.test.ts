@@ -13,6 +13,8 @@ const ENTRIES = ["src/app/layout.tsx", "src/app/page.tsx"];
 const HOUSE_MODEL = "src/config/events/loyKrathong.houseModel.ts";
 const RIVER_CONFIG = "src/config/events/loyKrathong.river.config.ts";
 const RIVER_LANE_CONFIG = "src/config/events/loyKrathong.riverLane.config.ts";
+/** MFW-105: the village parts moved out of the river config (they hold the house model's geometry). */
+const VILLAGE_PARTS_CONFIG = "src/config/villageParts.config.ts";
 
 /** Static runtime imports and re-exports at line start; `import type` / `export type` and `import()` are not matched. */
 const STATIC_SPECIFIER = /^\s*(?:import|export)\s+(?!type\b)(?:[^;'"]*?\bfrom\s+)?["']([^"']+)["']/gm;
@@ -74,7 +76,7 @@ describe("river config import boundary (MFW-66)", () => {
     expect(graph.has("src/components/ui/FlowRoot.tsx")).toBe(true);
     expect(graph.has("src/services/api/releaseCreation.ts")).toBe(true);
     expect(graph.has(RIVER_LANE_CONFIG)).toBe(true);
-    for (const file of [HOUSE_MODEL, RIVER_CONFIG]) {
+    for (const file of [HOUSE_MODEL, RIVER_CONFIG, VILLAGE_PARTS_CONFIG]) {
       expect({ file, via: graph.has(file) ? chain(graph, file) : null }).toEqual({ file, via: null });
     }
   });
@@ -83,6 +85,7 @@ describe("river config import boundary (MFW-66)", () => {
     const graph = eagerGraph(["src/components/canvas3d/index.tsx"]);
     expect(graph.has(RIVER_CONFIG)).toBe(true);
     expect(graph.has(HOUSE_MODEL)).toBe(true);
+    expect(graph.has(VILLAGE_PARTS_CONFIG)).toBe(true);
   });
 
   it("the light lane module imports only plain config", () => {

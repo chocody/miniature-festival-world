@@ -7,6 +7,7 @@ import {
   CylinderGeometry,
   DynamicDrawUsage,
   IcosahedronGeometry,
+  MeshLambertMaterial,
   MeshStandardMaterial,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -147,8 +148,25 @@ export function createInstancedPartMaterial(spec: MatteMaterialSpec): MeshStanda
   return createMatteMaterial({ ...spec, flatShading: false });
 }
 
+/**
+ * Program of an instanced part (MFW-105): "standard" = the shared matte MeshStandardMaterial; "lambert" = a MeshLambertMaterial,
+ * the LOW ornament body program (ORNAMENT_TIERS), for vertex-coloured parts that must not add a program on LOW.
+ */
+export type InstancedPartMaterialKind = "standard" | "lambert";
+
+/** The Lambert variant of createInstancedPartMaterial: colour, vertex colours and emissive as in createMatteMaterial. */
+export function createInstancedPartLambertMaterial(spec: MatteMaterialSpec): MeshLambertMaterial {
+  return new MeshLambertMaterial({
+    color: spec.color,
+    vertexColors: spec.vertexColors ?? false,
+    ...(spec.emissive
+      ? { emissive: spec.emissive, emissiveIntensity: spec.emissiveIntensity ?? DEFAULT_EMISSIVE_INTENSITY }
+      : {}),
+  });
+}
+
 /** Runtime emissive change (a uniform: no shader recompile), e.g. the village lights per light preset (MFW-49). */
-export function applyEmissiveIntensity(material: MeshStandardMaterial, emissiveIntensity: number): void {
+export function applyEmissiveIntensity(material: MeshStandardMaterial | MeshLambertMaterial, emissiveIntensity: number): void {
   material.emissiveIntensity = emissiveIntensity;
 }
 

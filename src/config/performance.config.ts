@@ -307,3 +307,18 @@ export const CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS: Readonly<
   MEDIUM: Object.freeze({ maxDrawCalls: 8, maxTriangles: 5_600 }),
   LOW: Object.freeze({ maxDrawCalls: 8, maxTriangles: 2_900 }),
 });
+
+/**
+ * Christmas winter village render budget per tier (MFW-105, backlog 16.19), main pass, the heavier NIGHT preset, props excluded (they
+ * are counted in CHRISTMAS_PROP_BUDGET_LINES / CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS). Measured 9 896 / 9 776 / 5 552 triangles and
+ * 11 / 11 / 8 draw calls, rounded up to 100. Per instance: house shell 612 (LOW lite 308) + roof 200 + 5 window boxes × 12; pine
+ * trunk 28 (LOW 14) + 3 clumps × 80 (LOW 20); lamp 32 + 20; villager 32 + 20, + 16 with a hat. The HIGH shadow pass adds 6 720
+ * caster triangles (8 shells + 8 roofs + 8 trunks) plus the props. Lead regression guard (not an owner number); checked by
+ * christmasVillageBudget.test.ts.
+ */
+export const CHRISTMAS_VILLAGE_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>> =
+  Object.freeze({
+    HIGH: Object.freeze({ maxDrawCalls: 11, maxTriangles: 9_900 }),
+    MEDIUM: Object.freeze({ maxDrawCalls: 11, maxTriangles: 9_800 }),
+    LOW: Object.freeze({ maxDrawCalls: 8, maxTriangles: 5_600 }),
+  });

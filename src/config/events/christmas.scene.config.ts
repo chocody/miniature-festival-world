@@ -1,7 +1,13 @@
-import { CAMERA_FLIGHT_OFFSET } from "@/config/camera.config";
+import {
+  CAMERA_FLIGHT_OFFSET,
+  CAMERA_FLIGHT_SPRING_CONFIG,
+  CAMERA_PAN_REST_EPSILON,
+  CAMERA_PAN_STOP_SPEED,
+} from "@/config/camera.config";
 import { LOOK_PALETTE } from "@/config/look.config";
 import type { MatteMaterialSpec } from "@/config/scene.config";
 import { RIVER_STRETCH_SWITCH_HYSTERESIS, ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
+import type { TreeRiseConfig } from "@/core/camera/treeGrowth";
 import type { TreeRigConfig } from "@/core/camera/treeRig";
 import { CHRISTMAS_CAMERA_ELEVATION_DEG } from "./christmas.camera.config";
 import { CHRISTMAS_SNOW_MATERIAL } from "./christmas.look.config";
@@ -97,4 +103,18 @@ export const CHRISTMAS_TREE_RIG: TreeRigConfig = Object.freeze({
   elevationDeg: CHRISTMAS_CAMERA_ELEVATION_DEG,
   orbitDragRadius: CHRISTMAS_ORBIT_DRAG_RADIUS,
   bandSwitchHysteresis: CHRISTMAS_BAND_SWITCH_HYSTERESIS,
+});
+
+/** MFW-109: the tree rise's fixed integration step (ms). Technical: react-spring's own fixed step. */
+const TREE_RISE_STEP_MS = 1;
+
+/**
+ * MFW-109 (16.23): the spring that raises the tree by one band when the band count grows. The camera-flight spring (no new
+ * product number); it rests with the camera pan's epsilon / stop speed. Frozen.
+ */
+export const CHRISTMAS_TREE_RISE: TreeRiseConfig = Object.freeze({
+  ...CAMERA_FLIGHT_SPRING_CONFIG,
+  stepMs: TREE_RISE_STEP_MS,
+  restEpsilon: CAMERA_PAN_REST_EPSILON,
+  restSpeed: CAMERA_PAN_STOP_SPEED,
 });
