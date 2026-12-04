@@ -204,6 +204,107 @@ export function writeTreeOrnamentMatrix(
 }
 
 /**
+ * MFW-108: a render-time pose overlay on one ornament (the hang flight, server move and swing). Never persisted (invariant A).
+ * from / fromTierBaseY / blend: a move from the `from` placement (blend 0) to the target (blend 1); out: offset along the outward
+ * normal; up: world-up offset; swingRad: rotation about the outward normal through the hook.
+ */
+export interface TreeOrnamentPose {
+  from: TreeOrnamentPlacement | null;
+  fromTierBaseY: number;
+  blend: number;
+  out: number;
+  up: number;
+  swingRad: number;
+}
+
+/** Below this length an interpolated axis is degenerate: the target's axes are used (technical). */
+const AXIS_EPSILON = 1e-12;
+
+/**
+ * writeTreeOrnamentMatrix with a pose overlay. With `from` and blend < 1: P = lerp(P_from, P_to, blend), n = normalize(lerp(n_f, n_t)),
+ * u = normalize(lerp(u_f, u_t) − (·n)n) (a degenerate axis → the target's axes); else the target exactly. Then P += n·out + (0, up, 0),
+ * X = u × n, swing about n (X′ = cX + sU, U′ = −sX + cU), and the hook lands on P. Allocates nothing.
+ */
+export function writeTreeOrnamentMatrixPosed(
+  out: Float32Array,
+  offset: number,
+  p: TreeOrnamentPlacement,
+  tierBaseY: number,
+  scale: number,
+  hook: OrnamentHookAnchor,
+  pose: Readonly<TreeOrnamentPose>,
+): void {
+  let px = p.x;
+  let py = tierBaseY + p.yAboveTierBase;
+  let pz = p.z;
+  let { nx, ny, nz, ux, uy, uz } = p;
+  const f = pose.from;
+  if (f !== null && pose.blend < 1) {
+    const b = pose.blend;
+    const fy = pose.fromTierBaseY + f.yAboveTierBase;
+    px = f.x + (px - f.x) * b;
+    py = fy + (py - fy) * b;
+    pz = f.z + (pz - f.z) * b;
+    let mx = f.nx + (p.nx - f.nx) * b;
+    let my = f.ny + (p.ny - f.ny) * b;
+    let mz = f.nz + (p.nz - f.nz) * b;
+    const nlen = Math.hypot(mx, my, mz);
+    if (nlen > AXIS_EPSILON) {
+      mx /= nlen;
+      my /= nlen;
+      mz /= nlen;
+      let vx = f.ux + (p.ux - f.ux) * b;
+      let vy = f.uy + (p.uy - f.uy) * b;
+      let vz = f.uz + (p.uz - f.uz) * b;
+      const d = vx * mx + vy * my + vz * mz;
+      vx -= d * mx;
+      vy -= d * my;
+      vz -= d * mz;
+      const ulen = Math.hypot(vx, vy, vz);
+      if (ulen > AXIS_EPSILON) {
+        nx = mx;
+        ny = my;
+        nz = mz;
+        ux = vx / ulen;
+        uy = vy / ulen;
+        uz = vz / ulen;
+      }
+    }
+  }
+  px += nx * pose.out;
+  py += ny * pose.out + pose.up;
+  pz += nz * pose.out;
+  // X = u × n (as writeTreeOrnamentMatrix), then the swing about n.
+  const xx0 = uy * nz - uz * ny;
+  const xy0 = uz * nx - ux * nz;
+  const xz0 = ux * ny - uy * nx;
+  const c = Math.cos(pose.swingRad);
+  const s = Math.sin(pose.swingRad);
+  const xx = c * xx0 + s * ux;
+  const xy = c * xy0 + s * uy;
+  const xz = c * xz0 + s * uz;
+  const yx = -s * xx0 + c * ux;
+  const yy = -s * xy0 + c * uy;
+  const yz = -s * xz0 + c * uz;
+  out[offset] = xx * scale;
+  out[offset + 1] = xy * scale;
+  out[offset + 2] = xz * scale;
+  out[offset + 3] = 0;
+  out[offset + 4] = yx * scale;
+  out[offset + 5] = yy * scale;
+  out[offset + 6] = yz * scale;
+  out[offset + 7] = 0;
+  out[offset + 8] = nx * scale;
+  out[offset + 9] = ny * scale;
+  out[offset + 10] = nz * scale;
+  out[offset + 11] = 0;
+  out[offset + 12] = px - scale * (xx * hook.x + yx * hook.y + nx * hook.z);
+  out[offset + 13] = py - scale * (xy * hook.x + yy * hook.y + ny * hook.z);
+  out[offset + 14] = pz - scale * (xz * hook.x + yz * hook.y + nz * hook.z);
+  out[offset + 15] = 1;
+}
+
+/**
  * MFW-111: angleDeg of the CYLINDRICAL_SURFACE coord of the item `id` in `items`, or null (no items, no such id, any other coord
  * mode, an invalid coord). Read once per Find My request, never per frame.
  */

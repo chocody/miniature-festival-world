@@ -117,6 +117,8 @@ export const EFFECT_KINDS = [
   "skyLantern",
   "chimneySmoke",
   "fallingLeaves",
+  // MFW-108: the arrival sparkle of a hung ornament (17.17 reuses it).
+  "sparkle",
 ] as const;
 export type EffectKind = (typeof EFFECT_KINDS)[number];
 export type EffectPoolCaps = Readonly<Record<EffectKind, number>>;
@@ -125,12 +127,42 @@ export type EffectPoolCaps = Readonly<Record<EffectKind, number>>;
  * Max concurrent pooled effects per 3D tier (invariant E: fixed cap; a new tap recycles the oldest). ripple / glow: PLACEHOLDER
  * (spec silent, MFW-28). nudge / windowGlow / firework / skyLantern: DRAFT (MFW-60 loop decision, not yet reviewed by the owner).
  * chimneySmoke / fallingLeaves (concurrent smokes / leaf falls, = the windowGlow column): DRAFT (MFW-72 loop decision, not yet
- * reviewed by the owner).
+ * reviewed by the owner). sparkle (bursts at once): DRAFT (MFW-108 loop decision, not yet reviewed by the owner).
  */
 export const EFFECT_POOL_CAPS: Readonly<Record<RenderTier, EffectPoolCaps>> = Object.freeze({
-  HIGH: Object.freeze({ ripple: 8, glow: 6, nudge: 8, windowGlow: 3, firework: 3, skyLantern: 4, chimneySmoke: 3, fallingLeaves: 3 }),
-  MEDIUM: Object.freeze({ ripple: 6, glow: 4, nudge: 6, windowGlow: 2, firework: 2, skyLantern: 3, chimneySmoke: 2, fallingLeaves: 2 }),
-  LOW: Object.freeze({ ripple: 3, glow: 2, nudge: 4, windowGlow: 1, firework: 1, skyLantern: 1, chimneySmoke: 1, fallingLeaves: 1 }),
+  HIGH: Object.freeze({
+    ripple: 8,
+    glow: 6,
+    nudge: 8,
+    windowGlow: 3,
+    firework: 3,
+    skyLantern: 4,
+    chimneySmoke: 3,
+    fallingLeaves: 3,
+    sparkle: 2,
+  }),
+  MEDIUM: Object.freeze({
+    ripple: 6,
+    glow: 4,
+    nudge: 6,
+    windowGlow: 2,
+    firework: 2,
+    skyLantern: 3,
+    chimneySmoke: 2,
+    fallingLeaves: 2,
+    sparkle: 2,
+  }),
+  LOW: Object.freeze({
+    ripple: 3,
+    glow: 2,
+    nudge: 4,
+    windowGlow: 1,
+    firework: 1,
+    skyLantern: 1,
+    chimneySmoke: 1,
+    fallingLeaves: 1,
+    sparkle: 1,
+  }),
 });
 
 /**
@@ -139,6 +171,9 @@ export const EFFECT_POOL_CAPS: Readonly<Record<RenderTier, EffectPoolCaps>> = Ob
  * yet reviewed by the owner).
  */
 export const FIREWORK_SPARKS_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 32, MEDIUM: 24, LOW: 12 });
+
+/** Particles per arrival sparkle burst per 3D tier (MFW-108). DRAFT (MFW-108 loop decision, not yet reviewed by the owner). */
+export const SPARKLE_PARTICLES_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 12, MEDIUM: 8, LOW: 4 });
 
 /**
  * Smoke puffs per house tap per 3D tier (LOW = the cheap variant: fewer puffs). MFW-84: 6/5/3 → 4/3/2 (owner, 2026-11-27: "จางๆไม่เยอะมาก",

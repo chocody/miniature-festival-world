@@ -9,7 +9,8 @@ import {
   type RitualState,
   type SavedRelease,
 } from "./ritualStateMachine";
-import { nextTreeHangRitualEvent } from "./treeHangRitual";
+import { createHangMotionState, type HangMotionState } from "@/core/effects/treeHangMotion";
+import { nextTreeHangMotionEvent, nextTreeHangRitualEvent } from "./treeHangRitual";
 
 const slot = slotsOfBand(CHRISTMAS_TREE, 3)[0];
 const saved: SavedRelease = Object.freeze({
@@ -70,5 +71,42 @@ describe("nextTreeHangRitualEvent (MFW-107)", () => {
     step();
     expect(s.phase).toBe("RELEASED");
     expect(s.instant).toBe(false);
+  });
+});
+
+describe("nextTreeHangMotionEvent (MFW-108)", () => {
+  const other = slotsOfBand(CHRISTMAS_TREE, 3)[1];
+  const landed = () => fold([{ type: "LANDING_RESOLVED", attempt: 1, landing: slot, collided: false }], started());
+  const motion = (patch: Partial<HangMotionState>): HangMotionState => ({ ...createHangMotionState(), attempt: 1, slot, ...patch });
+
+  it("HR5 a motion of another attempt → the instant timing", () => {
+    const states = [
+      INITIAL_RITUAL_STATE,
+      started(),
+      landed(),
+      fold([{ type: "TOUCHED_DOWN", attempt: 1 }, { type: "SAVED", attempt: 1, saved }], landed()),
+    ];
+    const m = createHangMotionState();
+    for (const r of states) expect(nextTreeHangMotionEvent(r, m)).toEqual(nextTreeHangRitualEvent(r));
+    expect(nextTreeHangMotionEvent(landed(), m)).toEqual({ type: "TOUCHED_DOWN", attempt: 1 });
+  });
+
+  it("HR6 the motion touched down, the ritual not → TOUCHED_DOWN; still flying → null", () => {
+    expect(nextTreeHangMotionEvent(landed(), motion({ phase: "swing", touchedDown: true }))).toEqual({ type: "TOUCHED_DOWN", attempt: 1 });
+    expect(nextTreeHangMotionEvent(landed(), motion({ phase: "flight" }))).toBeNull();
+  });
+
+  it("HR7 saved: swinging → null; at rest on the saved slot → SETTLED", () => {
+    const r = fold([{ type: "TOUCHED_DOWN", attempt: 1 }, { type: "SAVED", attempt: 1, saved }], landed());
+    expect(nextTreeHangMotionEvent(r, motion({ phase: "swing", touchedDown: true }))).toBeNull();
+    expect(nextTreeHangMotionEvent(r, motion({ phase: "rest", touchedDown: true }))).toEqual({ type: "SETTLED", attempt: 1 });
+  });
+
+  it("HR8 at rest on the landing with another saved slot, or a pending move → null", () => {
+    const moved: SavedRelease = Object.freeze({ ...saved, coord: { ...other }, movedByServer: true });
+    const r = fold([{ type: "TOUCHED_DOWN", attempt: 1 }, { type: "SAVED", attempt: 1, saved: moved }], landed());
+    expect(nextTreeHangMotionEvent(r, motion({ phase: "rest", touchedDown: true }))).toBeNull();
+    const r2 = fold([{ type: "TOUCHED_DOWN", attempt: 1 }, { type: "SAVED", attempt: 1, saved }], landed());
+    expect(nextTreeHangMotionEvent(r2, motion({ phase: "rest", touchedDown: true, next: other }))).toBeNull();
   });
 });
