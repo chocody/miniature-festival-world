@@ -2,7 +2,7 @@
 
 import type { JSX, Ref } from "react";
 import type { DirectionalLight } from "three";
-import { LIGHT_PRESETS, type LightPresetId } from "@/config/look.config";
+import { LIGHT_PRESETS, type LightPresetId, type SceneLightPresetSpec } from "@/config/look.config";
 
 export interface SceneLightingProps {
   readonly preset: LightPresetId;
@@ -10,6 +10,8 @@ export interface SceneLightingProps {
   readonly shadowMapSizePx: number;
   /** MFW-103: the tree camera rig moves the key light with the focus (the shadow frustum follows the view). */
   readonly keyLightRef?: Ref<DirectionalLight>;
+  /** Per-event DAY/NIGHT presets (MFW-102); default LIGHT_PRESETS (the river). */
+  readonly presets?: Readonly<Record<LightPresetId, SceneLightPresetSpec>>;
 }
 
 /**
@@ -18,8 +20,8 @@ export interface SceneLightingProps {
  * SceneLighting in MFW-100 so the tree chunk does not pull the krathong assets). A preset change is an instant cut (no
  * animation, so reduced motion needs no branch); no useFrame.
  */
-export function SceneLightRig({ preset, shadows, shadowMapSizePx, keyLightRef }: SceneLightingProps): JSX.Element {
-  const p = LIGHT_PRESETS[preset];
+export function SceneLightRig({ preset, shadows, shadowMapSizePx, keyLightRef, presets }: SceneLightingProps): JSX.Element {
+  const p = (presets ?? LIGHT_PRESETS)[preset];
   return (
     <>
       <color attach="background" args={[p.background]} />

@@ -297,13 +297,13 @@ export const CHRISTMAS_PROP_BUDGET_LINES: Readonly<Record<ChristmasPropId, Chris
 
 /**
  * Christmas environment render budget per tier, main pass: the worst mounted tree window (trunk, crown, one skirt InstancedMesh,
- * star, snow ground) plus the prop lines above. Measured 5 424 / 5 424 / 2 724 triangles, rounded up to 100; checked by
- * christmasEnvironmentBudget.test.ts.
+ * star, snow ground, plaza ring path) plus the prop lines above. Measured 5 520 / 5 520 / 2 820 triangles, rounded up to 100
+ * (MFW-102 adds the ring path: +1 draw call, +96 triangles); checked by christmasEnvironmentBudget.test.ts.
  */
 export const CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS: Readonly<
   Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>
 > = Object.freeze({
-  HIGH: Object.freeze({ maxDrawCalls: 7, maxTriangles: 5_500 }),
-  MEDIUM: Object.freeze({ maxDrawCalls: 7, maxTriangles: 5_500 }),
-  LOW: Object.freeze({ maxDrawCalls: 7, maxTriangles: 2_800 }),
+  HIGH: Object.freeze({ maxDrawCalls: 8, maxTriangles: 5_600 }),
+  MEDIUM: Object.freeze({ maxDrawCalls: 8, maxTriangles: 5_600 }),
+  LOW: Object.freeze({ maxDrawCalls: 8, maxTriangles: 2_900 }),
 });

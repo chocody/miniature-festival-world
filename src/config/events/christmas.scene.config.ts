@@ -4,6 +4,7 @@ import type { MatteMaterialSpec } from "@/config/scene.config";
 import { RIVER_STRETCH_SWITCH_HYSTERESIS, ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import type { TreeRigConfig } from "@/core/camera/treeRig";
 import { CHRISTMAS_CAMERA_ELEVATION_DEG } from "./christmas.camera.config";
+import { CHRISTMAS_SNOW_MATERIAL } from "./christmas.look.config";
 import { CHRISTMAS_TREE, TREE_RADIUS_MAX } from "./christmas.tree.config";
 
 /*
@@ -58,7 +59,7 @@ export const CHRISTMAS_STAR_HEIGHT =
 export const CHRISTMAS_SNOW_GROUND = Object.freeze({
   radius: 16,
   segments: 48,
-  material: Object.freeze({ color: "#EEF2EC", roughness: 1, metalness: 0, flatShading: false }) as MatteMaterialSpec,
+  material: CHRISTMAS_SNOW_MATERIAL,
 });
 
 /**
