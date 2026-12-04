@@ -59,12 +59,14 @@ function reachable(entry: string): Set<string> {
   return seen;
 }
 
+const HOUSE_MODEL = "src/config/events/loyKrathong.houseModel.ts";
 const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
 const FORBIDDEN = [
   (f: string) => f === "src/components/canvas3d/index.tsx",
   (f: string) => f.startsWith("src/components/models/loyKrathong/"),
   (f: string) => f === "src/core/world/index.ts",
-  (f: string) => f.startsWith("src/config/events/loyKrathong."),
+  // MFW-105: the generated owner house model (data only, type-only imports) is the one Loy module the village reuses (IG6).
+  (f: string) => f.startsWith("src/config/events/loyKrathong.") && f !== HOUSE_MODEL,
 ];
 
 describe("christmas scene import graph (MFW-100)", () => {
@@ -118,5 +120,22 @@ describe("christmas scene import graph (MFW-100)", () => {
     ]) {
       expect(files).not.toContain(f);
     }
+  });
+
+  it("IG6 the winter village, its parts and the house model are in the walk; the house model imports no value (MFW-105)", () => {
+    const files = [...reachable(ENTRY)].map(rel);
+    for (const f of [
+      "src/components/models/christmas/ChristmasVillage.tsx",
+      "src/components/models/christmas/ChristmasProps.tsx",
+      "src/config/villageParts.config.ts",
+      "src/core/world/ringVillage.ts",
+      "src/core/world/houseFeatures.ts",
+      "src/components/canvas3d/InstancedPart.tsx",
+      HOUSE_MODEL,
+    ]) {
+      expect(files).toContain(f);
+    }
+    expect(valueSpecifiers(readFileSync(path.join(ROOT, HOUSE_MODEL), "utf8"))).toEqual([]);
+    expect(files).not.toContain("src/core/world/riverEnvironment.ts");
   });
 });
