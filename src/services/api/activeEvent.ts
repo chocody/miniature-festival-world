@@ -1,6 +1,7 @@
 import { ACTIVE_EVENT_OVERRIDE, ACTIVE_EVENT_OVERRIDE_ENV } from "@/config/activeEvent.config";
 import { FESTIVAL_EVENT_IDS, type FestivalEventId } from "@/config/events/types";
 import { PREVIEW_EVENT_QUERY_PARAM } from "@/config/previewEventChooser.config";
+import { EVENT_FEATURE_FLAGS, resolveEventFeatureFlags, type EventFeatureFlags } from "@/config/featureFlags.config";
 import { findNearestWindow, resolveActiveEvent, type ActiveEventResolution } from "@/core/events";
 import { listPreviewChooserOptions, type PreviewChooserModel } from "@/core/events/previewChooser";
 import { isProductionDeployment, type BackendEnv } from "./creationRepositoryFactory";
@@ -10,6 +11,8 @@ export interface ServerActiveEventDeps {
   readonly env?: BackendEnv;
   /** Default: ACTIVE_EVENT_OVERRIDE. Injectable for tests only. */
   readonly constantOverride?: FestivalEventId | null;
+  /** Default: EVENT_FEATURE_FLAGS. Injectable for tests only (e.g. `{ ...EVENT_FEATURE_FLAGS, new_year: true }`). */
+  readonly flags?: EventFeatureFlags;
 }
 
 /** The override in force: the trimmed env value (non-production, non-blank), else the code constant. Not validated. */
@@ -30,14 +33,21 @@ export function selectActiveEventOverride(env: BackendEnv, constantOverride: Fes
 export function resolveServerActiveEvent(nowMs: number, deps: ServerActiveEventDeps = {}): ActiveEventResolution {
   const env = deps.env ?? process.env;
   const constantOverride = "constantOverride" in deps ? (deps.constantOverride ?? null) : ACTIVE_EVENT_OVERRIDE;
-  return resolveSelected(nowMs, selectActiveEventOverride(env, constantOverride));
+  return resolveSelected(nowMs, selectActiveEventOverride(env, constantOverride), env, deps.flags);
 }
 
-function resolveSelected(nowMs: number, selected: string | null): ActiveEventResolution {
+/** Flags are resolved on every call (per request), never cached: `"non_production"` depends on this env. */
+function resolveSelected(
+  nowMs: number,
+  selected: string | null,
+  env: BackendEnv,
+  flags: EventFeatureFlags = EVENT_FEATURE_FLAGS,
+): ActiveEventResolution {
   if (selected !== null && !(FESTIVAL_EVENT_IDS as readonly string[]).includes(selected)) {
     return { kind: "none", nearest: findNearestWindow(nowMs) };
   }
-  return resolveActiveEvent(nowMs, { override: selected as FestivalEventId | null });
+  const resolved = resolveEventFeatureFlags(isProductionDeployment(env), flags);
+  return resolveActiveEvent(nowMs, { override: selected as FestivalEventId | null, flags: resolved });
 }
 
 export type PageSearchParams = Readonly<Record<string, string | string[] | undefined>>;
@@ -63,10 +73,16 @@ export async function resolvePageActiveEvent(
   let resolution: ActiveEventResolution;
   if (raw === undefined || raw === "") resolution = resolveServerActiveEvent(nowMs, deps);
   else if (typeof raw !== "string") resolution = { kind: "none", nearest: findNearestWindow(nowMs) };
-  else resolution = resolveSelected(nowMs, raw);
+  else resolution = resolveSelected(nowMs, raw, env, deps.flags);
   return {
     resolution,
-    chooser: { options: listPreviewChooserOptions(resolution.kind === "active" ? resolution.eventId : null) },
+    chooser: {
+      options: listPreviewChooserOptions(
+        resolution.kind === "active" ? resolution.eventId : null,
+        undefined,
+        resolveEventFeatureFlags(false, deps.flags),
+      ),
+    },
   };
 }
 
