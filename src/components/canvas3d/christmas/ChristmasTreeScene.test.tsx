@@ -18,6 +18,15 @@ vi.mock("@react-three/fiber", () => ({
   useFrame: r3f.useFrame,
 }));
 
+// MFW-105: the village is recorded, not rendered (its own tests cover it).
+const village = vi.hoisted(() => ({ calls: [] as { visible: boolean; shadows: boolean }[] }));
+vi.mock("@/components/models/christmas/ChristmasVillage", () => ({
+  ChristmasVillage: (p: { visible: boolean; shadows: boolean }) => {
+    village.calls.push(p);
+    return null;
+  },
+}));
+
 const created = vi.hoisted(() => ({ assets: [] as ChristmasTreeAssets[] }));
 vi.mock("./christmasTreeMeshes", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./christmasTreeMeshes")>();
@@ -38,6 +47,7 @@ const layoutOf = (n: number, b: number): GrowingTreeLayout =>
 
 beforeEach(() => {
   created.assets.length = 0;
+  village.calls.length = 0;
   r3f.invalidate.mockClear();
   r3f.useFrame.mockClear();
   useDeviceStore.setState(useDeviceStore.getInitialState(), true);
@@ -191,5 +201,15 @@ describe("ChristmasTreeScene (MFW-100)", () => {
     expect(layoutOf(12, 1).baseMounted).toBe(false);
     expect(top.container.querySelectorAll(ringSelector)).toHaveLength(0);
     expect(top.container.querySelectorAll(groundSelector)).toHaveLength(0);
+  });
+
+  it("TS9 MFW-105: one village, shown only with the tree base; shadows passed through", () => {
+    const base = render(<ChristmasTreeScene layout={layoutOf(12, 12)} shadows />);
+    expect(village.calls.at(-1)).toEqual({ visible: true, shadows: true });
+    base.rerender(<ChristmasTreeScene layout={layoutOf(12, 12)} shadows={false} />);
+    expect(village.calls.at(-1)).toEqual({ visible: true, shadows: false });
+    base.rerender(<ChristmasTreeScene layout={layoutOf(12, 1)} shadows={false} />);
+    expect(village.calls.at(-1)).toEqual({ visible: false, shadows: false });
+    expect(new Set(village.calls.map((c) => typeof c.visible))).toEqual(new Set(["boolean"]));
   });
 });

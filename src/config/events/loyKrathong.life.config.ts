@@ -1,5 +1,5 @@
-import type { MatteMaterialSpec, PartGeometrySpec, ScenePartSpec } from "@/config/scene.config";
-import { VILLAGER_LOOK } from "@/config/look.config";
+import type { PartGeometrySpec, ScenePartSpec } from "@/config/scene.config";
+import { VILLAGER_MATERIAL, VILLAGER_PARTS } from "@/config/villageParts.config";
 import type {
   AmbientMoteSpec,
   BlobShadowFanSpec,
@@ -13,45 +13,8 @@ import type {
  * Every value is DRAFT (owner reviews from the PR screenshots); documented in docs/design/loy-krathong-look.md §12.
  */
 
-const matte = (color: string, flatShading: boolean): MatteMaterialSpec => ({ color, roughness: 1, metalness: 0, flatShading });
-
-/**
- * Villager silhouette material: ONE dark muted colour for every part (owner, 2026-11-25: simple silhouettes, no faces, no
- * outfit colours). Instanced parts share the smooth program (createInstancedPartMaterial), so the hat's flatness is baked
- * into its geometry. DRAFT.
- */
-export const VILLAGER_MATERIAL: MatteMaterialSpec = Object.freeze(matte(VILLAGER_LOOK.silhouette, false));
-
-/** Villager parts, one InstancedMesh each. Local units × villager scale; base = feet on the path. DRAFT. */
-export const VILLAGER_PARTS = {
-  // Tapered robe-like body.
-  body: {
-    geometry: { kind: "cylinder", radiusTop: 0.045, radiusBottom: 0.075, height: 0.2, radialSegments: 8 },
-    material: VILLAGER_MATERIAL,
-    yOffset: 0.1,
-    yawOffsetRad: 0,
-    castShadow: false,
-    receiveShadow: false,
-  },
-  // Round head (smooth detail 0 reads round at a few px, like the lamp heads).
-  head: {
-    geometry: { kind: "icosahedron", radius: 0.055, detail: 0 },
-    material: VILLAGER_MATERIAL,
-    yOffset: 0.255,
-    yawOffsetRad: 0,
-    castShadow: false,
-    receiveShadow: false,
-  },
-  // Conical hat on some villagers (faceted).
-  hat: {
-    geometry: { kind: "cone", radius: 0.085, height: 0.05, radialSegments: 8 },
-    material: matte(VILLAGER_LOOK.silhouette, true),
-    yOffset: 0.32,
-    yawOffsetRad: 0,
-    castShadow: false,
-    receiveShadow: false,
-  },
-} as const satisfies Record<"body" | "head" | "hat", ScenePartSpec>;
+// MFW-105: the villager silhouette parts live in villageParts.config.ts (shared with the Christmas village); re-exported unchanged.
+export { VILLAGER_MATERIAL, VILLAGER_PARTS };
 
 function partTop(part: ScenePartSpec): number {
   const g: PartGeometrySpec = part.geometry;
