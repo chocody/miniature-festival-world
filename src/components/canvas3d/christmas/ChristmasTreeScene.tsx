@@ -6,6 +6,7 @@ import type { Group } from "three";
 import { CHRISTMAS_GIFT_PILE_RESERVATION, CHRISTMAS_TREE_LOOK } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { trunkBasePropAnchor, type GrowingTreeLayout } from "@/core/world/growingTreeLayout";
+import { ChristmasVillage } from "@/components/models/christmas/ChristmasVillage";
 import { CHRISTMAS_SCENE_OBJECT_NAMES } from "./christmasSceneNames";
 import { applyChristmasTreeLayout, applyChristmasTreeShadows, createChristmasTreeAssets } from "./christmasTreeMeshes";
 import { ChristmasOrnaments } from "./ChristmasOrnaments";
@@ -68,6 +69,7 @@ export function ChristmasTreeScene({
           <group name={CHRISTMAS_SCENE_OBJECT_NAMES.giftPileAnchor} position={GIFT_PILE_ANCHOR_POSITION as [number, number, number]} />
         </>
       )}
+      <ChristmasVillage visible={layout.baseMounted} shadows={shadows} />
       {/* MFW-109: everything anchored to the tiers rises with the tree; ground, ring path, trunk and gift pile never move. */}
       <group name={CHRISTMAS_SCENE_OBJECT_NAMES.riseGroup} ref={riseGroupRef}>
         {layout.skirtTierBaseYs.length > 0 && <primitive object={assets.skirt} />}

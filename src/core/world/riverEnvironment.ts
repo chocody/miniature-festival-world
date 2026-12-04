@@ -9,6 +9,10 @@ import {
   type BankProfilePoint,
 } from "./bankProfile";
 import { assertRiversidePath, type RiversidePathDefinition } from "./riversidePaths";
+import { resolveHouseFeatures, type LocalOffset } from "./houseFeatures";
+
+// MFW-105: moved to houseFeatures.ts (the Christmas village reuses them without the river module); re-exported unchanged.
+export { resolveHouseFeatures, type LocalOffset };
 
 /** The channel reuses the lane curve machinery; this id is never matched against a SplinePathCoord. */
 export const RIVER_CHANNEL_CURVE_ID = 0;
@@ -45,13 +49,6 @@ export type HouseRoofKind = "pyramid" | "gable";
 export const HOUSE_ROOF_KINDS: readonly HouseRoofKind[] = Object.freeze(["pyramid", "gable"] as const);
 export interface HousePlacement extends BankPlacement {
   readonly roof: HouseRoofKind;
-}
-/** Offset in a prop's local frame (local +Z = the prop's front), multiplied by the instance scale. */
-export interface LocalOffset {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly yawRad?: number; // added to the prop's yaw (MFW-66: back and side windows face away from the front)
 }
 /** Since MFW-66 the door is part of the house model; the facade lists only the window glasses. */
 export interface HouseFacadeDefinition {
@@ -397,36 +394,6 @@ export function resolvePierLayout(channel: RiverLane, pier: PierDefinition, wate
     piles,
     pileHeight: deckBottomY - pier.pileBottomY,
   };
-}
-
-/**
- * Features on each house (windows), house by house then offset by offset: position = house.position +
- * R_y(house.yawRad)·(offset·house.scale), with R_y(θ)(x, z) = (x cos θ + z sin θ, −x sin θ + z cos θ); yaw = house.yawRad +
- * (offset.yawRad ?? 0); scale is the house's.
- */
-export function resolveHouseFeatures(
-  houses: readonly InstanceTransform[],
-  offsets: readonly LocalOffset[],
-): InstanceTransform[] {
-  const out: InstanceTransform[] = [];
-  for (const house of houses) {
-    const cos = Math.cos(house.yawRad);
-    const sin = Math.sin(house.yawRad);
-    for (const o of offsets) {
-      const x = o.x * house.scale;
-      const z = o.z * house.scale;
-      out.push({
-        position: {
-          x: house.position.x + x * cos + z * sin,
-          y: house.position.y + o.y * house.scale,
-          z: house.position.z - x * sin + z * cos,
-        },
-        yawRad: house.yawRad + (o.yawRad ?? 0),
-        scale: house.scale,
-      });
-    }
-  }
-  return out;
 }
 
 function assertGround(def: RiverEnvironmentDefinition): void {

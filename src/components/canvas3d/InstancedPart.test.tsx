@@ -1,13 +1,24 @@
 import { cleanup, render } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BoxGeometry, BufferGeometry, InstancedMesh, Material, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from "three";
+import {
+  BoxGeometry,
+  BufferGeometry,
+  InstancedMesh,
+  Material,
+  Matrix4,
+  MeshLambertMaterial,
+  MeshStandardMaterial,
+  Quaternion,
+  Vector3,
+} from "three";
 import type { ScenePartSpec } from "@/config/scene.config";
 import type { InstanceTransform } from "@/core/world";
 import { InstancedPart } from "./InstancedPart";
 import { applyInstanceTransforms, composeInstanceMatrix, partShadowProps } from "./instancing";
 
 const createdMaterials = vi.hoisted(() => [] as import("three").MeshStandardMaterial[]);
+const createdLambert = vi.hoisted(() => [] as import("three").MeshLambertMaterial[]);
 vi.mock("./geometry", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./geometry")>();
   return {
@@ -15,6 +26,11 @@ vi.mock("./geometry", async (importOriginal) => {
     createInstancedPartMaterial: (spec: Parameters<typeof actual.createInstancedPartMaterial>[0]) => {
       const m = actual.createInstancedPartMaterial(spec);
       createdMaterials.push(m);
+      return m;
+    },
+    createInstancedPartLambertMaterial: (spec: Parameters<typeof actual.createInstancedPartLambertMaterial>[0]) => {
+      const m = actual.createInstancedPartLambertMaterial(spec);
+      createdLambert.push(m);
       return m;
     },
   };
@@ -129,5 +145,43 @@ describe("InstancedPart", () => {
     expect(materialDispose).not.toHaveBeenCalled();
     view.rerender(<InstancedPart name="x" part={glowing} transforms={transforms} shadows={false} />);
     expect(material.emissiveIntensity).toBe(1.2); // undefined leaves the current value
+  });
+
+  it("IP-L MFW-105: materialKind lambert makes one Lambert material with the spec's vertex colours; a switch disposes it", () => {
+    createdMaterials.length = 0;
+    createdLambert.length = 0;
+    const shell: ScenePartSpec = { ...PART, material: { ...PART.material, flatShading: false, vertexColors: true } };
+    const transforms = [T0];
+    const view = render(<InstancedPart name="x" part={shell} transforms={transforms} shadows={false} materialKind="lambert" />);
+    view.rerender(<InstancedPart name="x" part={shell} transforms={transforms} shadows={false} materialKind="lambert" />);
+    expect(createdLambert).toHaveLength(1);
+    expect(createdMaterials).toHaveLength(0);
+    const lambert = createdLambert[0];
+    expect(lambert).toBeInstanceOf(MeshLambertMaterial);
+    expect(lambert.vertexColors).toBe(true);
+    expect(lambert.color.getHexString()).toBe("445566");
+    let lambertDisposed = 0;
+    lambert.addEventListener("dispose", () => (lambertDisposed += 1));
+    view.rerender(<InstancedPart name="x" part={shell} transforms={transforms} shadows={false} materialKind="standard" />);
+    expect(lambertDisposed).toBe(1);
+    expect(createdMaterials).toHaveLength(1);
+    let standardDisposed = 0;
+    createdMaterials[0].addEventListener("dispose", () => (standardDisposed += 1));
+    view.unmount();
+    expect(standardDisposed).toBe(1);
+    expect(lambertDisposed).toBe(1);
+  });
+
+  it("IP-L2 MFW-105: the Lambert factory keeps the emissive and the default kind is standard", () => {
+    createdMaterials.length = 0;
+    createdLambert.length = 0;
+    const glowing: ScenePartSpec = { ...PART, material: { ...PART.material, emissive: "#ffc46b", emissiveIntensity: 0.9 } };
+    render(<InstancedPart name="x" part={glowing} transforms={[T0]} shadows={false} materialKind="lambert" emissiveIntensity={0.3} />);
+    expect(createdLambert[0].emissive.getHexString()).toBe(new MeshLambertMaterial({ emissive: "#ffc46b" }).emissive.getHexString());
+    expect(createdLambert[0].emissiveIntensity).toBe(0.3);
+    expect(createdLambert[0].vertexColors).toBe(false);
+    cleanup();
+    render(<InstancedPart name="y" part={glowing} transforms={[T0]} shadows={false} />);
+    expect(createdMaterials).toHaveLength(1);
   });
 });

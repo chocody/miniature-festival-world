@@ -51,7 +51,7 @@ const COLOR_ITEM_SIZE = 4;
 const INDEX_ITEM_SIZE = 1;
 
 /** Design geometry from the parsed GLB (positions, normals, RGBA vertex colours, index); views, no copy. */
-function buildDesignGeometry(data: OrnamentDesignMeshData): BufferGeometry {
+export function buildDesignGeometry(data: OrnamentDesignMeshData): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(data.positions, POSITION_ITEM_SIZE));
   geometry.setAttribute("normal", new BufferAttribute(data.normals, POSITION_ITEM_SIZE));
