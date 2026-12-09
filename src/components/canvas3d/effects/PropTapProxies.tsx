@@ -14,6 +14,11 @@ export type PropTappedHandler = (kind: SceneTargetKind, index: number, at: World
 export interface PropTapProxiesProps {
   readonly targets: readonly PropTapTarget[];
   readonly onPropTapped: PropTappedHandler;
+  /**
+   * MFW-114: true = leave this tap to an object further along the ray (the Christmas plaza: an ornament behind the proxy). The proxy
+   * then returns without stopPropagation. Loy does not pass it.
+   */
+  readonly defersTap?: (event: ThreeEvent<MouseEvent>) => boolean;
 }
 
 /**
@@ -21,7 +26,7 @@ export interface PropTapProxiesProps {
  * scaled per target to a ≥ MIN_TOUCH_TARGET_PX disc. Tap priority rule 2 (propProxyTakesTap); a drag never fires a reaction. Mounted
  * only in WORLD_EXPLORE (ToyNightScene passes onPropTapped only there). No useFrame.
  */
-export function PropTapProxies({ targets, onPropTapped }: PropTapProxiesProps): JSX.Element {
+export function PropTapProxies({ targets, onPropTapped, defersTap }: PropTapProxiesProps): JSX.Element {
   const proxy = useMemo(() => createTapProxy(1), []);
   useEffect(() => () => proxy.dispose(), [proxy]);
   return (
@@ -37,6 +42,7 @@ export function PropTapProxies({ targets, onPropTapped }: PropTapProxiesProps): 
           scale={t.proxyRadius}
           onClick={(event: ThreeEvent<MouseEvent>) => {
             if (!isTapClick(event) || !propProxyTakesTap(event, t.bodyRadius)) return;
+            if (defersTap?.(event) === true) return;
             event.stopPropagation();
             onPropTapped(t.kind, t.index, null);
           }}

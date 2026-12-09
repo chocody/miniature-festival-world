@@ -2,7 +2,8 @@ import { Matrix4, type InstancedMesh } from "three";
 import { TAP_SHAKE_WIND } from "@/config/gimmicks.config";
 import type { ScenePartSpec } from "@/config/scene.config";
 import { findNudgeEntry, writeNudgeAt, type NudgeFrame, type NudgeState, type ObjectPool } from "@/core/effects";
-import { foliageSwayShearAt, type FoliageInstance, type FoliageOwnerRef, type FoliageSwayParams } from "@/core/world";
+import type { FoliageInstance, FoliageOwnerRef, FoliageSwayParams } from "@/core/world";
+import { foliageSwayShearAt } from "@/core/world/foliageSwayShear";
 import { composeInstanceMatrix } from "./instancing";
 
 /** Reused matrices of one swaying mesh (created once per component, never per frame). */
