@@ -6,11 +6,15 @@ import type { StarAssets } from "@/components/models/newYear/starAssets";
 import { LIGHT_PRESETS } from "@/config/look.config";
 import type { CustomizeViewControl } from "@/core/interaction";
 import { useDeviceStore } from "@/store/useDeviceStore";
+import { useWorldStore } from "@/store/useWorldStore";
 import { getSceneRenderSettings } from "../sceneRenderSettings";
+import { NEW_YEAR_HERO_POSE, NEW_YEAR_SHELL_POSE, type NewYearCameraPose } from "./newYearCamera";
+import type { NewYearEnvironmentAssets } from "./newYearEnvironmentMeshes";
 import { NEW_YEAR_HERO_OBJECT_NAME, NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
+import { NEW_YEAR_SCENE_OBJECT_NAMES } from "./newYearSceneNames";
 import { NewYearSceneViewport } from "./NewYearSceneViewport";
 
-const r3f = vi.hoisted(() => ({ camera: null as OrthographicCamera | null }));
+const r3f = vi.hoisted(() => ({ camera: null as OrthographicCamera | null, useFrame: vi.fn() }));
 vi.mock("@react-spring/three", () => {
   throw new Error("the New Year viewport must not use a spring");
 });
@@ -49,7 +53,7 @@ vi.mock("@react-three/fiber", async () => {
   }
   return {
     Canvas,
-    useFrame: noop,
+    useFrame: r3f.useFrame,
     useThree: (selector: (state: { invalidate: () => void }) => unknown) => selector({ invalidate: noop }),
   };
 });
@@ -69,15 +73,45 @@ vi.mock("@/components/models/newYear/starAssets", async (importOriginal) => {
 vi.mock("@/components/models/newYear/starDesignLoader", () => ({
   loadStarDesign: () => new Promise<never>(() => {}),
 }));
+const env = vi.hoisted(() => ({ assets: [] as NewYearEnvironmentAssets[] }));
+vi.mock("./newYearEnvironmentMeshes", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./newYearEnvironmentMeshes")>();
+  return {
+    ...actual,
+    createNewYearEnvironmentAssets: (...args: Parameters<typeof actual.createNewYearEnvironmentAssets>) => {
+      const a = actual.createNewYearEnvironmentAssets(...args);
+      // The jsdom markup writes `<primitive object>` as String(object): name each mesh so a test can find its primitive.
+      for (const o of [a.ground, a.ringPath, a.plinth, a.sculpture, a.skyGradient, a.backgroundStars]) o.toString = () => o.name;
+      env.assets.push(a);
+      return a;
+    },
+  };
+});
 
 const section = () => screen.getByRole("region", { name: NEW_YEAR_SCENE_SECTION_LABEL });
 const HERO = `primitive[name="${NEW_YEAR_HERO_OBJECT_NAME}"]`;
 
 beforeEach(() => {
   useDeviceStore.setState({ ...useDeviceStore.getInitialState(), profiled: true, webglAvailable: true, qualityTier: "HIGH" }, true);
+  useWorldStore.setState(useWorldStore.getInitialState(), true);
   created.assets.length = 0;
+  env.assets.length = 0;
   r3f.camera = null;
+  r3f.useFrame.mockClear();
 });
+
+const ENV_SELECTORS = Object.values(NEW_YEAR_SCENE_OBJECT_NAMES).map((name) => `primitive[object="${name}"]`);
+const envCount = (container: HTMLElement) => ENV_SELECTORS.filter((sel) => container.querySelectorAll(sel).length === 1).length;
+/** Camera position of a pose (target + distance·(0, sin φ, cos φ)). */
+function poseCamera(pose: NewYearCameraPose): [number, number, number] {
+  const phi = (pose.elevationDeg * Math.PI) / 180;
+  return [pose.target[0], pose.target[1] + pose.distance * Math.sin(phi), pose.target[2] + pose.distance * Math.cos(phi)];
+}
+function expectCameraAt(pose: NewYearCameraPose) {
+  const want = poseCamera(pose);
+  const got = r3f.camera!.position.toArray();
+  for (let i = 0; i < 3; i++) expect(got[i]).toBeCloseTo(want[i], 9);
+}
 afterEach(cleanup);
 
 describe("NewYearSceneViewport (MFW-140)", () => {
@@ -146,13 +180,66 @@ describe("NewYearSceneViewport (MFW-140)", () => {
     expect(canvas).toHaveAttribute("data-orthographic", "true");
   });
 
-  it("NV5 unmounting disposes the star assets' geometries and materials", () => {
+  it("NV5 unmounting disposes the star assets' and the environment's geometries and materials (MFW-135: + the environment)", () => {
     const { unmount } = render(<NewYearSceneViewport mode="CUSTOMIZE" heroDesign="star_sparkle_01" />);
     expect(created.assets.length).toBeGreaterThan(0);
     const assets = created.assets[created.assets.length - 1];
     const spies = [...assets.listGeometries(), ...assets.listMaterials()].map((o) => vi.spyOn(o, "dispose"));
     expect(spies.length).toBeGreaterThan(2);
+    expect(env.assets).toHaveLength(1);
+    const e = env.assets[0];
+    const envSpies = [...e.geometries, ...e.materials, e.sculpture, e.backgroundStars].map((o) => vi.spyOn(o, "dispose"));
     unmount();
     for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1);
+    for (const spy of envSpies) expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("NV6 the 6 environment primitives render in all three modes; the hero only in CUSTOMIZE", () => {
+    const { container, rerender } = render(<NewYearSceneViewport mode="CUSTOMIZE" />);
+    expect(envCount(container)).toBe(6);
+    expect(container.querySelectorAll(HERO)).toHaveLength(1);
+    for (const mode of ["WORLD_EXPLORE", "RITUAL_RELEASE"] as const) {
+      rerender(<NewYearSceneViewport mode={mode} />);
+      expect(envCount(container), mode).toBe(6);
+      expect(container.querySelectorAll(HERO), mode).toHaveLength(0);
+    }
+    expect(env.assets).toHaveLength(1);
+  });
+
+  it("NV7 the camera pose is HERO in CUSTOMIZE and SHELL elsewhere; a mode change re-applies it at once", () => {
+    const { rerender } = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    expect(section()).toHaveAttribute("data-camera-pose", "SHELL");
+    expectCameraAt(NEW_YEAR_SHELL_POSE);
+    rerender(<NewYearSceneViewport mode="CUSTOMIZE" />);
+    expect(section()).toHaveAttribute("data-camera-pose", "HERO");
+    expectCameraAt(NEW_YEAR_HERO_POSE);
+    rerender(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    expect(section()).toHaveAttribute("data-camera-pose", "SHELL");
+    expectCameraAt(NEW_YEAR_SHELL_POSE);
+  });
+
+  it("NV8 the sky follows the zone count: null → 1 (1-1), 6 → 4-6, 301 → 300; one environment set", () => {
+    const { rerender } = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    expect(section()).toHaveAttribute("data-sky-zone-count", "1");
+    expect(section()).toHaveAttribute("data-sky-window", "1-1");
+    act(() => useWorldStore.setState({ zoneCount: 6 }));
+    rerender(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    expect(section()).toHaveAttribute("data-sky-zone-count", "6");
+    expect(section()).toHaveAttribute("data-sky-window", "4-6");
+    act(() => useWorldStore.setState({ zoneCount: 301 }));
+    expect(section()).toHaveAttribute("data-sky-zone-count", "300");
+    expect(section()).toHaveAttribute("data-sky-window", "298-300");
+    expect(env.assets).toHaveLength(1);
+  });
+
+  it("NV9 WORLD_EXPLORE under reduced motion renders the same markup; no frame callback exists", () => {
+    const plain = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />).container.innerHTML;
+    cleanup();
+    useDeviceStore.setState({ reducedMotion: true });
+    const reduced = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />).container.innerHTML;
+    expect(reduced.replace(' data-reduced-motion="true"', "")).toBe(plain.replace(' data-reduced-motion="false"', ""));
+    expect(section()).toHaveAttribute("data-camera-pose", "SHELL");
+    expectCameraAt(NEW_YEAR_SHELL_POSE);
+    expect(r3f.useFrame).not.toHaveBeenCalled();
   });
 });

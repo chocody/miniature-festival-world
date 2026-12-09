@@ -370,3 +370,28 @@ export const CHRISTMAS_VILLAGE_RENDER_BUDGETS: Readonly<Record<RenderTier, Reado
     MEDIUM: Object.freeze({ maxDrawCalls: 11, maxTriangles: 9_800 }),
     LOW: Object.freeze({ maxDrawCalls: 8, maxTriangles: 5_600 }),
   });
+
+/** New Year environment detail per tier (MFW-135): rounded-box segments of the plinth and the "2027" bars, background stars per sky zone. */
+export interface NewYearEnvironmentTier {
+  readonly roundedSegments: number;
+  readonly backgroundStarsPerZone: number;
+}
+/** roundedSegments technical (LOW = the 108-triangle house-body box); backgroundStarsPerZone DRAFT art (owner reviews from the screenshots). */
+export const NEW_YEAR_ENVIRONMENT_TIERS: Readonly<Record<RenderTier, Readonly<NewYearEnvironmentTier>>> = Object.freeze({
+  HIGH: Object.freeze({ roundedSegments: 2, backgroundStarsPerZone: 36 }),
+  MEDIUM: Object.freeze({ roundedSegments: 2, backgroundStarsPerZone: 24 }),
+  LOW: Object.freeze({ roundedSegments: 1, backgroundStarsPerZone: 12 }),
+});
+
+/**
+ * New Year environment render budget per tier (MFW-135): plaza ground, ring path, plinth, the "2027" InstancedMesh, sky gradient
+ * and the background-star InstancedMesh. Main pass; lead guard; measured 5-zone worst case 7 588 / 7 108 / 2 788, rounded up to 100.
+ * Draw calls do not depend on the zone count; checked by newYearEnvironmentBudget.test.ts.
+ */
+export const NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS: Readonly<
+  Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>
+> = Object.freeze({
+  HIGH: Object.freeze({ maxDrawCalls: 6, maxTriangles: 7_600 }),
+  MEDIUM: Object.freeze({ maxDrawCalls: 6, maxTriangles: 7_200 }),
+  LOW: Object.freeze({ maxDrawCalls: 6, maxTriangles: 2_800 }),
+});

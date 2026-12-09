@@ -1,34 +1,43 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { useCallback, useEffect, useMemo, useRef, type JSX, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type JSX, type Ref } from "react";
 import { OrthographicCamera } from "three";
 import { SCENE_CAMERA_FAR, SCENE_CAMERA_NEAR, SCENE_CAMERA_ZOOM } from "@/config/camera.config";
-import { NEW_YEAR_HERO, NEW_YEAR_LIGHT_PRESET } from "@/config/events/newYear.hero.config";
-import { LIGHT_PRESETS } from "@/config/look.config";
+import { NEW_YEAR_LIGHT_PRESET, NEW_YEAR_LIGHT_PRESETS } from "@/config/events/newYear.look.config";
+import { NEW_YEAR_SKY_BACKDROP } from "@/config/events/newYear.scene.config";
+import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { STAR_DEFAULT_DESIGN, type StarDesignId } from "@/config/starDesigns.config";
+import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
 import type { CustomizeViewControl, InteractionAction, InteractionMode } from "@/core/interaction";
 import { getCanvasDprRange } from "@/core/performance/renderPixelRatio";
+import { skyBackdropLayout, skyRenderZoneCount } from "@/core/world/skyBackdrop";
 import { useDeviceStore } from "@/store/useDeviceStore";
+import { useWorldStore } from "@/store/useWorldStore";
 import { SceneLightRig } from "../SceneLightRig";
 import { CANVAS_GL_OPTIONS } from "../sceneLook";
 import { getSceneRenderSettings } from "../sceneRenderSettings";
 import { useHeroPointerInput } from "../useHeroPointerInput";
 import { useHeroView } from "../useHeroView";
+import { NewYearEnvironment } from "./NewYearEnvironment";
 import { NewYearHeroStar } from "./NewYearHeroStar";
-import { applyNewYearCameraFraming, NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
+import { applyNewYearCameraPose, newYearCameraPose, NEW_YEAR_SHELL_POSE } from "./newYearCamera";
+import { NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
 
 /*
- * MFW-140 interim shell: the New Year 3D viewport, its own lazy chunk (FlowRoot). It is a night-coloured orthographic canvas with only
- * the customizer hero (story 17-10 adds the plaza, sculpture and sky around the same hero). It never imports the river scene
- * (canvas3d/index.tsx), the Loy Krathong or Christmas modules, the world stores or the zone streaming
- * (tests/unit/new-year-scene-import-graph.test.ts). New Year is night only (N6): the light preset is fixed, never read from the store.
+ * The New Year 3D viewport, its own lazy chunk (FlowRoot; MFW-140). MFW-135 (story 17-10): a static night scene shell — the
+ * snow-free plaza, the clay "2027" on its plinth and the sky backdrop over the streamed zone window (placed by the 17-4 model) — in
+ * every mode, plus the customizer hero in CUSTOMIZE. Two static camera poses (HERO in CUSTOMIZE, SHELL elsewhere; an instant cut, so
+ * reduced motion needs no branch); the sky camera rig is 17-12. It reuses the shared shell helpers (SceneLightRig, sceneLook,
+ * sceneRenderSettings, geometry, viewportFraming, renderPixelRatio) and never imports the river scene (canvas3d/index.tsx), the Loy
+ * Krathong or Christmas scenes, models or configs, or the `@/core/world` barrel (tests/unit/new-year-scene-import-graph.test.ts).
+ * New Year is night only (N6): the light preset is fixed, never read from the store.
  */
 
 /** Stable `<Canvas camera>` options (module level: a re-render never re-applies them). */
 const NEW_YEAR_CANVAS_CAMERA = Object.freeze({
-  position: [0, 0, NEW_YEAR_HERO.cameraDistance] as [number, number, number],
+  position: [0, 0, NEW_YEAR_SHELL_POSE.distance] as [number, number, number],
   zoom: SCENE_CAMERA_ZOOM,
   near: SCENE_CAMERA_NEAR,
   far: SCENE_CAMERA_FAR,
@@ -48,11 +57,19 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
   const qualityTier = useDeviceStore((s) => s.qualityTier);
   const reducedMotion = useDeviceStore((s) => s.reducedMotion);
   const sceneShown = profiled && webglAvailable;
+  // The newest zone is the focus until 17-12 adds the sky camera.
+  const skyZones = skyRenderZoneCount(NEW_YEAR_SKY, useWorldStore((s) => s.zoneCount));
+  const skyLayout = useMemo(
+    () => skyBackdropLayout(NEW_YEAR_SKY, NEW_YEAR_SKY_BACKDROP, skyZones, skyZones, ZONE_STREAM_LOAD_RADIUS),
+    [skyZones],
+  );
+  const pose = newYearCameraPose(mode);
+  const poseRef = useRef(pose);
 
   const sectionRef = useRef<HTMLElement>(null);
   const cameraRef = useRef<OrthographicCamera | null>(null);
   const invalidateRef = useRef<(() => void) | null>(null);
-  const framedZoomRef = useRef(SCENE_CAMERA_ZOOM);
+  const lastBoxRef = useRef<{ width: number; height: number } | null>(null);
 
   const hero = useHeroView(mode, viewControlRef);
   const heroAction = hero.handleAction;
@@ -66,29 +83,36 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
   );
   const pointer = useHeroPointerInput(mode, onAction);
 
+  // The framed zoom of the current pose for the last observed size; applied imperatively, never through React state.
   const reframe = useCallback(() => {
+    const p = poseRef.current;
+    const zoom = lastBoxRef.current ? getFramedCameraZoom(lastBoxRef.current, p.frameViewSize) : SCENE_CAMERA_ZOOM;
+    const el = sectionRef.current;
+    if (el) el.dataset.cameraZoom = String(zoom); // direct DOM write: no React re-render per resize (e2e hook)
     const camera = cameraRef.current;
     if (!camera) return;
-    applyNewYearCameraFraming(camera, framedZoomRef.current);
+    applyNewYearCameraPose(camera, p, zoom);
     invalidateRef.current?.();
   }, []);
 
-  // The framed zoom follows the viewport size; applied imperatively, never through React state.
   useEffect(() => {
     const el = sectionRef.current;
     if (!sceneShown || !el || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver((entries) => {
       const box = entries[entries.length - 1]?.contentRect;
       if (!box) return;
-      const next = getFramedCameraZoom({ width: box.width, height: box.height }, NEW_YEAR_HERO.frameViewSize);
-      el.dataset.cameraZoom = String(next); // direct DOM write: no React re-render per resize (e2e hook)
-      if (next === framedZoomRef.current) return;
-      framedZoomRef.current = next;
+      lastBoxRef.current = { width: box.width, height: box.height };
       reframe();
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, [sceneShown, reframe]);
+
+  // A mode change is an instant cut to the other pose.
+  useLayoutEffect(() => {
+    poseRef.current = pose;
+    reframe();
+  }, [pose, reframe]);
 
   const canvasDpr = useMemo(
     () => (sceneShown ? getCanvasDprRange(qualityTier, typeof screen === "undefined" ? 0 : screen.width * screen.height) : null),
@@ -104,12 +128,15 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
       ref={sectionRef}
       aria-label={NEW_YEAR_SCENE_SECTION_LABEL}
       className="relative h-full w-full touch-none select-none overflow-hidden"
-      style={{ backgroundColor: LIGHT_PRESETS[NEW_YEAR_LIGHT_PRESET].background }}
+      style={{ backgroundColor: NEW_YEAR_LIGHT_PRESETS[NEW_YEAR_LIGHT_PRESET].background }}
       data-new-year-scene=""
       data-quality-tier={qualityTier}
       data-light-preset={NEW_YEAR_LIGHT_PRESET}
       data-reduced-motion={reducedMotion ? "true" : "false"}
       data-interaction-mode={mode ?? undefined}
+      data-camera-pose={pose.id}
+      data-sky-zone-count={skyZones}
+      data-sky-window={`${skyLayout.firstZone}-${skyLayout.lastZone}`}
       onPointerDown={pointer.onPointerDown}
       onPointerMove={pointer.onPointerMove}
       onPointerUp={pointer.onPointerUp}
@@ -134,8 +161,9 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
           preset={NEW_YEAR_LIGHT_PRESET}
           shadows={settings.shadows}
           shadowMapSizePx={settings.shadowMapSizePx}
-          presets={LIGHT_PRESETS}
+          presets={NEW_YEAR_LIGHT_PRESETS}
         />
+        <NewYearEnvironment tier={qualityTier} shadows={settings.shadows} layout={skyLayout} />
         {mode === "CUSTOMIZE" && <NewYearHeroStar design={heroDesign ?? STAR_DEFAULT_DESIGN} control={hero.control} />}
       </Canvas>
     </section>

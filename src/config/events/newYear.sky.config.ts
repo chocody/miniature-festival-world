@@ -48,8 +48,8 @@ export const SKY_ZONE_HEIGHT = 5.625;
 /** World Y between the bottoms of zone n+1 and zone n; rows tile with no gap. DRAFT (lead): the owner reviews it from the 17.13 screenshots (open questions 84 / 85). */
 export const SKY_ROW_PITCH = SKY_ZONE_HEIGHT;
 
-/** Bottom edge of the newest zone. DRAFT placeholder (lead; 17.10 retunes it to just above the sculpture top): the owner reviews it from the 17.13 screenshots (open questions 84 / 85). */
-export const SKY_BASE_Y = 3;
+/** Bottom edge of the newest zone (5/8). DRAFT, retuned in MFW-135: the newest zone shows just above the sculpture (NCAM4); the owner reviews it from the 17.13 screenshots (open questions 84 / 85). */
+export const SKY_BASE_Y = 0.625;
 
 /** Zone rects are centred on this x (the sculpture). DRAFT (plan): the owner reviews it from the 17.13 screenshots (open questions 84 / 85). */
 export const SKY_CENTER_X = 0;

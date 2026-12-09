@@ -45,8 +45,8 @@ describe("constellation sky model (MFW-129)", () => {
     });
     expect(skyZoneRect(TINY, 1, 2).origin.y).toBe(3);
     expect(skyZoneRect(TINY, 1, 3).origin.y).toBe(5);
-    expect(skyZoneRect(NEW_YEAR_SKY, 7, 7).origin).toEqual({ x: -3.1, y: 3, z: -4 });
-    expect(skyZoneRect(NEW_YEAR_SKY, 1, 7).origin.y).toBe(36.75);
+    expect(skyZoneRect(NEW_YEAR_SKY, 7, 7).origin).toEqual({ x: -3.1, y: 0.625, z: -4 });
+    expect(skyZoneRect(NEW_YEAR_SKY, 1, 7).origin.y).toBe(34.375);
   });
 
   it("SK2 skyZoneRect throws RangeError for an out-of-range N or n", () => {
