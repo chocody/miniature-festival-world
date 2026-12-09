@@ -8,6 +8,7 @@ import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { ORNAMENT_DESIGN_BODY_MATERIAL } from "@/config/ornamentModels.config";
 import type { QualityTier } from "@/config/performance.config";
 import { cylindricalSurfaceNormal } from "@/core/coordinates/CylindricalCoord";
+import { createHangMotionFrame, type HangMotionFrame } from "@/core/effects/treeHangMotion";
 import { bandHeight, slotsOfBand, treeCoordToWorld, treeSlotKey, treeTierGeometry } from "@/core/world/growingTree";
 import type { OrnamentAssets } from "@/components/models/christmas/ornamentAssets";
 import type { OrnamentDesignLoad } from "@/components/models/christmas/ornamentDesignLoader";
@@ -178,5 +179,61 @@ describe("ChristmasHangMesh (MFW-107)", () => {
     expect(() => act(() => ref.current!.show(slotsOfBand(TREE, 4)[0]))).not.toThrow();
     expect(mesh().count).toBe(0);
     expect(mesh().userData[HANG_SLOT_USERDATA_KEY]).toBeUndefined();
+  });
+});
+
+describe("ChristmasHangMesh motion (MFW-108)", () => {
+  const frame = (patch: Partial<HangMotionFrame> = {}): HangMotionFrame => ({ ...createHangMotionFrame(), ...patch });
+  const hookOf = () => readOrnamentGlb(DESIGN, ORNAMENT_TIERS.HIGH.lod).hook!;
+  const matrix = () => Array.from(mesh().instanceMatrix.array.slice(0, 16));
+
+  it("HM6 a zero frame = the show matrix; out d → hook at P + n·d; setMotion(null) → the rest matrix", async () => {
+    const { ref } = await mount(3);
+    const slot = slotsOfBand(TREE, 3)[4];
+    act(() => ref.current!.show(slot));
+    const rest = matrix();
+    act(() => ref.current!.setMotion(frame({ animating: true })));
+    expect(matrix()).toEqual(rest);
+    const d = 0.6;
+    act(() => ref.current!.setMotion(frame({ out: d, animating: true })));
+    const p = treeCoordToWorld(TREE, slot, 3);
+    const n = cylindricalSurfaceNormal(slot, treeTierGeometry(TREE, slot.tierId, 3));
+    const got = apply(mesh().instanceMatrix.array, hookOf());
+    expect(Math.abs(got.x - (p.x + n.x * d))).toBeLessThanOrEqual(1e-5);
+    expect(Math.abs(got.y - (p.y + n.y * d))).toBeLessThanOrEqual(1e-5);
+    expect(Math.abs(got.z - (p.z + n.z * d))).toBeLessThanOrEqual(1e-5);
+    act(() => ref.current!.setMotion(null));
+    expect(matrix()).toEqual(rest);
+  });
+
+  it("HM7 slotPointInto writes the shown slot's hook point; hidden → false, out untouched", async () => {
+    const { ref } = await mount(3);
+    const out = { x: 7, y: 7, z: 7 };
+    expect(ref.current!.slotPointInto(out)).toBe(false);
+    expect(out).toEqual({ x: 7, y: 7, z: 7 });
+    const slot = slotsOfBand(TREE, 3)[2];
+    act(() => ref.current!.show(slot));
+    expect(ref.current!.slotPointInto(out)).toBe(true);
+    const p = treeCoordToWorld(TREE, slot, 3);
+    expect(Math.abs(out.x - p.x)).toBeLessThanOrEqual(1e-9);
+    expect(Math.abs(out.y - p.y)).toBeLessThanOrEqual(1e-9);
+    expect(Math.abs(out.z - p.z)).toBeLessThanOrEqual(1e-9);
+    act(() => ref.current!.show(null));
+    const kept = { ...out };
+    expect(ref.current!.slotPointInto(out)).toBe(false);
+    expect(out).toEqual(kept);
+  });
+
+  it("HM8 show(slot) again during a flight frame keeps the offset (no pop)", async () => {
+    const { ref } = await mount(3);
+    const slot = slotsOfBand(TREE, 3)[4];
+    act(() => ref.current!.show(slot));
+    const flight = frame({ out: 1.5, up: -0.75, animating: true });
+    act(() => ref.current!.setMotion(flight));
+    const posed = matrix();
+    act(() => ref.current!.show({ ...slot }));
+    expect(matrix()).toEqual(posed);
+    act(() => ref.current!.setMotion(null));
+    expect(matrix()).not.toEqual(posed);
   });
 });
