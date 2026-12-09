@@ -138,4 +138,19 @@ describe("christmas scene import graph (MFW-100)", () => {
     expect(valueSpecifiers(readFileSync(path.join(ROOT, HOUSE_MODEL), "utf8"))).toEqual([]);
     expect(files).not.toContain("src/core/world/riverEnvironment.ts");
   });
+
+  it("IG7 the snowfall and its mote pieces are in the walk; the river's ambient life is not (MFW-123)", () => {
+    const files = [...reachable(ENTRY)].map(rel);
+    for (const f of [
+      "src/components/canvas3d/christmas/ChristmasSnow.tsx",
+      "src/components/canvas3d/christmas/christmasSnowMeshes.ts",
+      "src/core/world/snowfall.ts",
+      "src/core/world/moteFan.ts",
+      "src/components/canvas3d/blobShadowMeshes.ts",
+      "src/components/canvas3d/idleRedraw.ts",
+    ]) {
+      expect(files).toContain(f);
+    }
+    for (const f of ["src/core/world/ambientLife.ts", "src/components/canvas3d/ambientMeshes.ts"]) expect(files).not.toContain(f);
+  });
 });

@@ -247,4 +247,14 @@ describe("instancing audit (backlog 8.2)", () => {
     }
     expect(curves).not.toMatch(/buildHouseSmokeOrigins|buildTreeLeafAnchors/); // anchors are built once, outside the curves
   });
+
+  it("IA-SNOW: the MFW-123 snow writers allocate nothing and the component has no useFrame", () => {
+    const frame = functionSource(read("src/core/world/snowfall.ts"), "snowFlakeFrameInto");
+    const writer = functionSource(read("src/components/canvas3d/christmas/christmasSnowMeshes.ts"), "writeSnowInstances");
+    for (const body of [frame, writer]) {
+      expect(body).not.toMatch(ALLOCATION);
+      expect(body).not.toMatch(RANGE_ALLOCATION);
+    }
+    expect(read("src/components/canvas3d/christmas/ChristmasSnow.tsx")).not.toContain("useFrame(");
+  });
 });

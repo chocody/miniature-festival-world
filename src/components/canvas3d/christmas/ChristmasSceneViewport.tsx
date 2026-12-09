@@ -34,6 +34,7 @@ import { CHRISTMAS_CAMERA_OFFSET } from "./christmasCamera";
 import { ChristmasHangMesh, type ChristmasHangMeshHandle } from "./ChristmasHangMesh";
 import { ChristmasHangMotion, type HangFrameTick } from "./ChristmasHangMotion";
 import { ChristmasHeroOrnament } from "./ChristmasHeroOrnament";
+import { ChristmasSnow, type SnowFrameTick } from "./ChristmasSnow"; // MFW-123
 import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
 import { ChristmasTreeScene } from "./ChristmasTreeScene";
 import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
@@ -141,11 +142,13 @@ export function ChristmasSceneViewport({
   const findMy = useChristmasFindMy({ mode, sceneShown, flyToTreeSlot: cam.flyToTreeSlot });
   const ornamentTickRef = useRef<OrnamentFrameTick | null>(null);
   const hangTickRef = useRef<HangFrameTick | null>(null); // MFW-108
+  const snowTickRef = useRef<SnowFrameTick | null>(null); // MFW-123
   // Both ticks run every frame (no short-circuit); either asks for another frame.
   const onRigFrame = useCallback((nowMs: number, flying: boolean) => {
     const a = ornamentTickRef.current?.(nowMs, flying) ?? false;
     const b = hangTickRef.current?.(nowMs) ?? false;
-    return a || b;
+    const s = snowTickRef.current?.(nowMs) ?? false; // MFW-123
+    return a || b || s;
   }, []);
   const ornamentMark = useMemo<ChristmasOrnamentMarkProps>(
     () => ({ markedId: findMy.markedId, requestId: findMy.requestId, tickRef: ornamentTickRef }),
@@ -344,6 +347,8 @@ export function ChristmasSceneViewport({
           {/* MFW-108: the hang flight / swing / sparkle (always mounted: its pools and mesh live per canvas and tier). */}
           <ChristmasHangMotion mode={mode} bandCount={bandCount} meshRef={hangMeshRef} tickRef={hangTickRef} sectionRef={sectionRef} />
         </ChristmasTreeScene>
+        {/* MFW-123: the snowfall at the Canvas root, not in the rise group (the ground never moves). */}
+        <ChristmasSnow mode={mode} visible={layout.baseMounted} lightPreset={lightPreset} tickRef={snowTickRef} sectionRef={sectionRef} />
         {mode === "CUSTOMIZE" && <ChristmasHeroOrnament design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} focusY={focusY} control={hero.control} />}
       </Canvas>
     </section>

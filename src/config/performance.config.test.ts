@@ -8,6 +8,7 @@ import {
   FALLING_LEAVES_PER_TAP,
   FIREWORK_SPARKS_PER_BURST,
   SPARKLE_PARTICLES_PER_BURST,
+  CHRISTMAS_SNOW_TIERS,
   ENVIRONMENT_RENDER_BUDGETS,
   KRATHONG_RIPPLE_MAX_TRIANGLES,
   LIVING_WORLD_RENDER_BUDGETS,
@@ -231,5 +232,19 @@ describe("living world per tier (lead decision, MFW-50)", () => {
       expect(LIVING_WORLD_RENDER_BUDGETS[tier].maxDrawCalls).toBeGreaterThan(0);
       expect(LIVING_WORLD_RENDER_BUDGETS[tier].maxTriangles).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("christmas snow tiers (MFW-123)", () => {
+  it("PC-SNOW none on LOW, counts positive and descending, intervals from the living world", () => {
+    expect(CHRISTMAS_SNOW_TIERS.LOW).toEqual({ flakeCount: 0, idleRedrawIntervalMs: null });
+    expect(CHRISTMAS_SNOW_TIERS.HIGH.flakeCount).toBeGreaterThanOrEqual(CHRISTMAS_SNOW_TIERS.MEDIUM.flakeCount);
+    expect(CHRISTMAS_SNOW_TIERS.MEDIUM.flakeCount).toBeGreaterThan(0);
+    for (const tier of QUALITY_TIERS) expect(Number.isInteger(CHRISTMAS_SNOW_TIERS[tier].flakeCount)).toBe(true);
+    for (const tier of ["HIGH", "MEDIUM"] as const) {
+      expect(CHRISTMAS_SNOW_TIERS[tier].idleRedrawIntervalMs).toBe(LIVING_WORLD_TIERS[tier].idleRedrawIntervalMs);
+    }
+    expect(Object.isFrozen(CHRISTMAS_SNOW_TIERS)).toBe(true);
+    for (const tier of QUALITY_TIERS) expect(Object.isFrozen(CHRISTMAS_SNOW_TIERS[tier])).toBe(true);
   });
 });
