@@ -84,6 +84,14 @@ const spring = vi.hoisted(() => ({
 }));
 vi.mock("@react-spring/three", () => ({ useSpring: () => [spring.springs, spring.api] }));
 
+// MFW-109: a spy around the real startTreeRise (the real implementation still runs).
+const rise = vi.hoisted(() => ({ start: vi.fn() }));
+vi.mock("@/core/camera/treeGrowth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/core/camera/treeGrowth")>();
+  rise.start.mockImplementation(actual.startTreeRise);
+  return { ...actual, startTreeRise: rise.start };
+});
+
 const created = vi.hoisted(() => ({ assets: [] as ChristmasTreeAssets[] }));
 vi.mock("./christmasTreeMeshes", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./christmasTreeMeshes")>();
@@ -124,6 +132,7 @@ function expectCameraAtHero(focusY: number) {
 beforeEach(() => {
   useDeviceStore.setState({ ...useDeviceStore.getInitialState(), profiled: true, webglAvailable: true, qualityTier: "HIGH" }, true);
   useWorldStore.setState({ ...INITIAL_WORLD_STATE }, true);
+  rise.start.mockClear();
   pagination.setStreamRadius.mockClear();
   pagination.setCurrentStretch.mockClear();
   pagination.unregisterTravel.mockClear();
@@ -837,5 +846,48 @@ describe("ChristmasSceneViewport hang mode (MFW-107)", () => {
     expect(container.querySelectorAll(HANG_MESH)).toHaveLength(1);
     expect(Math.abs(camera().position.y - y)).toBeLessThanOrEqual(EPS);
     expect(pagination.setCurrentStretch).not.toHaveBeenCalledWith(3);
+  });
+
+  /** MFW-109 own save: the hang band moves to 4 first (virtual), then the store catches up, then the hand-off. */
+  function ownSaveToBand4() {
+    const view = mount();
+    const landing = slotsOfBand(CHRISTMAS_TREE, 3)[0];
+    const moved = slotsOfBand(CHRISTMAS_TREE, 4)[0];
+    const d = (e: RitualEvent) => act(() => useUIStore.getState().dispatchRitual(e));
+    d({ type: "RELEASE_STARTED", attempt: 1, origin: { kind: "hang", candidate: landing } });
+    d({ type: "LANDING_RESOLVED", attempt: 1, landing, collided: false });
+    d({ type: "SAVED", attempt: 1, saved: savedOn(moved, 4) });
+    act(() => useWorldStore.setState({ zoneCount: 4 }));
+    act(() => useWorldStore.setState({ currentZoneId: 4, currentStretchIndex: 4 }));
+    const y = camera().position.y;
+    const starts = (spring.api.start as ReturnType<typeof vi.fn>).mock.calls.length;
+    view.rerender(<ChristmasSceneViewport mode="WORLD_EXPLORE" hangGhostRef={view.ghost} />);
+    return { ...view, y, starts };
+  }
+
+  it("CG7 (MFW-109 own save) a save moved to band 4 while hanging on band 3, then the store catches up: one rise, and the world keeps band 4 and the own ornament", () => {
+    const { el, container, y, starts } = ownSaveToBand4();
+    expect(el).toHaveAttribute("data-tree-band-count", "4");
+    expect(el).toHaveAttribute("data-tree-current-band", "4");
+    expect(el).not.toHaveAttribute("data-hang-band");
+    expect(container.querySelectorAll(HANG_MESH)).toHaveLength(1);
+    expect(Math.abs(camera().position.y - y)).toBeLessThanOrEqual(EPS);
+    expect((spring.api.start as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(starts);
+    expect(rise.start).toHaveBeenCalledTimes(1);
+    expect(rise.start.mock.calls[0][1]).toBeGreaterThan(0);
+    expect(pagination.setCurrentStretch).not.toHaveBeenCalledWith(3);
+  });
+
+  it("CG8 (F) reduced motion: the same steps; one growth with no rise offset, the camera on band 4's focus at once; a later band change to 3 keeps 4 bands", () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    const { el, container } = ownSaveToBand4();
+    expect(rise.start).toHaveBeenCalledTimes(1);
+    expect(rise.start.mock.calls[0][3]).toBe(true);
+    expect(spring.api.start).not.toHaveBeenCalled();
+    expect(Math.abs(camera().position.y - (focusYOf(4, 4) + CHRISTMAS_CAMERA_OFFSET[1]))).toBeLessThanOrEqual(EPS);
+    act(() => useWorldStore.setState({ currentZoneId: 3, currentStretchIndex: 3 }));
+    expect(el).toHaveAttribute("data-tree-band-count", "4");
+    expect(container.querySelectorAll(HANG_MESH)).toHaveLength(1);
+    expect(rise.start).toHaveBeenCalledTimes(1);
   });
 });

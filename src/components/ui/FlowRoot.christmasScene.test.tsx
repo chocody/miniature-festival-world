@@ -9,6 +9,7 @@ const zones = vi.hoisted(() => ({
   enterWorld: vi.fn(async () => "loaded"),
   leaveWorld: vi.fn(),
   loadZone: vi.fn(async () => "loaded"),
+  noteOwnSave: vi.fn(),
   retry: vi.fn(async () => "loaded"),
   setStreamRadius: vi.fn(),
   jumpBy: vi.fn(),
