@@ -269,6 +269,77 @@ describe("zonePagination linear topology (MFW-99)", () => {
     expect(store.getState().stretchAnchor).toEqual(ANCHOR);
   });
 
+  it("LP13 noteOwnSave raises zoneCount to the saved band and streams it", async () => {
+    const f = makeFetch({ zoneCount: 12, sizes: sizes(13) });
+    const { store, p } = setup(f);
+    p.setStreamRadius(2);
+    await p.enterWorld(EVENT);
+    await flush();
+    expect(store.getState()).toMatchObject({ zoneCount: 12, currentZoneId: 12 });
+    p.noteOwnSave(EVENT, 13);
+    expect(store.getState()).toMatchObject({ zoneCount: 13, currentZoneId: 12, currentStretchIndex: 12 });
+    await flush();
+    await flush();
+    expect(creations(f)).toContain("13");
+    expect(keys(store.getState())).toContain(13);
+  });
+
+  it("LP14 a directory refresh never lowers zoneCount below the own saved band", async () => {
+    const f = makeFetch({ zoneCount: 12, sizes: sizes(12) });
+    const { store, p } = setup(f);
+    p.setStreamRadius(2);
+    await p.enterWorld(EVENT);
+    await flush();
+    p.noteOwnSave(EVENT, 13);
+    p.setCurrentStretch(11);
+    await flush();
+    await flush();
+    expect(store.getState().zoneCount).toBe(13);
+    expect(await p.loadZone(13)).toBe("loaded");
+    expect(store.getState()).toMatchObject({ zoneCount: 13, currentZoneId: 13 });
+    const before = store.getState();
+    p.noteOwnSave(EVENT, 5);
+    expect(store.getState()).toBe(before);
+    f.state.count = 14;
+    p.setCurrentStretch(12);
+    await flush();
+    await flush();
+    expect(store.getState().zoneCount).toBe(14);
+  });
+
+  it("LP15 noteOwnSave is ignored before enterWorld, for another event, for invalid ids and in ring; the floor ends with the session", async () => {
+    const f = makeFetch({ zoneCount: 3, sizes: sizes(3) });
+    const { store, p } = setup(f);
+    p.noteOwnSave(EVENT, 4);
+    expect(store.getState()).toEqual(INITIAL_WORLD_STATE);
+    expect(f.calls).toHaveLength(0);
+    await p.enterWorld(EVENT);
+    await flush();
+    const before = store.getState();
+    const calls = f.calls.length;
+    p.noteOwnSave("christmas", 4);
+    for (const x of [0, -1, 1.5, Number.NaN]) p.noteOwnSave(EVENT, x);
+    expect(store.getState()).toBe(before);
+    expect(f.calls).toHaveLength(calls);
+    p.noteOwnSave(EVENT, 4);
+    expect(store.getState().zoneCount).toBe(4);
+    p.leaveWorld();
+    await p.enterWorld(EVENT);
+    await flush();
+    expect(store.getState().zoneCount).toBe(3);
+
+    const g = makeFetch({ zoneCount: 3, sizes: sizes(3) });
+    const ringStore = fakeStore();
+    const ring = createZonePagination({ fetch: g.impl, store: ringStore, topology: "ring" });
+    await ring.enterWorld(EVENT);
+    await flush();
+    const ringBefore = ringStore.getState();
+    const ringCalls = g.calls.length;
+    ring.noteOwnSave(EVENT, 4);
+    expect(ringStore.getState()).toBe(ringBefore);
+    expect(g.calls).toHaveLength(ringCalls);
+  });
+
   it("LP12 ring stays the default; unknown topology throws", async () => {
     async function run(extra: ZonePaginationOptions) {
       const f = makeFetch({ zoneCount: 3, sizes: { 1: 1, 2: 2, 3: 3 } });
