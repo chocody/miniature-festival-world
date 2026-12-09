@@ -36,12 +36,11 @@ describe("useServerClock", () => {
 
   it("UC3 all failures stay at 0, unsynced", async () => {
     const f = vi.fn(async () => fail());
-    renderHook(() => useServerClock({ fetch: f as unknown as typeof fetch }));
+    const { result } = renderHook(() => useServerClock({ fetch: f as unknown as typeof fetch }));
     await waitFor(() => expect(f).toHaveBeenCalledTimes(3));
     await act(async () => {
       await Promise.resolve();
     });
-    const { result } = renderHook(() => useServerClock({ fetch: f as unknown as typeof fetch }));
     expect(result.current).toEqual({ offsetMs: 0, synced: false });
   });
 

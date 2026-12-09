@@ -23,10 +23,14 @@ describe("resolveCountdownTargetMs", () => {
     expect(resolve({ [ENV]: "   " })).toBe(REAL);
   });
   it("CT5 invalid values fail to the real target; padding is trimmed", () => {
-    for (const bad of ["tomorrow", "2026-12-10", "2026-12-10T21:00:00", "1765375200000", "2026-13-40T99:00:00Z"]) {
+    for (const bad of ["tomorrow", "2026-12-10", "2026-12-10T21:00:00", "1765375200000", "2026-13-40T99:00:00Z", "2026-02-31T00:00:00Z", "2026-12-10T24:00:00+07:00"]) {
       expect(resolve({ [ENV]: bad }), bad).toBe(REAL);
     }
     expect(resolve({ [ENV]: `  ${OVERRIDE}  ` })).toBe(Date.parse(OVERRIDE));
+  });
+  it("CT5b a valid +07:00 value passes", () => {
+    expect(resolve({ [ENV]: "2026-12-10T23:59:59.250+07:00" })).toBe(Date.parse("2026-12-10T23:59:59.250+07:00"));
+    expect(resolve({ [ENV]: "2028-02-29T00:00:00Z" })).toBe(Date.parse("2028-02-29T00:00:00Z"));
   });
   it("CT6 no VERCEL_ENV honours the override", () => {
     expect(resolve({ [ENV]: OVERRIDE })).toBe(Date.parse(OVERRIDE));
