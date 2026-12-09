@@ -88,7 +88,7 @@ before MFW-89):
 | `e2e (1/2)` | 331–387 s (setup steps, checkout to playwright install, take 25–53 s of each) |
 | `e2e (2/2)` | 222–330 s (same setup cost) |
 | `e2e (christmas)` | (a) local: measured by the serialized verify (both projects in one `pnpm e2e`); (b) CI job time: 60 s (run 46063090596 on e6765ab, first PR run) |
-| `e2e (new-year)` | (a) local: `5 passed (30.2s)` (`pnpm e2e tests/e2e/new-year-smoke.spec.ts tests/e2e/christmas-smoke.spec.ts`, all three servers, after the build, 2026-12-04); (b) CI job time: recorded from the first PR run |
+| `e2e (new-year)` | (a) local: `5 passed (30.2s)` (`pnpm e2e tests/e2e/new-year-smoke.spec.ts tests/e2e/christmas-smoke.spec.ts`, all three servers, after the build, 2026-12-04); (b) CI job time: 70 s (run 48348153102 on 75d4f60, first PR run) |
 
 Workflow wall time is about 5.5–6.5 min, bounded by the slowest Loy shard. Expected impact of the New Year shard: it
 runs in parallel, so wall time stays bounded by the slowest Loy shard; runner minutes go up by about one job; every e2e job
