@@ -104,7 +104,11 @@ export function stretchIndexWithHysteresis(
 }
 
 /** out = s·T. Non-safe-integer s → RangeError. Allocation-free. */
-export function stretchOffsetInto(frame: EndlessRiverFrame, stretchIndex: number, out: MutableXZ): MutableXZ {
+export function stretchOffsetInto(
+  frame: Pick<EndlessRiverFrame, "periodX" | "periodZ">,
+  stretchIndex: number,
+  out: MutableXZ,
+): MutableXZ {
   if (!Number.isSafeInteger(stretchIndex)) throw new RangeError("stretch index must be a safe integer");
   out.x = stretchIndex * frame.periodX;
   out.z = stretchIndex * frame.periodZ;

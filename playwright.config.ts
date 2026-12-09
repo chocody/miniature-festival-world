@@ -11,13 +11,14 @@ export interface E2eEventProject {
   readonly testMatch: string | null;
 }
 
-/** Row 0 is the Loy suite and owns the build; add a festival by appending a row (17.3: new-year). */
+/** Row 0 is the Loy suite and owns the build; add a festival by appending a row. */
 export const E2E_EVENT_PROJECTS: readonly E2eEventProject[] = [
   { name: "chromium", eventId: "loy_krathong", testMatch: null },
   { name: "christmas", eventId: "christmas", testMatch: "christmas-*.spec.ts" },
+  { name: "new-year", eventId: "new_year", testMatch: "new-year-*.spec.ts" },
 ];
 
-/** Port of row i = E2E port + i × stride (3100 → 3200). Clear of the QA ports 3150–3199 (loop-ticket). */
+/** Port of row i = E2E port + i × stride (3100 → 3200 → 3300). Clear of the QA ports 3150–3199 (loop-ticket). */
 export const E2E_PROJECT_PORT_STRIDE = 100;
 export const E2E_WEB_SERVER_TIMEOUT_MS = 240_000;
 

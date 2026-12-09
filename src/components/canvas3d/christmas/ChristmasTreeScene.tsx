@@ -7,11 +7,13 @@ import { CHRISTMAS_GIFT_PILE_RESERVATION, CHRISTMAS_TREE_LOOK } from "@/config/e
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { trunkBasePropAnchor, type GrowingTreeLayout } from "@/core/world/growingTreeLayout";
 import { ChristmasVillage } from "@/components/models/christmas/ChristmasVillage";
+import type { ChristmasPineMeshRefs } from "@/components/models/christmas/christmasVillageTaps";
 import { CHRISTMAS_SCENE_OBJECT_NAMES } from "./christmasSceneNames";
 import { applyChristmasTreeLayout, applyChristmasTreeShadows, createChristmasTreeAssets } from "./christmasTreeMeshes";
 import { ChristmasOrnaments } from "./ChristmasOrnaments";
 import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
 import type { ChristmasOrnamentMarkProps } from "./ornamentMark";
+import type { ChristmasPlazaTapHandlers } from "./plazaTaps";
 
 const GIFT_PILE_ANCHOR = trunkBasePropAnchor(CHRISTMAS_TREE, CHRISTMAS_TREE_LOOK.trunkRadius, CHRISTMAS_GIFT_PILE_RESERVATION);
 /** Reserved gift-pile anchor (the L16 prop-placement card puts the prop in it); never moves when the tree grows. */
@@ -33,6 +35,8 @@ export function ChristmasTreeScene({
   riseGroupRef,
   children,
   ornamentMark,
+  plazaTaps,
+  pineMeshes,
 }: {
   readonly layout: GrowingTreeLayout;
   readonly shadows: boolean;
@@ -44,6 +48,10 @@ export function ChristmasTreeScene({
   readonly children?: ReactNode;
   /** MFW-111: the Find My mark on one ornament (the viewport passes it; absent = no mark). */
   readonly ornamentMark?: ChristmasOrnamentMarkProps;
+  /** MFW-114: plaza taps (WORLD_EXPLORE only): the snow ground launches the sky choice; the tree body blocks what is behind it. */
+  readonly plazaTaps?: ChristmasPlazaTapHandlers;
+  /** MFW-114: the pine meshes the tap shake writes (passed through to the village). */
+  readonly pineMeshes?: ChristmasPineMeshRefs;
 }): JSX.Element {
   const assets = useMemo(() => createChristmasTreeAssets(CHRISTMAS_TREE), []);
   useEffect(() => () => assets.dispose(), [assets]);
@@ -63,20 +71,20 @@ export function ChristmasTreeScene({
     <>
       {layout.baseMounted && (
         <>
-          <primitive object={assets.ground} />
+          <primitive object={assets.ground} onClick={plazaTaps?.onGroundClick} />
           <primitive object={assets.ringPath} />
-          <primitive object={assets.trunk} />
+          <primitive object={assets.trunk} onClick={plazaTaps?.onTreeBodyClick} />
           <group name={CHRISTMAS_SCENE_OBJECT_NAMES.giftPileAnchor} position={GIFT_PILE_ANCHOR_POSITION as [number, number, number]} />
         </>
       )}
-      <ChristmasVillage visible={layout.baseMounted} shadows={shadows} />
+      <ChristmasVillage visible={layout.baseMounted} shadows={shadows} pineMeshes={pineMeshes} />
       {/* MFW-109: everything anchored to the tiers rises with the tree; ground, ring path, trunk and gift pile never move. */}
       <group name={CHRISTMAS_SCENE_OBJECT_NAMES.riseGroup} ref={riseGroupRef}>
-        {layout.skirtTierBaseYs.length > 0 && <primitive object={assets.skirt} />}
+        {layout.skirtTierBaseYs.length > 0 && <primitive object={assets.skirt} onClick={plazaTaps?.onTreeBodyClick} />}
         {layout.crownMounted && (
           <>
-            <primitive object={assets.crown} />
-            <primitive object={assets.star} />
+            <primitive object={assets.crown} onClick={plazaTaps?.onTreeBodyClick} />
+            <primitive object={assets.star} onClick={plazaTaps?.onTreeBodyClick} />
           </>
         )}
         <ChristmasOrnaments layout={layout} inspect={ornamentInspect} mark={ornamentMark} />

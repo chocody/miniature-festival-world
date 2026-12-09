@@ -202,6 +202,9 @@ describe("instancing audit (backlog 8.2)", () => {
       ["src/components/canvas3d/foliageSway.ts", ["writeFoliageSwayAndShake", "writeFoliageSway"]],
       ["src/core/effects/sceneNudges.ts", ["findNudgeEntry", "releaseExpiredNudges", "startNudge", "nudgeDurationMs", "retriggerGlow"]],
       ["src/components/canvas3d/villagerMeshes.ts", ["writeVillagerInstances"]],
+      // MFW-114: the effect frame step (SceneEffects' frame callback body, also the plaza tick) and the plaza pine shake.
+      ["src/components/canvas3d/effects/SceneEffects.tsx", ["stepSceneEffects"]],
+      ["src/components/canvas3d/christmas/plazaTaps.ts", ["writePineShake"]],
     ];
     const curves = read("src/core/effects/reactionCurves.ts");
     const curveNames = [...curves.matchAll(/export function (\w+)\(/g)].map((m) => m[1]).filter((n) => n !== "fireworkDirectionsInto" && !n.startsWith("create"));
@@ -229,6 +232,14 @@ describe("instancing audit (backlog 8.2)", () => {
     }
     for (const file of ["src/components/canvas3d/effects/PropTapProxies.tsx", "src/components/canvas3d/effects/PropNudges.tsx"]) {
       const source = read(file);
+      expect(source, file).not.toMatch(NEW_RESOURCE);
+      expect(source, file).not.toMatch(TEXTURE_API);
+      expect(source, file).not.toMatch(CONSOLE);
+    }
+    // MFW-114: the plaza taps ride TreeCameraRig's frame (no frame callback of their own) and create no three resource.
+    for (const file of ["src/components/canvas3d/christmas/ChristmasVillageTaps.tsx", "src/components/canvas3d/christmas/plazaTaps.ts"]) {
+      const source = read(file);
+      expect(source, file).not.toMatch(/useFrame/);
       expect(source, file).not.toMatch(NEW_RESOURCE);
       expect(source, file).not.toMatch(TEXTURE_API);
       expect(source, file).not.toMatch(CONSOLE);

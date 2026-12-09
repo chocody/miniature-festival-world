@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Matrix4 } from "three";
@@ -19,9 +19,9 @@ vi.mock("@react-three/fiber", () => ({
 }));
 
 // MFW-105: the village is recorded, not rendered (its own tests cover it).
-const village = vi.hoisted(() => ({ calls: [] as { visible: boolean; shadows: boolean }[] }));
+const village = vi.hoisted(() => ({ calls: [] as { visible: boolean; shadows: boolean; pineMeshes?: unknown }[] }));
 vi.mock("@/components/models/christmas/ChristmasVillage", () => ({
-  ChristmasVillage: (p: { visible: boolean; shadows: boolean }) => {
+  ChristmasVillage: (p: { visible: boolean; shadows: boolean; pineMeshes?: unknown }) => {
     village.calls.push(p);
     return null;
   },
@@ -241,5 +241,40 @@ describe("ChristmasTreeScene rise group (MFW-109)", () => {
     const gift = container.querySelector(`group[name="${CHRISTMAS_SCENE_OBJECT_NAMES.giftPileAnchor}"]`);
     expect(gift).not.toBeNull();
     expect(rise.contains(gift)).toBe(false);
+  });
+});
+
+describe("ChristmasTreeScene plaza taps (MFW-114)", () => {
+  const prim = (container: HTMLElement, name: string) => container.querySelector(`primitive[object="${name}"]`)!;
+  const body = [
+    CHRISTMAS_SCENE_OBJECT_NAMES.trunk,
+    CHRISTMAS_SCENE_OBJECT_NAMES.skirt,
+    CHRISTMAS_SCENE_OBJECT_NAMES.crown,
+    CHRISTMAS_SCENE_OBJECT_NAMES.star,
+  ];
+
+  it("TS10 the ground calls onGroundClick and the trunk / skirt / crown / star call onTreeBodyClick; without the prop, neither", () => {
+    const plazaTaps = { onGroundClick: vi.fn(), onTreeBodyClick: vi.fn() };
+    const { container, unmount } = render(<ChristmasTreeScene layout={layoutOf(3, 3)} shadows plazaTaps={plazaTaps} />);
+    fireEvent.click(prim(container, CHRISTMAS_SCENE_OBJECT_NAMES.ground));
+    expect(plazaTaps.onGroundClick).toHaveBeenCalledTimes(1);
+    expect(plazaTaps.onTreeBodyClick).not.toHaveBeenCalled();
+    for (const name of body) fireEvent.click(prim(container, name));
+    expect(plazaTaps.onTreeBodyClick).toHaveBeenCalledTimes(body.length);
+    expect(plazaTaps.onGroundClick).toHaveBeenCalledTimes(1);
+    unmount();
+
+    plazaTaps.onGroundClick.mockClear();
+    plazaTaps.onTreeBodyClick.mockClear();
+    const plain = render(<ChristmasTreeScene layout={layoutOf(3, 3)} shadows />);
+    for (const name of [CHRISTMAS_SCENE_OBJECT_NAMES.ground, ...body]) fireEvent.click(prim(plain.container, name));
+    expect(plazaTaps.onGroundClick).not.toHaveBeenCalled();
+    expect(plazaTaps.onTreeBodyClick).not.toHaveBeenCalled();
+  });
+
+  it("TS11 the village receives pineMeshes (the same object)", () => {
+    const pineMeshes = { clumps: { current: null }, snowCaps: { current: null } };
+    render(<ChristmasTreeScene layout={layoutOf(3, 3)} shadows pineMeshes={pineMeshes} />);
+    expect(village.calls.at(-1)?.pineMeshes).toBe(pineMeshes);
   });
 });

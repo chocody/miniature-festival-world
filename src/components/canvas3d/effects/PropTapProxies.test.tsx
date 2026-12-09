@@ -102,3 +102,22 @@ describe("PropTapProxies (MFW-60)", () => {
     expect(readFileSync(join(__dirname, "PropTapProxies.tsx"), "utf8")).not.toMatch(/useFrame\(/);
   });
 });
+
+describe("PropTapProxies defersTap (MFW-114)", () => {
+  it("PP7: defersTap true → no call and no stop (the tap goes on along the ray); false → the proxy takes it", () => {
+    const onPropTapped = vi.fn();
+    const defersTap = vi.fn(() => true);
+    const { container } = render(<PropTapProxies targets={[target]} onPropTapped={onPropTapped} defersTap={defersTap} />);
+    const el = container.querySelector(`[name="${target.name}"]`)!;
+    expect(click(el, { delta: 0 })).not.toHaveBeenCalled();
+    expect(defersTap).toHaveBeenCalledTimes(1);
+    expect(onPropTapped).not.toHaveBeenCalled();
+    defersTap.mockReturnValue(false);
+    expect(click(el, { delta: 0 })).toHaveBeenCalledTimes(1);
+    expect(onPropTapped).toHaveBeenCalledWith("rock", target.index, null);
+    // A drag is rejected before defersTap is asked.
+    defersTap.mockClear();
+    click(el, { delta: DRAG_START_DISTANCE_PX + 1 });
+    expect(defersTap).not.toHaveBeenCalled();
+  });
+});
