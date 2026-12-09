@@ -1,3 +1,4 @@
+import type { FestivalEventId } from "@/config/events/types";
 import {
   estimateServerClockOffsetMs,
   type ReleaseOrigin,
@@ -28,6 +29,7 @@ export interface ReleaseCreationDeps {
   readonly now?: () => number; // default Date.now
   readonly loadLandingResolver?: () => Promise<ResolveReleaseLanding>; // forwarded to the Loy adapter
   readonly adapters?: ReleaseAdapterRegistry; // default createDefaultReleaseAdapters
+  readonly noteOwnSave?: (eventId: FestivalEventId, zoneId: number) => void; // default (e, z) => getZonePagination().noteOwnSave(e, z)
   readonly loadZone?: (zoneId: number) => Promise<unknown>; // default (id) => getZonePagination().loadZone(id)
 }
 export interface ReleaseCreation {
@@ -41,6 +43,7 @@ export function createReleaseCreation(deps: ReleaseCreationDeps = {}): ReleaseCr
   const getOwnerToken = deps.getOwnerToken ?? (() => getDeviceOwnerVault().getOrCreate().token);
   const now = deps.now ?? Date.now;
   const adapters = deps.adapters ?? createDefaultReleaseAdapters({ loadLandingResolver: deps.loadLandingResolver });
+  const noteOwnSave = deps.noteOwnSave ?? ((e: FestivalEventId, z: number) => getZonePagination().noteOwnSave(e, z));
   const loadZone = deps.loadZone ?? ((zoneId: number) => getZonePagination().loadZone(zoneId));
   const listeners = new Set<(creation: PublicCreation) => void>();
 
@@ -160,8 +163,9 @@ export function createReleaseCreation(deps: ReleaseCreationDeps = {}): ReleaseCr
         }
       }
       const w = useWorldStore.getState();
-      if (w.eventId === adapter.eventId && w.currentZoneId !== c.zoneId) {
-        void loadZone(c.zoneId).catch(() => undefined);
+      if (w.eventId === adapter.eventId) {
+        noteOwnSave(adapter.eventId, c.zoneId); // MFW-109: your own save raises zoneCount (16.23 AC1)
+        if (w.currentZoneId !== c.zoneId) void loadZone(c.zoneId).catch(() => undefined);
       }
       return "saved";
     }

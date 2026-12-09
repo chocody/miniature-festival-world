@@ -25,6 +25,7 @@ const zones = vi.hoisted(() => ({
   enterWorld: vi.fn(async () => "loaded"),
   leaveWorld: vi.fn(),
   loadZone: vi.fn(async () => "loaded"),
+  noteOwnSave: vi.fn(),
   retry: vi.fn(async () => "loaded"),
 }));
 vi.mock("@/services/api/zonePagination", () => ({ getZonePagination: () => zones, loadZone: zones.loadZone }));

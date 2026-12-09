@@ -47,6 +47,7 @@ function harness(overrides: ReleaseCreationDeps = {}, patch: (b: CreateCreationR
     getOwnerToken: () => OWNER_TOKEN_FIXTURE,
     now: () => clock.shift() ?? 9_999,
     loadZone: vi.fn(async () => "loaded"),
+    noteOwnSave: vi.fn(),
     ...overrides,
   };
   return { releaser: createReleaseCreation(deps), submit, bodies, deps };

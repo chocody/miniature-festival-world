@@ -1,13 +1,17 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import {
   CHRISTMAS_E2E_HANG_MOTION_PHASES,
   christmasE2eTiersOfBand,
   mockChristmasHang,
   type MockedHangPlacement,
 } from "./fixtures/christmasHangFixtures";
+import { CHRISTMAS_E2E_ZONES_PATH } from "./fixtures/christmasFixtures";
+import { CHRISTMAS_E2E_SKIRT_BAND_HEIGHT } from "./fixtures/christmasGrowthFixtures";
 import { E2E_CHRISTMAS_HANG_BUTTON } from "./fixtures/rateLimitFixtures";
 import { routeChristmasWorld } from "./helpers/christmas";
+import { readRiseSamples, startRiseSampler, stopRiseSampler } from "./helpers/christmasGrowth";
 import {
+  hangMeshInView,
   readHangFrames,
   readHangMeshSlot,
   readHangMotionLog,
@@ -17,8 +21,9 @@ import {
   toChristmasRitual,
   waitForHangGhost,
 } from "./helpers/christmasHang";
+import { CHRISTMAS_E2E_NAV_DOWN, CHRISTMAS_E2E_NAV_UP } from "./helpers/christmasNavigator";
 import { expectWorldAfterRelease } from "./helpers/release";
-import { installSceneProbe, readProgramCount } from "./helpers/sceneProbe";
+import { installSceneProbe, readProgramCount, waitForCameraRest } from "./helpers/sceneProbe";
 
 /*
  * MFW-108 (backlog 16.22): the hang flight, sparkle and swing, and the server moves (12 empty bands → the open band is 12). The motion
@@ -30,6 +35,8 @@ const SCENE = "[data-christmas-scene]";
 const [, FLIGHT, MOVE, SWING, REST] = CHRISTMAS_E2E_HANG_MOTION_PHASES;
 /** Technical (test only): the owner-made GLB and the first frames on SwiftShader (= the ghost-ready wait of christmas-hang.spec.ts). */
 const MESH_READY_TIMEOUT_MS = 20_000;
+
+const S = CHRISTMAS_E2E_SKIRT_BAND_HEIGHT;
 
 const root = (page: Page) => page.locator("[data-flow-state]");
 const scene = (page: Page) => page.locator(SCENE);
@@ -133,6 +140,51 @@ test("HFE3 a server move to a new band grows the tree and the camera follows the
   expect(last).toEqual({ slot: moved, bandCount: String(NEXT_BAND), inView: true, cameraStill: true });
 });
 
+/** Counts the rises: indices where the offset falls below -S/2 coming from at or above it (the threshold EG3 uses). */
+function riseStarts(samples: readonly number[], s: number): number {
+  let n = 0;
+  samples.forEach((v, i) => {
+    if (v < -s / 2 && (i === 0 || samples[i - 1] >= -s / 2)) n += 1;
+  });
+  return n;
+}
+
+async function shoot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  const path = testInfo.outputPath(`${name}.png`);
+  await page.screenshot({ path });
+  await testInfo.attach(name, { path, contentType: "image/png" });
+}
+
+const moveTo13 = (sent: SentCoord): MockedHangPlacement => ({ zoneId: NEXT_BAND, coord: sameIndexIn(NEXT_BAND, sent) });
+
+/** The own save moved to band 13 while the directory still says 12: the world keeps 13 bands, band 13 and the own ornament. */
+async function ownSaveToBand13(page: Page) {
+  const run = await hangWith(page, moveTo13);
+  await startRiseSampler(page);
+  const moved = await run.hang();
+  await expectWorldAfterRelease(page);
+  await expect(scene(page)).toHaveAttribute("data-tree-band-count", String(NEXT_BAND));
+  await expect(scene(page)).toHaveAttribute("data-tree-current-band", String(NEXT_BAND));
+  return moved;
+}
+
+async function expectOwnOrnamentOnBand13(page: Page, moved: string) {
+  await waitForCameraRest(page);
+  await expect.poll(() => readHangMeshSlot(page), { timeout: MESH_READY_TIMEOUT_MS }).toBe(moved);
+  await expect.poll(() => hangMeshInView(page)).toBe(true);
+  expect(await readHangMotionLog(page, "data-tree-band-count")).toEqual([String(OPEN_BAND), String(NEXT_BAND)]);
+}
+
+test("HFE5 an own save moved to band 13 keeps the grown tree in the world: 13 bands, band 13, the ornament in view, one rise", async ({ page }, testInfo) => {
+  test.slow();
+  const moved = await ownSaveToBand13(page);
+  await expect.poll(async () => (await readRiseSamples(page)).at(-1) ?? 1).toBeCloseTo(0, 4);
+  const samples = await stopRiseSampler(page);
+  expect(riseStarts(samples, S)).toBe(1);
+  await expectOwnOrnamentOnBand13(page, moved);
+  await shoot(page, testInfo, "own-growth-after");
+});
+
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
@@ -148,5 +200,20 @@ test.describe("reduced motion", () => {
     expect(await readHangMotionLog(page, "data-hang-moves")).toEqual(["0"]);
     await expect.poll(async () => maxOf(await readHangMotionLog(page, "data-hang-sparkles"))).toBeGreaterThanOrEqual(1);
     await expect.poll(() => readHangMeshSlot(page)).toBe(moved);
+  });
+
+  test("HFE6 (F) reduced motion: the same, with no rise offset; a stale 12-band directory refresh never drops band 13", async ({ page }) => {
+    test.slow();
+    const moved = await ownSaveToBand13(page);
+    await expectOwnOrnamentOnBand13(page, moved);
+    for (const y of await stopRiseSampler(page)) expect(y).toBe(0);
+    const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === CHRISTMAS_E2E_ZONES_PATH);
+    await page.getByRole("button", { name: CHRISTMAS_E2E_NAV_UP }).click();
+    await refreshed;
+    await expect(scene(page)).toHaveAttribute("data-tree-current-band", String(OPEN_BAND));
+    await expect(scene(page)).toHaveAttribute("data-tree-band-count", String(NEXT_BAND));
+    await page.getByRole("button", { name: CHRISTMAS_E2E_NAV_DOWN }).click();
+    await expect(scene(page)).toHaveAttribute("data-tree-current-band", String(NEXT_BAND));
+    await expect.poll(() => hangMeshInView(page)).toBe(true);
   });
 });
