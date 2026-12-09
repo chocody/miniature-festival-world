@@ -7,6 +7,7 @@ import { StarAssetsProvider } from "@/components/models/newYear/StarAssetsProvid
 import { StarModel } from "@/components/models/newYear/StarModel";
 import type { StarDesignLoad } from "@/components/models/newYear/starDesignLoader";
 import { NEW_YEAR_HERO } from "@/config/events/newYear.hero.config";
+import { NEW_YEAR_HERO_ANCHOR } from "@/config/events/newYear.scene.config";
 import type { StarDesignId } from "@/config/starDesigns.config";
 import type { HeroViewControl } from "@/core/interaction/heroView";
 import { applyHeroPose } from "../heroPose";
@@ -22,8 +23,8 @@ export interface NewYearHeroStarProps {
 }
 
 /**
- * MFW-140: the customizer hero (CUSTOMIZE only): the chosen star at full LOD at the scene origin, rotated and scaled by the hero view
- * control. Nothing animates (rotate and zoom are instant, so there is no reduced-motion branch); the frame loop is on demand and
+ * MFW-140: the customizer hero (CUSTOMIZE only): the chosen star at full LOD, rotated and scaled by the hero view control. MFW-135:
+ * it sits at NEW_YEAR_HERO_ANCHOR, above and in front of the "2027". Nothing animates (rotate and zoom are instant, so there is no reduced-motion branch); the frame loop is on demand and
  * redraws only on a gesture. The provider owns the geometry / material and disposes them on unmount.
  */
 export function NewYearHeroStar({ design, control, loadDesign, group: groupProp }: NewYearHeroStarProps): JSX.Element {
@@ -32,7 +33,7 @@ export function NewYearHeroStar({ design, control, loadDesign, group: groupProp 
   const invalidate = useThree((s) => s.invalidate);
 
   useLayoutEffect(() => {
-    group.position.set(0, 0, 0);
+    group.position.set(NEW_YEAR_HERO_ANCHOR[0], NEW_YEAR_HERO_ANCHOR[1], NEW_YEAR_HERO_ANCHOR[2]);
     invalidate();
   }, [group, invalidate]);
 

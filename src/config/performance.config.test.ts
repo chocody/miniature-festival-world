@@ -9,6 +9,8 @@ import {
   FIREWORK_SPARKS_PER_BURST,
   SPARKLE_PARTICLES_PER_BURST,
   CHRISTMAS_SNOW_TIERS,
+  NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS,
+  NEW_YEAR_ENVIRONMENT_TIERS,
   ENVIRONMENT_RENDER_BUDGETS,
   KRATHONG_RIPPLE_MAX_TRIANGLES,
   LIVING_WORLD_RENDER_BUDGETS,
@@ -246,5 +248,24 @@ describe("christmas snow tiers (MFW-123)", () => {
     }
     expect(Object.isFrozen(CHRISTMAS_SNOW_TIERS)).toBe(true);
     for (const tier of QUALITY_TIERS) expect(Object.isFrozen(CHRISTMAS_SNOW_TIERS[tier])).toBe(true);
+  });
+});
+
+describe("new year environment (MFW-135)", () => {
+  it("PNY1 frozen; star counts are integers with 0 < LOW <= MEDIUM <= HIGH; segments >= 1; maxDrawCalls equal on every tier", () => {
+    expect(Object.isFrozen(NEW_YEAR_ENVIRONMENT_TIERS)).toBe(true);
+    expect(Object.isFrozen(NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS)).toBe(true);
+    for (const tier of QUALITY_TIERS) {
+      expect(Object.isFrozen(NEW_YEAR_ENVIRONMENT_TIERS[tier])).toBe(true);
+      expect(Object.isFrozen(NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS[tier])).toBe(true);
+      expect(Number.isInteger(NEW_YEAR_ENVIRONMENT_TIERS[tier].backgroundStarsPerZone)).toBe(true);
+      expect(Number.isInteger(NEW_YEAR_ENVIRONMENT_TIERS[tier].roundedSegments)).toBe(true);
+      expect(NEW_YEAR_ENVIRONMENT_TIERS[tier].roundedSegments).toBeGreaterThanOrEqual(1);
+      expect(NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS[tier].maxDrawCalls).toBe(NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS.LOW.maxDrawCalls);
+    }
+    const stars = (tier: (typeof QUALITY_TIERS)[number]) => NEW_YEAR_ENVIRONMENT_TIERS[tier].backgroundStarsPerZone;
+    expect(stars("LOW")).toBeGreaterThan(0);
+    expect(stars("LOW")).toBeLessThanOrEqual(stars("MEDIUM"));
+    expect(stars("MEDIUM")).toBeLessThanOrEqual(stars("HIGH"));
   });
 });

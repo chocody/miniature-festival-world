@@ -37,6 +37,17 @@ describe("new year scene import graph (MFW-140)", () => {
       "src/components/canvas3d/SceneLightRig.tsx",
       "src/components/models/newYear/StarModel.tsx",
       "src/core/interaction/heroView.ts",
+      // MFW-135: the Christmas shell helpers it reuses (shared modules, not canvas3d/christmas/**) and the scene shell itself.
+      "src/components/canvas3d/sceneRenderSettings.ts",
+      "src/components/canvas3d/sceneLook.ts",
+      "src/components/canvas3d/geometry.ts",
+      "src/core/camera/viewportFraming.ts",
+      "src/core/performance/renderPixelRatio.ts",
+      "src/components/canvas3d/newYear/NewYearEnvironment.tsx",
+      "src/core/world/skyBackdrop.ts",
+      "src/core/world/segmentDigits.ts",
+      "src/core/world/constellationSky.ts",
+      "src/config/events/newYear.look.config.ts",
     ]) {
       expect(files).toContain(f);
     }
