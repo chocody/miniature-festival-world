@@ -636,6 +636,7 @@ describe("ChristmasSceneViewport hang mode (MFW-107)", () => {
   });
 
   it("CV-H8 the hang ritual completes without SKIP_ANIMATION", () => {
+    useDeviceStore.setState({ reducedMotion: true }); // MFW-108: instant only under reduced motion (no frames run here)
     mount();
     const slot = slotsOfBand(CHRISTMAS_TREE, 3)[0];
     const d = (e: RitualEvent) => act(() => useUIStore.getState().dispatchRitual(e));
@@ -706,7 +707,8 @@ describe("ChristmasSceneViewport hang mode (MFW-107)", () => {
     movedByServer: true,
   });
 
-  it("CV-H10 a save the server moved to band N + 1 (display N) neither throws nor shows; the ritual still finishes", () => {
+  it("CV-H10 a save moved to band N + 1 grows the hanging tree; the 3-band world tree does not draw it", () => {
+    useDeviceStore.setState({ reducedMotion: true }); // MFW-108: instant only under reduced motion (no frames run here)
     const { container, rerender, ghost } = mount();
     expect(container.querySelectorAll(HANG_MESH)).toHaveLength(1);
     const landing = slotsOfBand(CHRISTMAS_TREE, 3)[0];
@@ -718,8 +720,29 @@ describe("ChristmasSceneViewport hang mode (MFW-107)", () => {
       d({ type: "SAVED", attempt: 1, saved: savedOn(moved, 4) });
     }).not.toThrow();
     expect(useUIStore.getState().ritual.phase).toBe("RELEASED");
+    expect(section()).toHaveAttribute("data-tree-band-count", "4");
+    expect(container.querySelectorAll(HANG_MESH)).toHaveLength(1);
     expect(() => rerender(<ChristmasSceneViewport mode="WORLD_EXPLORE" hangGhostRef={ghost} />)).not.toThrow();
     expect(container.querySelectorAll(HANG_MESH)).toHaveLength(0); // band 4 is not in the 3-band tree yet
+  });
+
+  it("CV-H16 (F) a save moved to band 4 while hanging on band 3: the hang band and the camera follow to band 4 at once", () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    const { el } = mount();
+    expect(el).toHaveAttribute("data-hang-band", "3");
+    const landing = slotsOfBand(CHRISTMAS_TREE, 3)[0];
+    const moved = slotsOfBand(CHRISTMAS_TREE, 4)[0];
+    const d = (e: RitualEvent) => act(() => useUIStore.getState().dispatchRitual(e));
+    d({ type: "RELEASE_STARTED", attempt: 1, origin: { kind: "hang", candidate: landing } });
+    d({ type: "LANDING_RESOLVED", attempt: 1, landing, collided: false });
+    d({ type: "SAVED", attempt: 1, saved: savedOn(moved, 4) });
+    expect(el).toHaveAttribute("data-hang-band", "4");
+    expect(el).toHaveAttribute("data-hang-band-virtual", "true");
+    expect(el).toHaveAttribute("data-tree-current-band", "4");
+    expect(el).toHaveAttribute("data-tree-band-count", "4");
+    expect(Math.abs(camera().position.y - (focusYOf(4, 4) + CHRISTMAS_CAMERA_OFFSET[1]))).toBeLessThanOrEqual(EPS);
+    expect(spring.api.start).not.toHaveBeenCalled();
+    expect(useWorldStore.getState().zoneCount).toBe(3); // never stored
   });
 
   it("CV-H11 onHangGhostReady: true once a ghost exists, false when leaving RITUAL_RELEASE", () => {

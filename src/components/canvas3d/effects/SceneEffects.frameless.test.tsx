@@ -72,6 +72,7 @@ const CAPS: EffectPoolCaps = {
   skyLantern: 2,
   chimneySmoke: 2,
   fallingLeaves: 2,
+  sparkle: 2,
 };
 const meshNamed = (name: string) => spies.meshes.filter((m) => m.name === name).at(-1)!;
 const at = (mesh: InstancedMesh, i: number) => {

@@ -19,7 +19,8 @@ export type FlowEvent =
   | { type: "FINISH_RITUAL" }
   | { type: "REVISE_WISH" }
   | { type: "START_CREATE" }
-  | { type: "CANCEL_CREATE" };
+  | { type: "CANCEL_CREATE" }
+  | { type: "VISIT_WORLD" };
 
 export type FlowEventType = FlowEvent["type"];
 
@@ -30,6 +31,7 @@ export const FLOW_EVENT_TYPES: readonly FlowEventType[] = Object.freeze([
   "REVISE_WISH",
   "START_CREATE",
   "CANCEL_CREATE",
+  "VISIT_WORLD",
 ]);
 
 export interface FlowSnapshot {
@@ -46,10 +48,15 @@ export const INITIAL_FLOW: FlowSnapshot = Object.freeze({
  * Forward-only, except REVISE_WISH: a server-side moderation block sends the user back to the wish (MFW-23).
  * No state is terminal: the shared world is the landing and START_CREATE starts a (new) creation from it;
  * CANCEL_CREATE is a DRAFT way back from the customizer to the world without releasing (MFW-154).
+ * VISIT_WORLD is the "ดูต้นไม้" action (MFW-113, open question 65 DRAFT): back to the world from the customizer, creating nothing.
  */
 export const FLOW_TRANSITIONS: Readonly<Record<FlowState, Partial<Record<FlowEventType, FlowState>>>> =
   Object.freeze({
-    CUSTOMIZE_OBJECT: Object.freeze({ FINISH_CUSTOMIZE: "WRITE_WISH", CANCEL_CREATE: "SHARED_WORLD_EXPLORE" }),
+    CUSTOMIZE_OBJECT: Object.freeze({
+      FINISH_CUSTOMIZE: "WRITE_WISH",
+      CANCEL_CREATE: "SHARED_WORLD_EXPLORE",
+      VISIT_WORLD: "SHARED_WORLD_EXPLORE",
+    }),
     WRITE_WISH: Object.freeze({ SUBMIT_WISH: "RITUAL_RELEASE" }),
     RITUAL_RELEASE: Object.freeze({ FINISH_RITUAL: "SHARED_WORLD_EXPLORE", REVISE_WISH: "WRITE_WISH" }),
     SHARED_WORLD_EXPLORE: Object.freeze({ START_CREATE: "CUSTOMIZE_OBJECT" }),

@@ -7,6 +7,7 @@ import {
   FALLING_LEAF_SLOTS,
   FALLING_LEAVES_PER_TAP,
   FIREWORK_SPARKS_PER_BURST,
+  SPARKLE_PARTICLES_PER_BURST,
   ENVIRONMENT_RENDER_BUDGETS,
   KRATHONG_RIPPLE_MAX_TRIANGLES,
   LIVING_WORLD_RENDER_BUDGETS,
@@ -132,6 +133,21 @@ describe("performance.config (owner numbers, open question #5)", () => {
       expect(EFFECT_KINDS).toContain(kind);
       expect(EFFECT_POOL_CAPS.LOW[kind]).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("arrival sparkle (MFW-108 DRAFT)", () => {
+  it("PC108: EFFECT_KINDS has sparkle; SPARKLE_PARTICLES_PER_BURST frozen positive integers, HIGH ≥ MEDIUM ≥ LOW; LOW cap > 0", () => {
+    expect(EFFECT_KINDS).toContain("sparkle");
+    expect(Object.isFrozen(SPARKLE_PARTICLES_PER_BURST)).toBe(true);
+    expect(Object.keys(SPARKLE_PARTICLES_PER_BURST).sort()).toEqual(["HIGH", "LOW", "MEDIUM"]);
+    for (const tier of ["HIGH", "MEDIUM", "LOW"] as const) {
+      const n = SPARKLE_PARTICLES_PER_BURST[tier];
+      expect(Number.isInteger(n) && n > 0).toBe(true);
+    }
+    expect(SPARKLE_PARTICLES_PER_BURST.HIGH).toBeGreaterThanOrEqual(SPARKLE_PARTICLES_PER_BURST.MEDIUM);
+    expect(SPARKLE_PARTICLES_PER_BURST.MEDIUM).toBeGreaterThanOrEqual(SPARKLE_PARTICLES_PER_BURST.LOW);
+    expect(EFFECT_POOL_CAPS.LOW.sparkle).toBeGreaterThan(0);
   });
 });
 

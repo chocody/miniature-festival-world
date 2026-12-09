@@ -81,3 +81,19 @@ describe("MFW-72 pools", () => {
     expect(m.activeCount("fallingLeaves")).toBe(0);
   });
 });
+
+describe("MFW-108 sparkle pool", () => {
+  it.each(["HIGH", "MEDIUM", "LOW"] as const)("OPS1 %s: sparkle capacity = cap, activeCount, releaseAll, neutral state", (tier) => {
+    const caps = EFFECT_POOL_CAPS[tier];
+    const m = createObjectPoolManager(caps);
+    expect(m.sparkle.capacity).toBe(caps.sparkle);
+    expect(m.sparkle.entryAt(0).state).toEqual({ x: 0, y: 0, z: 0 });
+    expect(m.activeCount("sparkle")).toBe(0);
+    m.sparkle.acquire(1);
+    expect(m.activeCount("sparkle")).toBe(1);
+    for (let i = 0; i < caps.sparkle + 2; i++) m.sparkle.acquire(2 + i);
+    expect(m.activeCount("sparkle")).toBe(caps.sparkle);
+    m.releaseAll();
+    expect(m.activeCount("sparkle")).toBe(0);
+  });
+});

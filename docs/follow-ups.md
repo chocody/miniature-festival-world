@@ -6,6 +6,7 @@ real device. Newest first. Remove an item when its fix is merged.
 
 | Card | Severity | Item | Kind |
 |---|---|---|---|
+| MFW-108 | — | DRAFT for owner review: CHRISTMAS_HANG_MOTION, CHRISTMAS_HANG_SPARKLE_LOOK, SPARKLE_PARTICLES_PER_BURST, EFFECT_POOL_CAPS.sparkle; static sparkle under reduced motion | owner decision |
 | MFW-139 | — | DRAFT art for owner review: gold #DDAC56, sparkle/comet shapes and colours (src/config/starModels.config.ts), star triangle guards = ornament guards, thumbnails from NIGHT renders | owner decision |
 | MFW-122 | — | Owner: on 19 Dec set the Vercel production branch to release and run the dry run (docs/runbooks/release.md "Dry run"); record date, M, D, the Preview and Production deployments of D, PASS / FAIL here. | owner action |
 | MFW-117 | — | Owner: run supabase/scripts/wipe_all_2026-11-27.sql once on production before applying the 16.32 data-scope migration (docs/runbooks/data-wipe.md), then fill in: run on TBD (date, time +07); before: creations_public TBD, creations_private_ownership TBD; after: TBD and TBD (expected 0 and 0); site data cleared on the owner's devices: TBD. | owner |

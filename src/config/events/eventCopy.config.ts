@@ -92,6 +92,8 @@ export interface EventZoneNavCopy {
 export interface EventCreateCopy {
   readonly start: string;
   readonly cancel: string;
+  /** The customize bar's secondary "look at the world" action (MFW-113, open question 65); `null` = the event has none. */
+  readonly visit: string | null;
 }
 /** `{days}`, `{time}` and `{seconds}` are placeholders the countdown UI (17.21) fills; this card only stores the strings. */
 export interface EventCountdownCopy {

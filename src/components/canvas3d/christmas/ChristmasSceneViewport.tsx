@@ -32,6 +32,7 @@ import { CANVAS_GL_OPTIONS } from "../sceneLook";
 import { getSceneRenderSettings } from "../sceneRenderSettings";
 import { CHRISTMAS_CAMERA_OFFSET } from "./christmasCamera";
 import { ChristmasHangMesh, type ChristmasHangMeshHandle } from "./ChristmasHangMesh";
+import { ChristmasHangMotion, type HangFrameTick } from "./ChristmasHangMotion";
 import { ChristmasHeroOrnament } from "./ChristmasHeroOrnament";
 import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
 import { ChristmasTreeScene } from "./ChristmasTreeScene";
@@ -52,7 +53,9 @@ import { hangMeshWanted, useOpenHangBand, useTreeHang } from "./useTreeHang";
  * (drag / pinch / buttons rotate and zoom it). MFW-103: the tree camera rig (useTreeCamera + TreeCameraRig) orbits and travels in
  * WORLD_EXPLORE and returns to the hero framing in CUSTOMIZE. MFW-107: hang mode in RITUAL_RELEASE — the camera stays on the open band
  * (a virtual band N + 1 when band N is full: a display override, never stored), orbits freely, and a ghost shows the slot a tap or
- * the hang button hangs on; the one hang mesh then shows the landing and the visitor's own ornament.
+ * the hang button hangs on; the one hang mesh then shows the landing and the visitor's own ornament. MFW-108: the ornament flies to its
+ * slot, sparkles and swings (ChristmasHangMotion, ticked by the rig's frame); a save the server moved to another band moves the hang
+ * band there (the tree grows at once and the camera follows).
  */
 
 /** Stable `<Canvas camera>` options (module level: a re-render never re-applies them). */
@@ -115,7 +118,8 @@ export function ChristmasSceneViewport({
 
   const storeView = useMemo(() => growingTreeView(CHRISTMAS_TREE, zoneCount, currentZoneId), [zoneCount, currentZoneId]);
   // MFW-107: while hanging the view is the open band (a virtual band N + 1 shows one more band); never written to the store.
-  const hang = useOpenHangBand(mode, storeView.bandCount, streamedZoneItems, ritual.phase);
+  // MFW-108: a save on another band (server move) moves the hang band there.
+  const hang = useOpenHangBand(mode, storeView.bandCount, streamedZoneItems, ritual.phase, ritual.saved?.zoneId ?? null);
   const view = useMemo(
     () =>
       hang === null
@@ -138,17 +142,18 @@ export function ChristmasSceneViewport({
   // MFW-111: Find My flies to the ornament (band + yaw, the shorter way) and marks it; the mark's cue rides TreeCameraRig's frame.
   const findMy = useChristmasFindMy({ mode, sceneShown, flyToTreeSlot: cam.flyToTreeSlot });
   const ornamentTickRef = useRef<OrnamentFrameTick | null>(null);
+  const hangTickRef = useRef<HangFrameTick | null>(null); // MFW-108
   // MFW-114: village taps (houses, pines, lamps, empty snow) reuse the pooled reactions; their tick rides the rig's frame too.
   const villageTaps = useChristmasVillageTaps(mode, sectionRef);
   const { tickRef: villageTickRef, plazaTaps, pineMeshes } = villageTaps;
   // /MFW-114
+  // All ticks run every frame (no short-circuit); any of them asks for another frame.
   const onRigFrame = useCallback(
     (nowMs: number, flying: boolean) => {
       const a = ornamentTickRef.current?.(nowMs, flying) ?? false;
-      // MFW-114: the village tick always runs too (no short-circuit).
+      const b = hangTickRef.current?.(nowMs) ?? false;
       const c = villageTickRef.current?.() ?? false;
-      return a || c;
-      // /MFW-114
+      return a || b || c;
     },
     [villageTickRef],
   );
@@ -348,6 +353,8 @@ export function ChristmasSceneViewport({
           {showHangMesh && (
             <ChristmasHangMesh design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} bandCount={bandCount} handleRef={hangMeshRef} />
           )}
+          {/* MFW-108: the hang flight / swing / sparkle (always mounted: its pools and mesh live per canvas and tier). */}
+          <ChristmasHangMotion mode={mode} bandCount={bandCount} meshRef={hangMeshRef} tickRef={hangTickRef} sectionRef={sectionRef} />
         </ChristmasTreeScene>
         {/* MFW-114: at the Canvas root (tap points are in the ground's parent space, the scene), not in the rise group. */}
         <ChristmasVillageTaps control={villageTaps} baseMounted={layout.baseMounted} />

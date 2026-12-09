@@ -111,6 +111,7 @@ const CAPS: EffectPoolCaps = {
   skyLantern: 2,
   chimneySmoke: 2,
   fallingLeaves: 2,
+  sparkle: 2, // MFW-108 (the tree's arrival sparkle; never on the river)
 };
 const SPARKS = 8;
 const PUFFS = 5;
@@ -365,7 +366,10 @@ describe("SceneEffects reactions (MFW-60)", () => {
       ref.current!.react("tree", i, null);
       ref.current!.react("villager", i + 1, null);
     }
-    for (const kind of EFFECT_KINDS) expect(ref.current!.activeCount(kind), kind).toBe(CAPS[kind]);
+    for (const kind of EFFECT_KINDS) {
+      if (kind === "sparkle") continue; // MFW-108: the tree's arrival sparkle never plays on the river
+      expect(ref.current!.activeCount(kind), kind).toBe(CAPS[kind]);
+    }
     r3f.frame!();
     expect(meshNamed(SCENE_OBJECT_NAMES.fireworks).count).toBeLessThanOrEqual(CAPS.firework * fireworkInstancesPerBurst(SPARKS));
     expect(meshNamed(SCENE_OBJECT_NAMES.windowGlows).count).toBeLessThanOrEqual(CAPS.windowGlow * W);
