@@ -29,7 +29,7 @@ import {
 import { LIGHT_PRESET_IDS, type LightPresetId } from "@/config/look.config";
 import type { MatteMaterialSpec, PartGeometrySpec, ScenePartSpec } from "@/config/scene.config";
 import type { WorldVec3 } from "@/core/coordinates";
-import { buildLeafShellMeshData } from "@/core/customization/krathongMeshData";
+import { buildLeafShellMeshData } from "@/core/customization/leafShellMeshData";
 import {
   chimneySmokeDurationMs,
   createFallingLeafFrame,
@@ -74,7 +74,7 @@ import { createBlobShadowGeometry, createBlobShadowInstances, createFanMaterial 
 import { createInstancedPartMaterial, createPartGeometry } from "../geometry";
 import { composeInstanceMatrix } from "../instancing";
 import { SCENE_OBJECT_NAMES } from "../sceneObjectNames";
-import { TREE_LEAF_PATH_STRIDE, type TreeLeafAnchor } from "./sceneEffectAnchors";
+import { TREE_LEAF_PATH_STRIDE, type TreeLeafAnchor } from "./effectAnchors";
 
 /** One pooled effect kind = one InstancedMesh sized to the pool cap + its colour at intensity 1. */
 export interface EffectMesh {
@@ -122,11 +122,17 @@ export function createEffectFrameScratch(): EffectFrameScratch {
   };
 }
 
+/**
+ * MFW-114: the only part of a stretch frame the effect writers read (the period T). Null / absent = every stretch at offset 0, so a
+ * scene without an endless river (the Christmas plaza, New Year) passes nothing.
+ */
+export type EffectStretchFrame = Pick<EndlessRiverFrame, "periodX" | "periodZ">;
+
 /** MFW-58 stretch offset scratch of the glow writers (never escapes). */
 const scratchOffset: MutableXZ = { x: 0, z: 0 };
 
 /** s·T of an entry's stretch into scratchOffset; (0, 0) without a frame or for stretch 0. False for a non-safe-integer stretch. */
-function writeStretchOffset(frame: EndlessRiverFrame | null, stretchIndex: number): boolean {
+function writeStretchOffset(frame: EffectStretchFrame | null, stretchIndex: number): boolean {
   if (!Number.isSafeInteger(stretchIndex)) return false;
   if (frame === null || stretchIndex === 0) {
     scratchOffset.x = 0;
@@ -280,7 +286,7 @@ export function writeLampLightInstances(
   nowMs: number,
   reducedMotion: boolean,
   scratch: EffectFrameScratch,
-  frame: EndlessRiverFrame | null = null,
+  frame: EffectStretchFrame | null = null,
 ): number {
   let n = 0;
   let animating = 0;
@@ -340,7 +346,7 @@ export function writeWindowGlowInstances(
   nowMs: number,
   reducedMotion: boolean,
   scratch: EffectFrameScratch,
-  frame: EndlessRiverFrame | null = null,
+  frame: EffectStretchFrame | null = null,
 ): number {
   let n = 0;
   if (pool.activeCount > 0) {
@@ -572,7 +578,7 @@ export function writeChimneySmokeInstances(
   reducedMotion: boolean,
   lightPreset: LightPresetId,
   scratch: EffectFrameScratch,
-  frame: EndlessRiverFrame | null = null,
+  frame: EffectStretchFrame | null = null,
 ): number {
   if (reducedMotion) {
     if (pool.activeCount > 0) pool.releaseAll();
@@ -656,7 +662,7 @@ export function writeFallingLeafInstances(
   nowMs: number,
   reducedMotion: boolean,
   scratch: EffectFrameScratch,
-  frame: EndlessRiverFrame | null = null,
+  frame: EffectStretchFrame | null = null,
 ): number {
   if (reducedMotion) {
     if (pool.activeCount > 0) pool.releaseAll();

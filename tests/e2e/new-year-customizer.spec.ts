@@ -15,8 +15,8 @@ import { E2E_MIN_TOUCH_TARGET_PX } from "./helpers/sceneProbe";
 
 /**
  * MFW-140 (backlog 17.15): the three-star picker and the hero with rotate and zoom, in the night-only New Year viewport. Every check
- * polls an attribute or the probe. The `new-year-*` name is the one 17.3's Playwright project will claim; until then it runs in the
- * default project (`?event=` works there, MFW-127).
+ * polls an attribute or the probe. Runs in the `new-year` Playwright project (MFW-128); the `?event=` query is redundant there but
+ * harmless (MFW-127).
  */
 test.use({ hasTouch: true });
 

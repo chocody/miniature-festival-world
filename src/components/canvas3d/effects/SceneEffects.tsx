@@ -1,7 +1,8 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type JSX, type Ref, type RefObject } from "react";
+import type { InstancedMesh } from "three";
 import type { Camera } from "three";
 import {
   FIREWORK_LOOK,
@@ -16,12 +17,11 @@ import {
   type SceneTargetKind,
   type SkyLaunchKind,
 } from "@/config/gimmicks.config";
-import { RIVER_FOLIAGE_PARTS } from "@/config/events/loyKrathong.river.config";
 import type { LightPresetId } from "@/config/look.config";
 import type { EffectKind } from "@/config/performance.config";
 import type { MatteMaterialSpec, ScenePartSpec } from "@/config/scene.config";
+import { VILLAGE_FOLIAGE_PARTS } from "@/config/villageParts.config";
 import type { WorldVec3, WorldXZ } from "@/core/coordinates";
-import type { EndlessRiverFrame } from "@/core/coordinates/endlessRiverFrame";
 import {
   chimneySmokeEmitMs,
   fallingLeavesEmitMs,
@@ -34,7 +34,7 @@ import {
 } from "@/core/effects";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import type { InstanceTransform } from "@/core/world";
-import type { TreeLeafAnchor } from "./sceneEffectAnchors";
+import type { TreeLeafAnchor } from "./effectAnchors";
 import {
   createChimneySmokeMesh,
   createFallingLeafMesh,
@@ -54,6 +54,13 @@ import {
   writeRippleInstances,
   writeSkyLanternInstances,
   writeWindowGlowInstances,
+  type ChimneySmokeMesh,
+  type EffectFrameScratch,
+  type EffectMesh,
+  type EffectStretchFrame,
+  type FallingLeafMesh,
+  type FireworkMesh,
+  type SkyLanternMesh,
 } from "./effectMeshes";
 
 /** Kinds recorded on the scene section's data-last-gimmick attribute (tests/e2e). */
@@ -151,7 +158,7 @@ export interface SceneEffectsProps {
   readonly leavesPerFall: number;
   /**
    * MFW-84: the tree crown's material spec, so a falling leaf has the crown's colour under the same lights. Default
-   * RIVER_FOLIAGE_PARTS.FULL.leafClump.material (FULL and LIGHT share the object).
+   * VILLAGE_FOLIAGE_PARTS.FULL.leafClump.material (MFW-114: the same object as RIVER_FOLIAGE_PARTS.FULL.leafClump.material).
    */
   readonly leafMaterial?: MatteMaterialSpec;
   /** MFW-75: BLOB_SHADOW_TIER_GEOMETRY[tier], the fan of the lamp ground light. */
@@ -161,15 +168,77 @@ export interface SceneEffectsProps {
   /**
    * MFW-58: the endless-river stretch frame; lamp / window glows and sky lanterns of stretch s are drawn at + s·T. The pools stay one
    * set per canvas (invariant E: their caps bound every stretch together). Null / absent = every stretch draws at offset 0.
+   * MFW-114: only the period is read (EffectStretchFrame), so a scene without a river passes nothing.
    */
-  readonly frame?: EndlessRiverFrame | null;
+  readonly frame?: EffectStretchFrame | null;
+  /**
+   * MFW-114: external drive. When given, SceneEffects registers no frame callback; it sets `tickRef.current` to a tick that steps one
+   * frame and returns true while an effect still runs (the driver then requests another frame). Cleared on unmount.
+   */
+  readonly tickRef?: RefObject<SceneEffectsTick | null>;
+}
+
+/** MFW-114: one effect frame driven from outside; true = an effect still runs (the driver requests another frame). */
+export type SceneEffectsTick = () => boolean;
+
+/** MFW-114: everything one effect frame reads (meshes, pools, clock, reduced motion, layout props, light preset, frame, scratch). */
+export interface SceneEffectsFrameInput {
+  readonly ripple: EffectMesh;
+  readonly glow: EffectMesh;
+  readonly lampGround: InstancedMesh;
+  readonly windows: EffectMesh;
+  readonly fireworks: FireworkMesh;
+  readonly lanterns: SkyLanternMesh;
+  readonly smoke: ChimneySmokeMesh;
+  readonly leaves: FallingLeafMesh;
+  readonly pools: ObjectPoolManager;
+  readonly now: () => number;
+  readonly reducedMotion: boolean;
+  readonly waterSurfaceY: number;
+  readonly lamps: readonly InstanceTransform[];
+  readonly lampHead: ScenePartSpec;
+  readonly houseWindows: readonly InstanceTransform[];
+  readonly windowsPerHouse: number;
+  readonly windowPart: ScenePartSpec;
+  readonly houseSmokeOrigins: readonly WorldVec3[];
+  readonly treeLeafAnchors: readonly TreeLeafAnchor[];
+  readonly lightPreset: LightPresetId;
+  readonly frame: EffectStretchFrame | null;
+  readonly scratch: EffectFrameScratch;
 }
 
 /**
- * Pooled tap effects (invariant E): one InstancedMesh per kind, created per cap, disposed on unmount / cap change, invisible (no draw
- * call) while idle. The demand frameloop is kept alive only while an effect runs, plus one tail frame after a nudge ends.
+ * One effect frame (the former frame-callback body, unchanged): writes every pooled effect and releases expired nudges. Returns true
+ * while an effect runs, plus one tail frame after a nudge ends (consumers write the rest pose). Allocation-free.
  */
-export function SceneEffects({
+export function stepSceneEffects(input: SceneEffectsFrameInput): boolean {
+  const { ripple, glow, lampGround, windows, fireworks, lanterns, smoke, leaves, pools, reducedMotion, frame } = input;
+  const t = input.now();
+  const s = input.scratch;
+  const a = writeRippleInstances(ripple, pools.ripple, t, reducedMotion, input.waterSurfaceY, s);
+  const b = writeLampLightInstances(glow, lampGround, pools.glow, input.lamps, input.lampHead, t, reducedMotion, s, frame); // ramping lamps only
+  const c = writeWindowGlowInstances(
+    windows,
+    pools.windowGlow,
+    input.houseWindows,
+    input.windowsPerHouse,
+    input.windowPart,
+    t,
+    reducedMotion,
+    s,
+    frame,
+  );
+  const d = writeFireworkInstances(fireworks, pools.firework, t, reducedMotion, s);
+  const e = writeSkyLanternInstances(lanterns, pools.skyLantern, t, reducedMotion, s);
+  const g = writeChimneySmokeInstances(smoke, pools.chimneySmoke, input.houseSmokeOrigins, t, reducedMotion, input.lightPreset, s, frame);
+  const h = writeFallingLeafInstances(leaves, pools.fallingLeaves, input.treeLeafAnchors, t, reducedMotion, s, frame);
+  const released = releaseExpiredNudges(pools.nudge, t, reducedMotion);
+  // Keep the demand loop alive only while an effect runs, plus one tail frame after a nudge ends (consumers write the rest pose).
+  return a + b + c + d + e + g + h + pools.nudge.activeCount > 0 || released > 0;
+}
+
+/** The shared body: meshes per cap, their disposal, the imperative handle and the memoized frame input. */
+function useSceneEffectsCore({
   handleRef,
   pools,
   reducedMotion,
@@ -186,11 +255,11 @@ export function SceneEffects({
   smokePuffs,
   treeLeafAnchors,
   leavesPerFall,
-  leafMaterial = RIVER_FOLIAGE_PARTS.FULL.leafClump.material,
+  leafMaterial = VILLAGE_FOLIAGE_PARTS.FULL.leafClump.material,
   lampGroundFan,
   now = SCENE_EFFECT_CLOCK,
   frame = null,
-}: SceneEffectsProps) {
+}: SceneEffectsProps): { readonly input: SceneEffectsFrameInput; readonly invalidate: () => void; readonly primitives: JSX.Element } {
   const invalidate = useThree((state) => state.invalidate);
   const camera = useThree((state) => (state as { camera?: Camera }).camera);
   const ripple = useMemo(() => createRippleMesh(pools.ripple.capacity), [pools.ripple.capacity]);
@@ -217,7 +286,7 @@ export function SceneEffects({
     () => createFallingLeafMesh(pools.fallingLeaves.capacity, leavesPerFall, leafMaterial),
     [pools.fallingLeaves.capacity, leavesPerFall, leafMaterial],
   );
-  const scratch = useRef(createEffectFrameScratch());
+  const scratch = useMemo(() => createEffectFrameScratch(), []); // once per mount (the frame input holds it)
   const driftScratch = useRef<SmokeDrift | null>(null);
   const lastLaunchMs = useRef(-Infinity);
   const launchCounter = useRef(0);
@@ -407,22 +476,58 @@ export function SceneEffects({
     camera,
   ]);
 
-  useFrame(() => {
-    const t = now();
-    const s = scratch.current;
-    const a = writeRippleInstances(ripple, pools.ripple, t, reducedMotion, waterSurfaceY, s);
-    const b = writeLampLightInstances(glow, lampGround, pools.glow, lamps, lampHead, t, reducedMotion, s, frame); // ramping lamps only
-    const c = writeWindowGlowInstances(windows, pools.windowGlow, houseWindows, windowsPerHouse, windowPart, t, reducedMotion, s, frame);
-    const d = writeFireworkInstances(fireworks, pools.firework, t, reducedMotion, s);
-    const e = writeSkyLanternInstances(lanterns, pools.skyLantern, t, reducedMotion, s);
-    const g = writeChimneySmokeInstances(smoke, pools.chimneySmoke, houseSmokeOrigins, t, reducedMotion, lightPreset, s, frame);
-    const h = writeFallingLeafInstances(leaves, pools.fallingLeaves, treeLeafAnchors, t, reducedMotion, s, frame);
-    const released = releaseExpiredNudges(pools.nudge, t, reducedMotion);
-    // Keep the demand loop alive only while an effect runs, plus one tail frame after a nudge ends (consumers write the rest pose).
-    if (a + b + c + d + e + g + h + pools.nudge.activeCount > 0 || released > 0) invalidate();
-  });
+  const input = useMemo<SceneEffectsFrameInput>(
+    () => ({
+      ripple,
+      glow,
+      lampGround,
+      windows,
+      fireworks,
+      lanterns,
+      smoke,
+      leaves,
+      pools,
+      now,
+      reducedMotion,
+      waterSurfaceY,
+      lamps,
+      lampHead,
+      houseWindows,
+      windowsPerHouse,
+      windowPart,
+      houseSmokeOrigins,
+      treeLeafAnchors,
+      lightPreset,
+      frame,
+      scratch,
+    }),
+    [
+      ripple,
+      glow,
+      lampGround,
+      windows,
+      fireworks,
+      lanterns,
+      smoke,
+      leaves,
+      pools,
+      now,
+      reducedMotion,
+      waterSurfaceY,
+      lamps,
+      lampHead,
+      houseWindows,
+      windowsPerHouse,
+      windowPart,
+      houseSmokeOrigins,
+      treeLeafAnchors,
+      lightPreset,
+      frame,
+      scratch,
+    ],
+  );
 
-  return (
+  const primitives = (
     <>
       <primitive object={ripple.mesh} dispose={null} />
       <primitive object={glow.mesh} dispose={null} />
@@ -434,4 +539,39 @@ export function SceneEffects({
       <primitive object={leaves.mesh} dispose={null} />
     </>
   );
+  return { input, invalidate, primitives };
+}
+
+/** Driven by its own frame callback (the Loy scene). */
+function FramedSceneEffects(props: SceneEffectsProps): JSX.Element {
+  const { input, invalidate, primitives } = useSceneEffectsCore(props);
+  useFrame(() => {
+    if (stepSceneEffects(input)) invalidate();
+  });
+  return primitives;
+}
+
+/**
+ * MFW-114: driven by an external tick (the Christmas canvas keeps one frame callback, TreeCameraRig). Registers no frame callback;
+ * the tick is re-made only when the frame input changes, and cleared on unmount only while it is still the registered one.
+ */
+function TickedSceneEffects({ tickRef, ...props }: SceneEffectsProps & { readonly tickRef: RefObject<SceneEffectsTick | null> }): JSX.Element {
+  const { input, primitives } = useSceneEffectsCore(props);
+  useLayoutEffect(() => {
+    const tick: SceneEffectsTick = () => stepSceneEffects(input);
+    tickRef.current = tick;
+    return () => {
+      if (tickRef.current === tick) tickRef.current = null;
+    };
+  }, [input, tickRef]);
+  return primitives;
+}
+
+/**
+ * Pooled tap effects (invariant E): one InstancedMesh per kind, created per cap, disposed on unmount / cap change, invisible (no draw
+ * call) while idle. The demand frameloop is kept alive only while an effect runs, plus one tail frame after a nudge ends. MFW-114:
+ * with `tickRef` the effects are stepped by the caller's frame instead of their own.
+ */
+export function SceneEffects(props: SceneEffectsProps): JSX.Element {
+  return props.tickRef === undefined ? <FramedSceneEffects {...props} /> : <TickedSceneEffects {...props} tickRef={props.tickRef} />;
 }

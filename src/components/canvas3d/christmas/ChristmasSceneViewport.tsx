@@ -42,6 +42,8 @@ import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
 import type { ChristmasOrnamentMarkProps, OrnamentFrameTick } from "./ornamentMark";
 import { TreeCameraRig } from "./TreeCameraRig";
 import { useChristmasFindMy } from "./useChristmasFindMy";
+// MFW-114
+import { ChristmasVillageTaps, useChristmasVillageTaps } from "./ChristmasVillageTaps";
 import { useTreeCamera } from "./useTreeCamera";
 import { hangMeshWanted, useOpenHangBand, useTreeHang } from "./useTreeHang";
 
@@ -128,12 +130,20 @@ export function ChristmasSceneViewport({
   const findMy = useChristmasFindMy({ mode, sceneShown, flyToTreeSlot: cam.flyToTreeSlot });
   const ornamentTickRef = useRef<OrnamentFrameTick | null>(null);
   const hangTickRef = useRef<HangFrameTick | null>(null); // MFW-108
-  // Both ticks run every frame (no short-circuit); either asks for another frame.
-  const onRigFrame = useCallback((nowMs: number, flying: boolean) => {
-    const a = ornamentTickRef.current?.(nowMs, flying) ?? false;
-    const b = hangTickRef.current?.(nowMs) ?? false;
-    return a || b;
-  }, []);
+  // MFW-114: village taps (houses, pines, lamps, empty snow) reuse the pooled reactions; their tick rides the rig's frame too.
+  const villageTaps = useChristmasVillageTaps(mode, sectionRef);
+  const { tickRef: villageTickRef, plazaTaps, pineMeshes } = villageTaps;
+  // /MFW-114
+  // All ticks run every frame (no short-circuit); any of them asks for another frame.
+  const onRigFrame = useCallback(
+    (nowMs: number, flying: boolean) => {
+      const a = ornamentTickRef.current?.(nowMs, flying) ?? false;
+      const b = hangTickRef.current?.(nowMs) ?? false;
+      const c = villageTickRef.current?.() ?? false;
+      return a || b || c;
+    },
+    [villageTickRef],
+  );
   const ornamentMark = useMemo<ChristmasOrnamentMarkProps>(
     () => ({ markedId: findMy.markedId, requestId: findMy.requestId, tickRef: ornamentTickRef }),
     [findMy.markedId, findMy.requestId],
@@ -324,6 +334,8 @@ export function ChristmasSceneViewport({
           ornamentInspect={mode === "WORLD_EXPLORE" ? ornamentInspect : undefined}
           riseGroupRef={cam.riseGroupRef}
           ornamentMark={ornamentMark}
+          plazaTaps={plazaTaps} // MFW-114
+          pineMeshes={pineMeshes} // MFW-114
         >
           {showHangMesh && (
             <ChristmasHangMesh design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} bandCount={bandCount} handleRef={hangMeshRef} />
@@ -331,6 +343,8 @@ export function ChristmasSceneViewport({
           {/* MFW-108: the hang flight / swing / sparkle (always mounted: its pools and mesh live per canvas and tier). */}
           <ChristmasHangMotion mode={mode} bandCount={bandCount} meshRef={hangMeshRef} tickRef={hangTickRef} sectionRef={sectionRef} />
         </ChristmasTreeScene>
+        {/* MFW-114: at the Canvas root (tap points are in the ground's parent space, the scene), not in the rise group. */}
+        <ChristmasVillageTaps control={villageTaps} baseMounted={layout.baseMounted} />
         {mode === "CUSTOMIZE" && <ChristmasHeroOrnament design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} focusY={focusY} control={hero.control} />}
       </Canvas>
     </section>
