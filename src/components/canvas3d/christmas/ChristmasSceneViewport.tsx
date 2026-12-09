@@ -36,6 +36,7 @@ import { CHRISTMAS_CAMERA_OFFSET } from "./christmasCamera";
 import { ChristmasHangMesh, type ChristmasHangMeshHandle } from "./ChristmasHangMesh";
 import { ChristmasHangMotion, type HangFrameTick } from "./ChristmasHangMotion";
 import { ChristmasHeroOrnament } from "./ChristmasHeroOrnament";
+import { ChristmasSnow, type SnowFrameTick } from "./ChristmasSnow"; // MFW-123
 import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
 import { ChristmasTreeScene } from "./ChristmasTreeScene";
 import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
@@ -130,6 +131,7 @@ export function ChristmasSceneViewport({
   const findMy = useChristmasFindMy({ mode, sceneShown, flyToTreeSlot: cam.flyToTreeSlot });
   const ornamentTickRef = useRef<OrnamentFrameTick | null>(null);
   const hangTickRef = useRef<HangFrameTick | null>(null); // MFW-108
+  const snowTickRef = useRef<SnowFrameTick | null>(null); // MFW-123
   // MFW-114: village taps (houses, pines, lamps, empty snow) reuse the pooled reactions; their tick rides the rig's frame too.
   const villageTaps = useChristmasVillageTaps(mode, sectionRef);
   const { tickRef: villageTickRef, plazaTaps, pineMeshes } = villageTaps;
@@ -140,7 +142,8 @@ export function ChristmasSceneViewport({
       const a = ornamentTickRef.current?.(nowMs, flying) ?? false;
       const b = hangTickRef.current?.(nowMs) ?? false;
       const c = villageTickRef.current?.() ?? false;
-      return a || b || c;
+      const s = snowTickRef.current?.(nowMs) ?? false; // MFW-123
+      return a || b || c || s;
     },
     [villageTickRef],
   );
@@ -345,6 +348,8 @@ export function ChristmasSceneViewport({
         </ChristmasTreeScene>
         {/* MFW-114: at the Canvas root (tap points are in the ground's parent space, the scene), not in the rise group. */}
         <ChristmasVillageTaps control={villageTaps} baseMounted={layout.baseMounted} />
+        {/* MFW-123: the snowfall at the Canvas root, not in the rise group (the ground never moves). */}
+        <ChristmasSnow mode={mode} visible={layout.baseMounted} lightPreset={lightPreset} tickRef={snowTickRef} sectionRef={sectionRef} />
         {mode === "CUSTOMIZE" && <ChristmasHeroOrnament design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} focusY={focusY} control={hero.control} />}
       </Canvas>
     </section>

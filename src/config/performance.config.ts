@@ -332,15 +332,28 @@ export const CHRISTMAS_PROP_BUDGET_LINES: Readonly<Record<ChristmasPropId, Chris
 
 /**
  * Christmas environment render budget per tier, main pass: the worst mounted tree window (trunk, crown, one skirt InstancedMesh,
- * star, snow ground, plaza ring path) plus the prop lines above. Measured 5 520 / 5 520 / 2 820 triangles, rounded up to 100
+ * star, snow ground, plaza ring path) plus the prop lines above. Measured without snow 5 520 / 5 520 / 2 820 triangles, rounded up to 100
  * (MFW-102 adds the ring path: +1 draw call, +96 triangles); checked by christmasEnvironmentBudget.test.ts.
+ * MFW-123 adds the snowfall when the base band is mounted: +1 draw call, +flakeCount × 24 triangles (HIGH 2 304, MEDIUM 1 152,
+ * none on LOW); measured 7 824 / 6 672 / 2 820. Lead regression guards: each is the measured worst case rounded up to the next 100.
  */
 export const CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS: Readonly<
   Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>
 > = Object.freeze({
-  HIGH: Object.freeze({ maxDrawCalls: 8, maxTriangles: 5_600 }),
-  MEDIUM: Object.freeze({ maxDrawCalls: 8, maxTriangles: 5_600 }),
+  HIGH: Object.freeze({ maxDrawCalls: 9, maxTriangles: 7_900 }),
+  MEDIUM: Object.freeze({ maxDrawCalls: 9, maxTriangles: 6_700 }),
   LOW: Object.freeze({ maxDrawCalls: 8, maxTriangles: 2_900 }),
+});
+
+export interface ChristmasSnowTier {
+  readonly flakeCount: number;
+  readonly idleRedrawIntervalMs: number | null;
+}
+/** MFW-123 falling snow per tier (row 68 / D14: none on LOW). flakeCount DRAFT (loop decision; owner reviews from the screenshots). */
+export const CHRISTMAS_SNOW_TIERS: Readonly<Record<RenderTier, Readonly<ChristmasSnowTier>>> = Object.freeze({
+  HIGH: Object.freeze({ flakeCount: 96, idleRedrawIntervalMs: LIVING_WORLD_TIERS.HIGH.idleRedrawIntervalMs }),
+  MEDIUM: Object.freeze({ flakeCount: 48, idleRedrawIntervalMs: LIVING_WORLD_TIERS.MEDIUM.idleRedrawIntervalMs }),
+  LOW: Object.freeze({ flakeCount: 0, idleRedrawIntervalMs: null }),
 });
 
 /**
