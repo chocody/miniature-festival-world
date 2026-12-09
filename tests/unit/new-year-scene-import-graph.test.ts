@@ -1,0 +1,55 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { CHRISTMAS_E2E_RIVER_CHUNK_MARKER } from "../e2e/fixtures/christmasFixtures";
+import { reachable, rel, ROOT } from "./helpers/importGraph";
+
+/*
+ * MFW-140: the New Year scene chunk never reaches the river scene (canvas3d/index.tsx), the Christmas or Loy Krathong scenes, models
+ * and configs, or the `@/core/world` barrel. The resolver lives in helpers/importGraph.ts.
+ */
+const ENTRY = path.join(ROOT, "src/components/canvas3d/newYear/NewYearSceneViewport.tsx");
+const RIVER_INDEX = path.join(ROOT, "src/components/canvas3d/index.tsx");
+/*
+ * Pure constant modules the star chunk reaches through shared config / geometry helpers, accepted as they are (reported in MFW-140):
+ * ornamentModels.config (the shared model budgets) imports christmas.tree.config, and starMeshData -> krathongMeshData ->
+ * krathongAssembler / sockets import loyKrathong.config (socket ids). No scene, model or store code of either event is reached.
+ */
+const ALLOWED_CONFIG = ["src/config/events/christmas.tree.config.ts", "src/config/events/loyKrathong.config.ts"];
+const FORBIDDEN = [
+  (f: string) => f === "src/components/canvas3d/index.tsx",
+  (f: string) => f.startsWith("src/components/canvas3d/christmas/"),
+  (f: string) => f.startsWith("src/components/models/loyKrathong/"),
+  (f: string) => f.startsWith("src/components/models/christmas/"),
+  (f: string) => f === "src/core/world/index.ts",
+  (f: string) => /^src\/config\/events\/(loyKrathong|christmas)\./.test(f),
+];
+
+describe("new year scene import graph (MFW-140)", () => {
+  it("IG1 nothing reachable from the New Year viewport is the river or Christmas scene, their models / configs or the world barrel", () => {
+    const files = [...reachable(ENTRY)].map(rel);
+    expect(files.filter((f) => !ALLOWED_CONFIG.includes(f) && FORBIDDEN.some((bad) => bad(f)))).toEqual([]);
+    // The walk really covers the scene (guards against a resolver that silently stops).
+    for (const f of [
+      "src/components/canvas3d/useHeroView.ts",
+      "src/components/canvas3d/useHeroPointerInput.ts",
+      "src/components/canvas3d/SceneLightRig.tsx",
+      "src/components/models/newYear/StarModel.tsx",
+      "src/core/interaction/heroView.ts",
+    ]) {
+      expect(files).toContain(f);
+    }
+  });
+
+  it("IG2 no reached file holds the river canvas marker; the river scene does", () => {
+    for (const f of reachable(ENTRY)) {
+      expect({ f: rel(f), marker: readFileSync(f, "utf8").includes(CHRISTMAS_E2E_RIVER_CHUNK_MARKER) }).toEqual({ f: rel(f), marker: false });
+    }
+    expect(readFileSync(RIVER_INDEX, "utf8")).toContain(CHRISTMAS_E2E_RIVER_CHUNK_MARKER);
+  });
+
+  it("IG3 control: the river scene reaches models/loyKrathong/", () => {
+    expect([...reachable(RIVER_INDEX)].map(rel).some((f) => f.startsWith("src/components/models/loyKrathong/"))).toBe(true);
+  });
+});

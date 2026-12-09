@@ -16,7 +16,7 @@ beforeEach(() => {
   useBuilderStore.setState(useBuilderStore.getInitialState(), true);
 });
 
-function setup(props: { eventId?: "loy_krathong" | "christmas" | "new_year"; withView?: boolean } = {}) {
+function setup(props: { eventId?: "loy_krathong" | "christmas" | "new_year" | "chinese_new_year"; withView?: boolean } = {}) {
   const onDone = vi.fn();
   const onCancel = vi.fn();
   const handle = { rotate: vi.fn(), zoom: vi.fn() };
@@ -131,8 +131,8 @@ describe("CustomizerPanel", () => {
     }
   });
 
-  it("CP4: an event without a design picker gets the bar without the design row (christmas has one since MFW-106)", () => {
-    setup({ eventId: "new_year" });
+  it("CP4: an event without a design picker gets the bar without the design row (christmas has one since MFW-106, new_year since MFW-140)", () => {
+    setup({ eventId: "chinese_new_year" });
     expect(screen.queryByRole("group", { name: CUSTOMIZER_COPY.designGroupLabel })).toBeNull();
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(btn("ถัดไป")).toBeInTheDocument();

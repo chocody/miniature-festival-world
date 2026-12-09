@@ -6,22 +6,25 @@ import type { ZoneTopology } from "@/core/world/riverStretches";
  * compare event ids. Type imports only (no three, no runtime dependency).
  */
 
-/** "RIVER": the Loy Krathong endless river scene; "TREE": the Christmas growing tree scene. */
-export type EventSceneKind = "RIVER" | "TREE";
+/** "RIVER": the Loy Krathong endless river scene; "TREE": the Christmas growing tree scene; "SKY": the New Year night sky (MFW-140). */
+export type EventSceneKind = "RIVER" | "TREE" | "SKY";
 
 export interface EventWorldSpec {
   readonly scene: EventSceneKind;
   readonly zoneTopology: ZoneTopology;
+  /** MFW-140: the world has no day light (New Year, N6): FlowRoot hides the day / night switch. */
+  readonly nightOnly: boolean;
 }
 
-const RIVER_WORLD: EventWorldSpec = Object.freeze({ scene: "RIVER", zoneTopology: "ring" });
-const TREE_WORLD: EventWorldSpec = Object.freeze({ scene: "TREE", zoneTopology: "linear" });
+const RIVER_WORLD: EventWorldSpec = Object.freeze({ scene: "RIVER", zoneTopology: "ring", nightOnly: false });
+const TREE_WORLD: EventWorldSpec = Object.freeze({ scene: "TREE", zoneTopology: "linear", nightOnly: false });
+const SKY_WORLD: EventWorldSpec = Object.freeze({ scene: "SKY", zoneTopology: "linear", nightOnly: true });
 
 /** Scene kind and zone topology of every event. Frozen. */
 export const EVENT_WORLDS: Readonly<Record<FestivalEventId, EventWorldSpec>> = Object.freeze({
   loy_krathong: RIVER_WORLD,
   christmas: TREE_WORLD,
-  new_year: RIVER_WORLD,
+  new_year: SKY_WORLD,
   chinese_new_year: RIVER_WORLD,
   valentines: RIVER_WORLD,
   songkran: RIVER_WORLD,

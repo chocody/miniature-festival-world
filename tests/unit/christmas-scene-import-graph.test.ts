@@ -1,66 +1,18 @@
 // @vitest-environment node
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CHRISTMAS_E2E_RIVER_CHUNK_MARKER } from "../e2e/fixtures/christmasFixtures";
+import { reachable, rel, ROOT, valueSpecifiers } from "./helpers/importGraph";
 
 /*
  * MFW-100: the Christmas scene chunk never reaches the river scene (canvas3d/index.tsx), the Loy Krathong models and configs or
- * the `@/core/world` barrel. Resolver copied from landing-import-graph.test.ts (type-only imports skipped), plus import().
+ * the `@/core/world` barrel. The resolver lives in helpers/importGraph.ts (MFW-140).
  */
-const ROOT = path.resolve(__dirname, "../..");
 const ENTRY = path.join(ROOT, "src/components/canvas3d/christmas/ChristmasSceneViewport.tsx");
 const RIVER_INDEX = path.join(ROOT, "src/components/canvas3d/index.tsx");
-const STATIC_IMPORT = /(?:^|[\n;])\s*(import|export)\s+([^;"']*?)\s*from\s*["']([^"']+)["']/g;
-const SIDE_EFFECT_IMPORT = /(?:^|[\n;])\s*import\s*["']([^"']+)["']/g;
-const DYNAMIC_IMPORT = /\bimport\(\s*["']([^"']+)["']\s*\)/g;
-
-/** Specifiers of static VALUE imports/re-exports (type-only skipped) and of dynamic import(). */
-function valueSpecifiers(source: string): string[] {
-  const out: string[] = [];
-  for (const m of source.matchAll(STATIC_IMPORT)) {
-    const clause = m[2].trim();
-    if (/^type\b/.test(clause)) continue;
-    const named = /^\{([\s\S]*)\}$/.exec(clause);
-    if (named) {
-      const members = named[1].split(",").map((x) => x.trim()).filter(Boolean);
-      if (members.length > 0 && members.every((x) => x.startsWith("type "))) continue;
-    }
-    out.push(m[3]);
-  }
-  for (const m of source.matchAll(SIDE_EFFECT_IMPORT)) out.push(m[1]);
-  for (const m of source.matchAll(DYNAMIC_IMPORT)) out.push(m[1]);
-  return out;
-}
-
-function resolveLocal(spec: string, from: string): string | null {
-  const base = spec.startsWith("@/") ? path.join(ROOT, "src", spec.slice(2)) : spec.startsWith(".") ? path.resolve(path.dirname(from), spec) : null;
-  if (base === null) return null;
-  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, "index.ts"), path.join(base, "index.tsx")]) {
-    if (existsSync(candidate) && /\.tsx?$/.test(candidate)) return candidate;
-  }
-  return null;
-}
-
-/** Every local file reachable from `entry` (including it). */
-function reachable(entry: string): Set<string> {
-  const seen = new Set<string>([entry]);
-  const queue = [entry];
-  while (queue.length > 0) {
-    const file = queue.shift()!;
-    for (const spec of valueSpecifiers(readFileSync(file, "utf8"))) {
-      const next = resolveLocal(spec, file);
-      if (next !== null && !seen.has(next)) {
-        seen.add(next);
-        queue.push(next);
-      }
-    }
-  }
-  return seen;
-}
 
 const HOUSE_MODEL = "src/config/events/loyKrathong.houseModel.ts";
-const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
 const FORBIDDEN = [
   (f: string) => f === "src/components/canvas3d/index.tsx",
   (f: string) => f.startsWith("src/components/models/loyKrathong/"),

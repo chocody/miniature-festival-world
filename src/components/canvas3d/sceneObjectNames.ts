@@ -56,4 +56,7 @@ export const SCENE_OBJECT_NAMES = Object.freeze({
   // MFW-101 Christmas ornament models
   ornamentDesignBody: "ornament-design-body",
   ornamentFallback: "ornament-fallback",
+  // MFW-140 New Year star models
+  starDesignBody: "star-design-body",
+  starFallback: "star-fallback",
 });
