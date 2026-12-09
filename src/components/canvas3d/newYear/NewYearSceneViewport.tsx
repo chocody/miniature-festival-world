@@ -12,7 +12,8 @@ import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
 import type { CustomizeViewControl, InteractionAction, InteractionMode } from "@/core/interaction";
 import { getCanvasDprRange } from "@/core/performance/renderPixelRatio";
-import { skyBackdropLayout, skyRenderZoneCount } from "@/core/world/skyBackdrop";
+import { skyRigView } from "@/core/camera/skyRig";
+import { skyBackdropLayout } from "@/core/world/skyBackdrop";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useWorldStore } from "@/store/useWorldStore";
 import { SceneLightRig } from "../SceneLightRig";
@@ -22,14 +23,16 @@ import { useHeroPointerInput } from "../useHeroPointerInput";
 import { useHeroView } from "../useHeroView";
 import { NewYearEnvironment } from "./NewYearEnvironment";
 import { NewYearHeroStar } from "./NewYearHeroStar";
-import { applyNewYearCameraPose, newYearCameraPose, NEW_YEAR_SHELL_POSE } from "./newYearCamera";
+import { applyNewYearCameraPose, applyNewYearSkyPose, newYearCameraPose, NEW_YEAR_SHELL_POSE } from "./newYearCamera";
 import { NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
+import { SkyCameraRig } from "./SkyCameraRig";
+import { useSkyCamera } from "./useSkyCamera";
 
 /*
  * The New Year 3D viewport, its own lazy chunk (FlowRoot; MFW-140). MFW-135 (story 17-10): a static night scene shell — the
  * snow-free plaza, the clay "2027" on its plinth and the sky backdrop over the streamed zone window (placed by the 17-4 model) — in
  * every mode, plus the customizer hero in CUSTOMIZE. Two static camera poses (HERO in CUSTOMIZE, SHELL elsewhere; an instant cut, so
- * reduced motion needs no branch); the sky camera rig is 17-12. It reuses the shared shell helpers (SceneLightRig, sceneLook,
+ * reduced motion needs no branch). MFW-137 (17-12): outside CUSTOMIZE the sky camera rig (SkyCameraRig, useSkyCamera) travels up through the zones; its default view is the SHELL pose. It reuses the shared shell helpers (SceneLightRig, sceneLook,
  * sceneRenderSettings, geometry, viewportFraming, renderPixelRatio) and never imports the river scene (canvas3d/index.tsx), the Loy
  * Krathong or Christmas scenes, models or configs, or the `@/core/world` barrel (tests/unit/new-year-scene-import-graph.test.ts).
  * New Year is night only (N6): the light preset is fixed, never read from the store.
@@ -57,11 +60,12 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
   const qualityTier = useDeviceStore((s) => s.qualityTier);
   const reducedMotion = useDeviceStore((s) => s.reducedMotion);
   const sceneShown = profiled && webglAvailable;
-  // The newest zone is the focus until 17-12 adds the sky camera.
-  const skyZones = skyRenderZoneCount(NEW_YEAR_SKY, useWorldStore((s) => s.zoneCount));
+  const storeZoneCount = useWorldStore((s) => s.zoneCount);
+  const currentZoneId = useWorldStore((s) => s.currentZoneId);
+  const view = useMemo(() => skyRigView(NEW_YEAR_SKY, storeZoneCount, currentZoneId), [storeZoneCount, currentZoneId]);
   const skyLayout = useMemo(
-    () => skyBackdropLayout(NEW_YEAR_SKY, NEW_YEAR_SKY_BACKDROP, skyZones, skyZones, ZONE_STREAM_LOAD_RADIUS),
-    [skyZones],
+    () => skyBackdropLayout(NEW_YEAR_SKY, NEW_YEAR_SKY_BACKDROP, view.zoneCount, view.zone, ZONE_STREAM_LOAD_RADIUS),
+    [view],
   );
   const pose = newYearCameraPose(mode);
   const poseRef = useRef(pose);
@@ -70,16 +74,31 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
   const cameraRef = useRef<OrthographicCamera | null>(null);
   const invalidateRef = useRef<(() => void) | null>(null);
   const lastBoxRef = useRef<{ width: number; height: number } | null>(null);
+  const zoneCountRef = useRef(view.zoneCount);
+  const requestFrame = useCallback(() => invalidateRef.current?.(), []);
+  const getZoom = useCallback(() => cameraRef.current?.zoom ?? SCENE_CAMERA_ZOOM, []);
+  const sky = useSkyCamera({
+    mode,
+    sceneShown,
+    zoneCount: view.zoneCount,
+    zone: view.zone,
+    currentZoneId,
+    requestFrame,
+    getZoom,
+  });
+  const skyAction = sky.onAction;
+  const getSkyRig = sky.getRig;
 
   const hero = useHeroView(mode, viewControlRef);
   const heroAction = hero.handleAction;
   const onAction = useCallback(
     (action: InteractionAction) => {
       heroAction(action);
+      skyAction(action);
       const el = sectionRef.current;
       if (el) el.dataset.sceneInput = action.type; // e2e hook: the last gesture action (direct DOM write)
     },
-    [heroAction],
+    [heroAction, skyAction],
   );
   const pointer = useHeroPointerInput(mode, onAction);
 
@@ -91,9 +110,10 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
     if (el) el.dataset.cameraZoom = String(zoom); // direct DOM write: no React re-render per resize (e2e hook)
     const camera = cameraRef.current;
     if (!camera) return;
-    applyNewYearCameraPose(camera, p, zoom);
+    if (p.id === "HERO") applyNewYearCameraPose(camera, p, zoom);
+    else applyNewYearSkyPose(camera, getSkyRig(), zoneCountRef.current, zoom);
     invalidateRef.current?.();
-  }, []);
+  }, [getSkyRig]);
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -107,6 +127,10 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
     observer.observe(el);
     return () => observer.disconnect();
   }, [sceneShown, reframe]);
+
+  useLayoutEffect(() => {
+    zoneCountRef.current = view.zoneCount;
+  }, [view.zoneCount]);
 
   // A mode change is an instant cut to the other pose.
   useLayoutEffect(() => {
@@ -135,7 +159,8 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
       data-reduced-motion={reducedMotion ? "true" : "false"}
       data-interaction-mode={mode ?? undefined}
       data-camera-pose={pose.id}
-      data-sky-zone-count={skyZones}
+      data-sky-zone-count={view.zoneCount}
+      data-sky-current-zone={view.zone}
       data-sky-window={`${skyLayout.firstZone}-${skyLayout.lastZone}`}
       onPointerDown={pointer.onPointerDown}
       onPointerMove={pointer.onPointerMove}
@@ -162,6 +187,17 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
           shadows={settings.shadows}
           shadowMapSizePx={settings.shadowMapSizePx}
           presets={NEW_YEAR_LIGHT_PRESETS}
+        />
+        <SkyCameraRig
+          getRig={sky.getRig}
+          getFlight={sky.getFlight}
+          bounds={sky.bounds}
+          zoneCount={view.zoneCount}
+          zone={view.zone}
+          active={mode !== "CUSTOMIZE"}
+          reportZones={currentZoneId !== null}
+          onZoneChange={sky.onZoneChange}
+          reducedMotion={reducedMotion}
         />
         <NewYearEnvironment tier={qualityTier} shadows={settings.shadows} layout={skyLayout} />
         {mode === "CUSTOMIZE" && <NewYearHeroStar design={heroDesign ?? STAR_DEFAULT_DESIGN} control={hero.control} />}

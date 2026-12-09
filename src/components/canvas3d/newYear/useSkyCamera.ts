@@ -1,0 +1,142 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
+import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
+import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
+import { beginSkyFlight, skyRigBounds } from "@/core/camera/skyRig";
+import { createTreeRiseState, cutTreeRise, type TreeRiseState } from "@/core/camera/treeGrowth";
+import {
+  applyTreeDrag,
+  bandFocusDepth,
+  clampTreeRigDepth,
+  createTreeRigState,
+  cutTreeRigTo,
+  endTreeDrag,
+  getTreeBandPose,
+  treeBandWithHysteresis,
+  type TreeRigBounds,
+  type TreeRigPose,
+  type TreeRigState,
+} from "@/core/camera/treeRig";
+import type { InteractionAction, InteractionMode } from "@/core/interaction";
+import { getZonePagination } from "@/services/api/zonePagination";
+import { useDeviceStore } from "@/store/useDeviceStore";
+import { NEW_YEAR_SKY_RIG_METRICS } from "./newYearCamera";
+
+export interface UseSkyCameraArgs {
+  readonly mode: InteractionMode | null;
+  readonly sceneShown: boolean;
+  /** Zones the sky renders (skyRigView). */
+  readonly zoneCount: number;
+  /** The zone the store follows (skyRigView). */
+  readonly zone: number;
+  /** null until the world store knows the current zone. */
+  readonly currentZoneId: number | null;
+  /** Stable: asks the demand-mode canvas for a frame. */
+  readonly requestFrame: () => void;
+  /** Stable: CSS px per world unit of the current framing. */
+  readonly getZoom: () => number;
+}
+
+export interface SkyCameraControls {
+  readonly getRig: () => TreeRigState;
+  readonly getFlight: () => TreeRiseState;
+  readonly bounds: TreeRigBounds;
+  /** Stable: the input separator's callback (vertical and horizontal drags move the camera in WORLD_EXPLORE). */
+  readonly onAction: (a: InteractionAction) => void;
+  /** Stable: reports the zone under the focus to the linear pagination. */
+  readonly onZoneChange: (zone: number) => void;
+}
+
+const M = NEW_YEAR_SKY_RIG_METRICS;
+const CFG = NEW_YEAR_SKY_RIG;
+
+/**
+ * MFW-137: the New Year sky camera state outside the canvas — the tree rig in PAN mode (no orbit), the flight clock, the
+ * zone follow, the drag input and the b±2 stream radius. The frame loop (SkyCameraRig) steps and applies it; every rig write asks
+ * for a frame (the canvas is on demand). Reduced motion makes every move an instant cut. No wheel / pinch zoom (framed zoom only).
+ */
+export function useSkyCamera({ mode, sceneShown, zoneCount, zone, currentZoneId, requestFrame, getZoom }: UseSkyCameraArgs): SkyCameraControls {
+  const [rig] = useState(() => createTreeRigState(bandFocusDepth(M, zoneCount, zone)));
+  const [flight] = useState(createTreeRiseState);
+  const getRig = useCallback(() => rig, [rig]);
+  const getFlight = useCallback(() => flight, [flight]);
+  const bounds = useMemo(() => skyRigBounds(M, zoneCount, NEW_YEAR_SKY), [zoneCount]);
+  const boundsRef = useRef(bounds);
+  const exploring = mode === "WORLD_EXPLORE";
+  const exploringRef = useRef(exploring);
+  const knownZoneRef = useRef(false);
+
+  // Latest values for the stable callbacks (first: the effects below read them in the same commit).
+  useLayoutEffect(() => {
+    boundsRef.current = bounds;
+    exploringRef.current = exploring;
+  }, [bounds, exploring]);
+
+  // The b±2 window streams while the scene is shown (as the Christmas viewport does).
+  useEffect(() => {
+    if (!sceneShown) return;
+    const pagination = getZonePagination();
+    pagination.setStreamRadius(ZONE_STREAM_LOAD_RADIUS);
+    return () => pagination.setStreamRadius(0);
+  }, [sceneShown]);
+
+  const flyTo = useCallback(
+    (pose: TreeRigPose) => {
+      if (useDeviceStore.getState().reducedMotion) {
+        cutTreeRigTo(rig, pose);
+        cutTreeRise(flight);
+      } else {
+        beginSkyFlight(rig, flight, pose);
+      }
+      requestFrame();
+    },
+    [rig, flight, requestFrame],
+  );
+
+  // Zone follow: the first known zone is a cut; afterwards a growth keeps the depth (the view does not move) and a store zone
+  // outside the hysteresis band of the focus flies there.
+  useLayoutEffect(() => {
+    if (currentZoneId === null) {
+      knownZoneRef.current = false;
+      cutTreeRigTo(rig, { yawRad: rig.yawRad, depth: bandFocusDepth(M, zoneCount, zoneCount) });
+      cutTreeRise(flight);
+    } else if (!knownZoneRef.current) {
+      knownZoneRef.current = true;
+      cutTreeRigTo(rig, { yawRad: rig.yawRad, depth: bandFocusDepth(M, zoneCount, zone) });
+      cutTreeRise(flight);
+    } else {
+      clampTreeRigDepth(rig, bounds);
+      const depth = rig.phase === "FLIGHT" ? rig.targetDepth : rig.depth;
+      if (treeBandWithHysteresis(M, zoneCount, depth, zone, CFG.bandSwitchHysteresis) !== zone) {
+        flyTo(getTreeBandPose(rig, M, zoneCount, zone));
+      }
+    }
+    requestFrame();
+  }, [zoneCount, zone, currentZoneId, bounds, rig, flight, flyTo, requestFrame]);
+
+  const onAction = useCallback(
+    (action: InteractionAction) => {
+      if (!exploringRef.current) return;
+      switch (action.type) {
+        case "PAN_RIVER":
+          applyTreeDrag(rig, action.deltaX, action.deltaY, getZoom(), action.time, boundsRef.current, CFG);
+          requestFrame();
+          break;
+        case "PAN_END":
+          // Read the store now: the separator keeps the first onAction it was created with.
+          endTreeDrag(rig, action.time, boundsRef.current, useDeviceStore.getState().reducedMotion);
+          requestFrame();
+          break;
+        default:
+          break;
+      }
+    },
+    [rig, getZoom, requestFrame],
+  );
+
+  const onZoneChange = useCallback((z: number) => getZonePagination().setCurrentStretch(z), []);
+
+  return { getRig, getFlight, bounds, onAction, onZoneChange };
+}

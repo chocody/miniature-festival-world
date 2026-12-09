@@ -126,7 +126,7 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
         <OverlaySlot slot="corner">
           {flowState === "SHARED_WORLD_EXPLORE" && <MyCreationsDrawer />}
           {!world.nightOnly && <DayNightSwitch />}
-          {flowState === "SHARED_WORLD_EXPLORE" && show3D && <WorldRotateButton onRotate={requestViewRotate} />}
+          {flowState === "SHARED_WORLD_EXPLORE" && show3D && world.cameraOrbit && <WorldRotateButton onRotate={requestViewRotate} />}
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && <SkyLaunchSwitch />}
           {chooser}
         </OverlaySlot>

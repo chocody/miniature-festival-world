@@ -14,11 +14,13 @@ export interface EventWorldSpec {
   readonly zoneTopology: ZoneTopology;
   /** MFW-140: the world has no day light (New Year, N6): FlowRoot hides the day / night switch. */
   readonly nightOnly: boolean;
+  /** MFW-137: false = the camera has no orbit, so FlowRoot hides the rotate button (New Year's sky pans only). */
+  readonly cameraOrbit: boolean;
 }
 
-const RIVER_WORLD: EventWorldSpec = Object.freeze({ scene: "RIVER", zoneTopology: "ring", nightOnly: false });
-const TREE_WORLD: EventWorldSpec = Object.freeze({ scene: "TREE", zoneTopology: "linear", nightOnly: false });
-const SKY_WORLD: EventWorldSpec = Object.freeze({ scene: "SKY", zoneTopology: "linear", nightOnly: true });
+const RIVER_WORLD: EventWorldSpec = Object.freeze({ scene: "RIVER", zoneTopology: "ring", nightOnly: false, cameraOrbit: true });
+const TREE_WORLD: EventWorldSpec = Object.freeze({ scene: "TREE", zoneTopology: "linear", nightOnly: false, cameraOrbit: true });
+const SKY_WORLD: EventWorldSpec = Object.freeze({ scene: "SKY", zoneTopology: "linear", nightOnly: true, cameraOrbit: false });
 
 /** Scene kind and zone topology of every event. Frozen. */
 export const EVENT_WORLDS: Readonly<Record<FestivalEventId, EventWorldSpec>> = Object.freeze({

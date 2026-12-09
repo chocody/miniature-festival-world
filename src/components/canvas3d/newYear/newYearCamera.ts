@@ -1,14 +1,18 @@
 import type { OrthographicCamera } from "three";
+import { NEW_YEAR_SKY_PLAZA_FOCUS_Y, NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
 import { NEW_YEAR_HERO } from "@/config/events/newYear.hero.config";
 import { NEW_YEAR_HERO_ANCHOR, NEW_YEAR_SHELL_VIEW } from "@/config/events/newYear.scene.config";
-import { NEW_YEAR_SKY_CAMERA_ELEVATION_DEG } from "@/config/events/newYear.sky.config";
+import { NEW_YEAR_SKY, NEW_YEAR_SKY_CAMERA_ELEVATION_DEG } from "@/config/events/newYear.sky.config";
+import { applyTreeRigPose, treeTopY, type TreeBandMetrics, type TreeRigState } from "@/core/camera/treeRig";
+import { skyRigMetrics } from "@/core/camera/skyRig";
 import type { ViewFrameSize } from "@/core/camera/viewportFraming";
 import type { InteractionMode } from "@/core/interaction";
 
 /*
- * MFW-135: the two static New Year camera poses (no rig until 17-12). HERO frames the customizer hero at its anchor; SHELL frames
- * the plaza, the "2027" and the newest sky zone. Both look at their target from the +Z side, pitched NEW_YEAR_SKY_CAMERA_ELEVATION_DEG
- * above the horizontal. A pose change is an instant cut, so reduced motion needs no branch.
+ * MFW-135: the two static New Year camera poses. HERO frames the customizer hero at its anchor; SHELL frames the plaza, the "2027"
+ * and the newest sky zone. Both look at their target from the +Z side, pitched NEW_YEAR_SKY_CAMERA_ELEVATION_DEG above the
+ * horizontal. A pose change is an instant cut, so reduced motion needs no branch. MFW-137: outside CUSTOMIZE the sky rig
+ * (applyNewYearSkyPose) places the camera; at the plaza focus and panX 0 it equals the SHELL pose exactly.
  */
 
 export type NewYearCameraPoseId = "HERO" | "SHELL";
@@ -52,4 +56,14 @@ export function applyNewYearCameraPose(camera: OrthographicCamera, pose: NewYear
   camera.lookAt(tx, ty, tz);
   camera.zoom = zoom;
   camera.updateProjectionMatrix();
+}
+
+/** MFW-137: the band metrics of the sky rig (zone n = band n; the newest zone's focus is the plaza focus). Frozen. */
+export const NEW_YEAR_SKY_RIG_METRICS: TreeBandMetrics = skyRigMetrics(NEW_YEAR_SKY, NEW_YEAR_SKY_PLAZA_FOCUS_Y);
+
+/** MFW-137: sets `zoom` and places the camera from the sky rig (PAN mode) in a `zoneCount`-zone sky. Mutates in place; allocates nothing. */
+export function applyNewYearSkyPose(camera: OrthographicCamera, rig: TreeRigState, zoneCount: number, zoom: number): void {
+  camera.zoom = zoom;
+  camera.updateProjectionMatrix();
+  applyTreeRigPose(rig, NEW_YEAR_SKY_RIG, treeTopY(NEW_YEAR_SKY_RIG_METRICS, zoneCount), camera);
 }

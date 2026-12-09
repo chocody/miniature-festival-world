@@ -22,9 +22,13 @@ import {
  * one skirt band) the view stays on the same tiers. The camera orbits the axis at yaw ψ (0 = +Z, the CylindricalCoord front).
  * Render-only state, never persisted (invariant A). Pure, no three import; no allocation outside treeBandMetrics, treeRigBounds,
  * createTreeRigState and the get…Pose functions (per tap only): every per-move / per-frame function mutates in place.
+ * MFW-137 (17.12): a second, additive horizontal mode "PAN" (TreeSkyRigConfig) for the New Year sky: no orbit, the focus pans along x
+ * (clamped by the optional minPanX / maxPanX) and the camera keeps its yaw-free pose; the ORBIT paths below are unchanged.
  */
 
 export interface TreeRigConfig {
+  /** MFW-137: absent = ORBIT (every Christmas config). */
+  readonly horizontal?: "ORBIT";
   /** Camera distance from the focus (world units). */
   readonly cameraDistance: number;
   /** Camera pitch above the horizontal (degrees). */
@@ -34,6 +38,18 @@ export interface TreeRigConfig {
   /** World units of depth past a band boundary before the current band changes. */
   readonly bandSwitchHysteresis: number;
 }
+
+/** MFW-137: the sky rig config (horizontal pan, no orbit): the camera looks at (panX, focusY, focusZ). */
+export interface TreeSkyRigConfig {
+  readonly horizontal: "PAN";
+  readonly cameraDistance: number;
+  readonly elevationDeg: number;
+  readonly bandSwitchHysteresis: number;
+  /** World z of the focus (the sky plane). */
+  readonly focusZ: number;
+}
+
+export type TreeRigAnyConfig = TreeRigConfig | TreeSkyRigConfig;
 
 export interface TreeBandMetrics {
   readonly groundY: number;
@@ -50,6 +66,9 @@ export interface TreeBandMetrics {
 export interface TreeRigBounds {
   readonly minDepth: number;
   readonly maxDepth: number;
+  /** MFW-137: PAN mode only; absent = unbounded. */
+  readonly minPanX?: number;
+  readonly maxPanX?: number;
 }
 
 export interface TreeRigPose {
@@ -68,6 +87,10 @@ export interface TreeRigState {
   velocityOrbit: number;
   /** COAST velocity of the depth (world units per second). */
   velocityDepth: number;
+  /** MFW-137: focus x in PAN mode (0 in ORBIT mode). */
+  panX: number;
+  /** MFW-137: COAST velocity of panX (world units per second; 0 in ORBIT mode). */
+  velocityPan: number;
   /** Timestamp (ms, PointerEvent.timeStamp clock) of the last drag move; NaN outside a drag. */
   lastDragTime: number;
   /** Set when user input interrupts a FLIGHT; TreeCameraRig calls api.stop() on its next frame and clears it. */
@@ -149,6 +172,8 @@ export function createTreeRigState(depth: number): TreeRigState {
     targetDepth: depth,
     velocityOrbit: 0,
     velocityDepth: 0,
+    panX: 0,
+    velocityPan: 0,
     lastDragTime: Number.NaN,
     stopFlightRequested: false,
   };
@@ -164,7 +189,54 @@ function takeTreeControl(rig: TreeRigState): void {
   if (rig.phase === "FLIGHT") rig.stopFlightRequested = true;
   rig.phase = "MANUAL";
   rig.velocityOrbit = 0;
+  rig.velocityPan = 0;
   rig.velocityDepth = 0;
+}
+
+const panMin = (b: TreeRigBounds) => b.minPanX ?? Number.NEGATIVE_INFINITY;
+const panMax = (b: TreeRigBounds) => b.maxPanX ?? Number.POSITIVE_INFINITY;
+
+/** MFW-137: one PAN drag move: x pans the focus (rubber band past the pan bounds), y moves the depth as in ORBIT; the yaw is untouched. */
+function applyTreeSkyDrag(
+  rig: TreeRigState,
+  dxPx: number,
+  dyPx: number,
+  zoom: number,
+  timeMs: number,
+  bounds: TreeRigBounds,
+  cfg: TreeSkyRigConfig,
+): void {
+  const previousPan = rig.velocityPan;
+  const previousDepth = rig.velocityDepth;
+  takeTreeControl(rig);
+  const panBefore = rig.panX;
+  rig.panX = dragAxisWithResistance(rig.panX, -dxPx / zoom, panMin(bounds), panMax(bounds));
+  const before = rig.depth;
+  rig.depth = dragAxisWithResistance(
+    rig.depth,
+    -dyPx / (zoom * Math.cos(cfg.elevationDeg * DEG_TO_RAD)),
+    bounds.minDepth,
+    bounds.maxDepth,
+  );
+
+  const dt = timeMs - rig.lastDragTime;
+  if (Number.isFinite(rig.lastDragTime) && dt > 0) {
+    let vp = ((rig.panX - panBefore) / dt) * MS_PER_SECOND;
+    let vd = ((rig.depth - before) / dt) * MS_PER_SECOND;
+    const speed = Math.hypot(vp, vd);
+    if (speed > CAMERA_PAN_MAX_RELEASE_SPEED) {
+      const k = CAMERA_PAN_MAX_RELEASE_SPEED / speed;
+      vp *= k;
+      vd *= k;
+    }
+    rig.velocityPan = vp;
+    rig.velocityDepth = vd;
+  } else if (Number.isFinite(rig.lastDragTime)) {
+    // dt ≤ 0 within the same drag: keep the previous velocity.
+    rig.velocityPan = previousPan;
+    rig.velocityDepth = previousDepth;
+  }
+  rig.lastDragTime = timeMs;
 }
 
 /**
@@ -178,9 +250,13 @@ export function applyTreeDrag(
   zoom: number,
   timeMs: number,
   bounds: TreeRigBounds,
-  cfg: TreeRigConfig,
+  cfg: TreeRigAnyConfig,
 ): void {
   if (!Number.isFinite(zoom) || zoom <= 0 || !Number.isFinite(dxPx) || !Number.isFinite(dyPx)) return;
+  if (cfg.horizontal === "PAN") {
+    applyTreeSkyDrag(rig, dxPx, dyPx, zoom, timeMs, bounds, cfg);
+    return;
+  }
   const previousOrbit = rig.velocityOrbit;
   const previousDepth = rig.velocityDepth;
   takeTreeControl(rig);
@@ -215,6 +291,7 @@ export function applyTreeDrag(
 }
 
 const outsideDepth = (rig: TreeRigState, bounds: TreeRigBounds) => rig.depth < bounds.minDepth || rig.depth > bounds.maxDepth;
+const outsidePanX = (rig: TreeRigState, bounds: TreeRigBounds) => rig.panX < panMin(bounds) || rig.panX > panMax(bounds);
 
 /** Ends a drag. Returns true when a COAST (release ease-out or return into bounds) was started. */
 export function endTreeDrag(rig: TreeRigState, timeMs: number | null, bounds: TreeRigBounds, reducedMotion: boolean): boolean {
@@ -225,18 +302,22 @@ export function endTreeDrag(rig: TreeRigState, timeMs: number | null, bounds: Tr
     reducedMotion
   ) {
     rig.velocityOrbit = 0;
+    rig.velocityPan = 0;
     rig.velocityDepth = 0;
   }
   const outside = outsideDepth(rig, bounds);
   if (outside) rig.velocityDepth = 0;
+  const outsidePan = outsidePanX(rig, bounds);
+  if (outsidePan) rig.velocityPan = 0;
   rig.lastDragTime = Number.NaN;
   if (reducedMotion) {
     // Invariant F: no ease-out, an instant cut back into bounds.
     rig.depth = Math.min(bounds.maxDepth, Math.max(bounds.minDepth, rig.depth));
+    rig.panX = Math.min(panMax(bounds), Math.max(panMin(bounds), rig.panX));
     rig.phase = "MANUAL";
     return false;
   }
-  if (rig.velocityOrbit !== 0 || rig.velocityDepth !== 0 || outside) {
+  if (rig.velocityOrbit !== 0 || rig.velocityPan !== 0 || rig.velocityDepth !== 0 || outside || outsidePan) {
     rig.phase = "COAST";
     return true;
   }
@@ -245,9 +326,21 @@ export function endTreeDrag(rig: TreeRigState, timeMs: number | null, bounds: Tr
 }
 
 /** Advances a COAST by dtMs. Returns true while the camera is still moving. */
-export function stepTreeRig(rig: TreeRigState, dtMs: number, bounds: TreeRigBounds, cfg: TreeRigConfig): boolean {
+export function stepTreeRig(rig: TreeRigState, dtMs: number, bounds: TreeRigBounds, cfg: TreeRigAnyConfig): boolean {
   if (rig.phase !== "COAST" || !Number.isFinite(dtMs) || dtMs <= 0) return rig.phase === "COAST";
   const decay = Math.exp(-dtMs / CAMERA_PAN_EASE_TIME_CONSTANT_MS);
+  if (cfg.horizontal === "PAN") {
+    // MFW-137: depth as in ORBIT; panX coasts inside the pan bounds; the yaw is untouched.
+    coastAxisInto(rig.depth, rig.velocityDepth, bounds.minDepth, bounds.maxDepth, decay, scratchAxis);
+    rig.depth = scratchAxis.value;
+    rig.velocityDepth = scratchAxis.velocity;
+    coastAxisInto(rig.panX, rig.velocityPan, panMin(bounds), panMax(bounds), decay, scratchAxis);
+    rig.panX = scratchAxis.value;
+    rig.velocityPan = scratchAxis.velocity;
+    const panMoving = rig.velocityPan !== 0 || rig.velocityDepth !== 0 || outsideDepth(rig, bounds) || outsidePanX(rig, bounds);
+    if (!panMoving) rig.phase = "MANUAL";
+    return panMoving;
+  }
   coastAxisInto(rig.depth, rig.velocityDepth, bounds.minDepth, bounds.maxDepth, decay, scratchAxis);
   rig.depth = scratchAxis.value;
   rig.velocityDepth = scratchAxis.velocity;
@@ -273,6 +366,7 @@ function cutTreeRigToValues(rig: TreeRigState, yawRad: number, depth: number): v
   rig.targetDepth = depth;
   rig.phase = "MANUAL";
   rig.velocityOrbit = 0;
+  rig.velocityPan = 0;
   rig.velocityDepth = 0;
   rig.lastDragTime = Number.NaN;
 }
@@ -357,7 +451,16 @@ export function cutTreeRigTo(rig: TreeRigState, to: TreeRigPose): void {
  * Places the camera at (D·cosα·sinψ, focusY + D·sinα, D·cosα·cosψ) looking at (0, focusY, 0) (numeric lookAt: no allocation).
  * At ψ = 0 this is CHRISTMAS_CAMERA_OFFSET + (0, focusY, 0).
  */
-export function applyTreeRigPose(rig: TreeRigState, cfg: TreeRigConfig, topY: number, camera: CameraPoseTarget): void {
+export function applyTreeRigPose(rig: TreeRigState, cfg: TreeRigAnyConfig, topY: number, camera: CameraPoseTarget): void {
+  if (cfg.horizontal === "PAN") {
+    // MFW-137: (panX, fy + D·sin a, focusZ + D·cos a) looking at (panX, fy, focusZ).
+    const pa = cfg.elevationDeg * DEG_TO_RAD;
+    const fy = topY - rig.depth;
+    camera.position.set(rig.panX, fy + cfg.cameraDistance * Math.sin(pa), cfg.focusZ + cfg.cameraDistance * Math.cos(pa));
+    camera.lookAt(rig.panX, fy, cfg.focusZ);
+    camera.updateMatrixWorld();
+    return;
+  }
   const a = cfg.elevationDeg * DEG_TO_RAD;
   const horizontal = cfg.cameraDistance * Math.cos(a);
   const focusY = topY - rig.depth;
