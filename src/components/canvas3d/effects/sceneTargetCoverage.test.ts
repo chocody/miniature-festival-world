@@ -63,6 +63,9 @@ const NOT_AN_OBJECT: readonly NameKey[] = [
   // MFW-101: the Christmas ornament hero; not mounted in the Loy scene (no Loy tap kind). Its taps belong to the tree (16.18).
   "ornamentDesignBody",
   "ornamentFallback",
+  // MFW-140: the New Year star hero; not mounted in the Loy scene (no tap kind).
+  "starDesignBody",
+  "starFallback",
 ];
 
 describe("scene target coverage (MFW-60 AC2)", () => {

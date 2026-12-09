@@ -12,8 +12,9 @@ import {
   type Object3D,
 } from "three";
 import { BLOB_SHADOW_LOOK } from "@/config/look.config";
-import type { InstanceTransform, VertexAlphaMeshData } from "@/core/world";
 import { buildBlobShadowFan, type BlobShadowFanSpec } from "@/core/world/blobShadow";
+import type { InstanceTransform } from "@/core/world/riverEnvironment";
+import type { VertexAlphaMeshData } from "@/core/world/waterHighlights";
 
 const XYZ = 3;
 const RGBA = 4;

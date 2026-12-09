@@ -3,6 +3,7 @@
 import type { FestivalEventId } from "@/config/events";
 import { ORNAMENT_DEFAULT_DESIGN } from "@/config/ornamentDesigns.config";
 import { EVENT_WORLDS } from "@/config/events/eventWorld.config";
+import { STAR_DEFAULT_DESIGN } from "@/config/starDesigns.config";
 import { getInteractionMode, type CustomizeViewControl } from "@/core/interaction";
 import { useBuilderStore } from "@/store/useBuilderStore";
 import { useDeviceStore } from "@/store/useDeviceStore";
@@ -35,6 +36,10 @@ const SceneViewport = lazy(() =>
 const ChristmasSceneViewport = lazy(() =>
   import("@/components/canvas3d/christmas/ChristmasSceneViewport").then((m) => ({ default: m.ChristmasSceneViewport })),
 );
+/** MFW-140: the New Year night stage (a hero-only shell until 17.10) is its own async chunk; it never fetches the river or tree chunks. */
+const NewYearSceneViewport = lazy(() =>
+  import("@/components/canvas3d/newYear/NewYearSceneViewport").then((m) => ({ default: m.NewYearSceneViewport })),
+);
 
 /** Renders the current step of the user flow from useUIStore. */
 export interface FlowRootProps {
@@ -61,6 +66,8 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
   const hangGhostRef = useRef<TreeSlot | null>(null);
   const [hangGhostReady, setHangGhostReady] = useState(false);
   const ornamentDesign = useBuilderStore((s) => s.ornamentAppearance?.design ?? ORNAMENT_DEFAULT_DESIGN);
+  const starDesign = useBuilderStore((s) => s.starAppearance?.design ?? STAR_DEFAULT_DESIGN);
+  const world = EVENT_WORLDS[eventId];
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
   const show3D = profiled && webglAvailable;
   // MFW-71: the stage shows a notice; MFW-154: the flow overlays (start button, customizer, wish, ritual) still work over it.
@@ -120,7 +127,7 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
       {interactionMode !== null && (
         <OverlaySlot slot="corner">
           {flowState === "SHARED_WORLD_EXPLORE" && <MyCreationsDrawer />}
-          <DayNightSwitch />
+          {!world.nightOnly && <DayNightSwitch />}
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && <WorldRotateButton onRotate={requestViewRotate} />}
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && <SkyLaunchSwitch />}
           {chooser}
@@ -184,7 +191,7 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
         <div data-testid="stage-layer" className={STAGE_LAYOUT_CLASSES.stage}>
           {show3D && interactionMode !== null && (
             <Suspense fallback={null}>
-              {EVENT_WORLDS[eventId].scene === "TREE" ? (
+              {world.scene === "TREE" ? (
                 <ChristmasSceneViewport
                   mode={interactionMode}
                   viewControlRef={viewControlRef}
@@ -198,6 +205,8 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
                   }
                   ornamentInspect={ornamentInspect.scene}
                 />
+              ) : world.scene === "SKY" ? (
+                <NewYearSceneViewport mode={interactionMode} viewControlRef={viewControlRef} heroDesign={starDesign} />
               ) : (
                 <SceneViewport
                   mode={interactionMode}

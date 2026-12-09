@@ -7,12 +7,14 @@ import {
   CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS,
   CHRISTMAS_PROP_BUDGET_LINES,
   CHRISTMAS_PROP_IDS,
+  CHRISTMAS_SNOW_TIERS,
   QUALITY_TIERS,
   type RenderTier,
 } from "@/config/performance.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { growingTreeLayout, type GrowingTreeLayout } from "@/core/world/growingTreeLayout";
 import { countTriangles } from "../geometry";
+import { createChristmasSnowGeometry } from "./christmasSnowMeshes";
 import { christmasTreeDrawCalls, createChristmasTreeAssets } from "./christmasTreeMeshes";
 
 const ASSETS = createChristmasTreeAssets(CHRISTMAS_TREE);
@@ -25,6 +27,8 @@ const TRI = {
   ringPath: countTriangles(ASSETS.ringPath.geometry),
 };
 
+const TRI_FLAKE = countTriangles(createChristmasSnowGeometry());
+
 const layoutOf = (n: number, b: number): GrowingTreeLayout =>
   growingTreeLayout(CHRISTMAS_TREE, { bandCount: n, band: b }, ZONE_STREAM_LOAD_RADIUS, CHRISTMAS_STAR_HEIGHT);
 
@@ -35,6 +39,10 @@ function summary(layout: GrowingTreeLayout, tier: RenderTier) {
     (layout.baseMounted ? TRI.trunk + TRI.ground + TRI.ringPath : 0) +
     (layout.crownMounted ? TRI.crown + TRI.star : 0) +
     layout.skirtTierBaseYs.length * TRI.skirt;
+  if (layout.baseMounted && CHRISTMAS_SNOW_TIERS[tier].flakeCount > 0) {
+    drawCalls += 1; // MFW-123: the snowfall InstancedMesh
+    triangles += CHRISTMAS_SNOW_TIERS[tier].flakeCount * TRI_FLAKE;
+  }
   for (const id of CHRISTMAS_PROP_IDS) {
     const line = CHRISTMAS_PROP_BUDGET_LINES[id];
     drawCalls += line.drawCalls;
@@ -62,8 +70,8 @@ describe("Christmas environment budget (MFW-100)", () => {
   });
 
   it("EB2 the pinned worst case", () => {
-    expect(worst("HIGH")).toEqual({ drawCalls: 8, triangles: 5520 });
-    expect(worst("MEDIUM")).toEqual({ drawCalls: 8, triangles: 5520 });
+    expect(worst("HIGH")).toEqual({ drawCalls: 9, triangles: 7824 });
+    expect(worst("MEDIUM")).toEqual({ drawCalls: 9, triangles: 6672 });
     expect(worst("LOW")).toEqual({ drawCalls: 8, triangles: 2820 });
   });
 
@@ -117,5 +125,20 @@ describe("Christmas environment budget (MFW-100)", () => {
     const flags = (m: MeshStandardMaterial) => [m.flatShading, m.vertexColors, m.toneMapped, m.transparent, m.side, m.fog];
     expect(flags(rm)).toEqual(flags(gm));
     expect(ring.geometry.getAttribute("color")).toBeUndefined();
+  });
+
+  it("EB8 the snowfall: 24 triangles per flake, nothing on LOW", () => {
+    expect(TRI_FLAKE).toBe(24);
+    expect(CHRISTMAS_SNOW_TIERS.LOW.flakeCount).toBe(0);
+    const base = layoutOf(12, 12);
+    expect(base.baseMounted).toBe(true);
+    const s = summary(base, "LOW");
+    let drawCalls = christmasTreeDrawCalls(base);
+    let triangles = TRI.trunk + TRI.ground + TRI.ringPath + base.skirtTierBaseYs.length * TRI.skirt + (base.crownMounted ? TRI.crown + TRI.star : 0);
+    for (const id of CHRISTMAS_PROP_IDS) {
+      drawCalls += CHRISTMAS_PROP_BUDGET_LINES[id].drawCalls;
+      triangles += CHRISTMAS_PROP_BUDGET_LINES[id].instances * CHRISTMAS_PROP_BUDGET_LINES[id].trianglesPerInstance.LOW;
+    }
+    expect(s).toEqual({ drawCalls, triangles });
   });
 });
