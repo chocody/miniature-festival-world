@@ -55,6 +55,12 @@ export interface ZonePagination {
   registerTravelDriver(driver: (delta: TravelDirection) => void): () => void;
   /** MFW-58: stretches on each side whose zones stay loaded (ZONE_STREAM_LOAD_RADIUS while the scene is mounted, else 0). Safe integer ≥ 0, else ignored. */
   setStreamRadius(radius: number): void;
+  /**
+   * MFW-109: this device's save landed on `zoneId` of `eventId`. "linear" only: zoneCount rises to at least zoneId now, and no
+   * directory reply of this world session lowers it below that band (enterWorld / leaveWorld end the session). The stream is synced.
+   * A no-op for "ring", for another event than the store's, before enterWorld, or for an invalid zone id.
+   */
+  noteOwnSave(eventId: FestivalEventId, zoneId: number): void;
 }
 
 type StreamedZones = Readonly<Record<number, readonly PublicCreation[]>>;
@@ -92,6 +98,12 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
   let streamRadius = 0;
   let travelDriver: ((delta: TravelDirection) => void) | null = null;
   let directoryController: AbortController | null = null;
+  /** MFW-109: the highest band this device saved in the current world session ("linear" only). */
+  let ownZoneFloor = ZONE_ID_MIN;
+
+  function withOwnFloor(count: number): number {
+    return linear ? Math.max(count, ownZoneFloor) : count;
+  }
 
   function abortStreams(): void {
     for (const c of streams.values()) c.abort();
@@ -200,7 +212,7 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
       store.setState({ zoneStatus: "error" });
       return "failed";
     }
-    const knownCount = dir !== null && dir.ok ? dir.zoneCount : (s.zoneCount ?? ZONE_ID_MIN);
+    const knownCount = withOwnFloor(dir !== null && dir.ok ? dir.zoneCount : (s.zoneCount ?? ZONE_ID_MIN));
     const zoneCount = Math.max(knownCount, zone.items.length > 0 ? zoneId : ZONE_ID_MIN);
     store.setState({
       zoneItems: zone.items,
@@ -222,6 +234,7 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
     const { gen, signal } = begin();
     abortStreams();
     mainZoneInFlight = null;
+    ownZoneFloor = ZONE_ID_MIN;
     store.setState({
       eventId,
       zoneCount: null,
@@ -239,7 +252,7 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
       store.setState({ zoneStatus: "error" });
       return "failed";
     }
-    store.setState({ zoneCount: dir.zoneCount });
+    store.setState({ zoneCount: withOwnFloor(dir.zoneCount) });
     return loadZoneInternal(pickInitialZoneId(dir.zoneCount, policy), false);
   }
 
@@ -252,15 +265,17 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
       if (directoryController !== c) return;
       directoryController = null;
       const s = store.getState();
-      if (!dir.ok || s.eventId !== eventId || s.currentZoneId === null || dir.zoneCount === s.zoneCount) return;
+      if (!dir.ok || s.eventId !== eventId || s.currentZoneId === null) return;
+      const next = withOwnFloor(dir.zoneCount);
+      if (next === s.zoneCount) return;
       if (linear) {
-        store.setState({ zoneCount: dir.zoneCount }); // the band and its identity anchor never move
+        store.setState({ zoneCount: next }); // the band and its identity anchor never move
         syncStream();
         return;
       }
       // The zone under the camera never changes: the anchor moves to the current stretch with the new count.
       store.setState({
-        zoneCount: dir.zoneCount,
+        zoneCount: next,
         stretchAnchor: Object.freeze({ stretchIndex: s.currentStretchIndex, zoneId: s.currentZoneId }),
       });
       syncStream();
@@ -302,6 +317,7 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
       controller = null;
       abortStreams();
       mainZoneInFlight = null;
+      ownZoneFloor = ZONE_ID_MIN;
       generation += 1;
       store.setState({ ...INITIAL_WORLD_STATE });
     },
@@ -330,6 +346,15 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
       if (!Number.isSafeInteger(radius) || radius < 0) return;
       streamRadius = radius;
       syncStream();
+    },
+    noteOwnSave(eventId, zoneId) {
+      if (!linear || !isClientZoneId(zoneId) || store.getState().eventId !== eventId) return;
+      ownZoneFloor = Math.max(ownZoneFloor, zoneId);
+      const s = store.getState();
+      if (s.zoneCount !== null && ownZoneFloor > s.zoneCount) {
+        store.setState({ zoneCount: ownZoneFloor });
+        syncStream();
+      }
     },
   };
 }

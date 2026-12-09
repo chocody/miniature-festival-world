@@ -44,6 +44,7 @@ function harness(overrides: ReleaseCreationDeps = {}, patch: (b: CreateCreationR
     getOwnerToken: () => OWNER_TOKEN_FIXTURE,
     now: () => clock.shift() ?? 9_999,
     loadZone: vi.fn(async () => "loaded"),
+    noteOwnSave: vi.fn(),
     ...overrides,
   };
   return { releaser: createReleaseCreation(deps), submit, bodies, deps };
@@ -158,6 +159,44 @@ describe("christmas release", () => {
     await harness({ loadZone }, () => ({ zoneId: 2 })).releaser.release(PIER);
     expect(loadZone).toHaveBeenCalledTimes(1);
     expect(loadZone).toHaveBeenCalledWith(2);
+  });
+
+  it("RC9: a save on a new band notes the own save after SAVED, then loads the band", async () => {
+    useWorldStore.setState({ eventId: "christmas", currentZoneId: 1 });
+    let savedZoneAtNote: number | undefined;
+    const noteOwnSave = vi.fn(() => {
+      savedZoneAtNote = useUIStore.getState().ritual.saved?.zoneId;
+    });
+    const loadZone = vi.fn(async () => "loaded");
+    await harness({ noteOwnSave, loadZone }, () => ({ zoneId: 2 })).releaser.release(PIER);
+    expect(savedZoneAtNote).toBe(2);
+    expect(noteOwnSave.mock.calls).toEqual([["christmas", 2]]);
+    expect(noteOwnSave.mock.invocationCallOrder[0]).toBeLessThan(loadZone.mock.invocationCallOrder[0]);
+  });
+
+  it("RC10: a save on the current band notes it and does not reload", async () => {
+    useWorldStore.setState({ eventId: "christmas", currentZoneId: 2 });
+    const noteOwnSave = vi.fn();
+    const loadZone = vi.fn(async () => "loaded");
+    await harness({ noteOwnSave, loadZone }, () => ({ zoneId: 2 })).releaser.release(PIER);
+    expect(noteOwnSave).toHaveBeenCalledTimes(1);
+    expect(noteOwnSave).toHaveBeenCalledWith("christmas", 2);
+    expect(loadZone).not.toHaveBeenCalled();
+  });
+
+  it("RC11: no note for a world of another event or a failed save", async () => {
+    const noteOwnSave = vi.fn();
+    useWorldStore.setState({ eventId: "loy_krathong", currentZoneId: 1 });
+    await harness({ noteOwnSave }, () => ({ zoneId: 2 })).releaser.release(PIER);
+    expect(noteOwnSave).not.toHaveBeenCalled();
+    useWorldStore.setState({ eventId: "christmas", currentZoneId: 1 });
+    useUIStore.setState(useUIStore.getInitialState(), true);
+    useUIStore.setState({ flowState: "RITUAL_RELEASE", selectedEventId: "christmas" });
+    useBuilderStore.setState({ wish: { ...WISH } });
+    const failing = harness({ noteOwnSave });
+    failing.submit.mockResolvedValueOnce({ ok: false, reason: "rate_limited", moderationBody: null, retryAfterSeconds: 4 });
+    expect(await failing.releaser.release(PIER)).toBe("failed");
+    expect(noteOwnSave).not.toHaveBeenCalled();
   });
 });
 
