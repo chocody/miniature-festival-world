@@ -63,6 +63,19 @@ export function ringPlacementTransform(p: RingPlacement, groundY: number, facing
   });
 }
 
+/** `count` frozen placements at `startDeg + (360 / count) * k`, all at `radius` and `scale` (MFW-136). */
+export function evenRingPlacements(count: number, startDeg: number, radius: number, scale: number): readonly RingPlacement[] {
+  if (!Number.isInteger(count) || count < 1) throw new RangeError(`ring placement count must be an integer >= 1, got ${count}`);
+  const step = 360 / count;
+  return Object.freeze(
+    Array.from({ length: count }, (_, k) => {
+      const p: RingPlacement = Object.freeze({ angleDeg: startDeg + step * k, radius, scale });
+      assertPlacement(p);
+      return p;
+    }),
+  );
+}
+
 function clumpAt(pine: InstanceTransform, c: RingClumpOffset): InstanceTransform {
   if (!(c.radius > 0)) throw new RangeError(`pine clump radius must be > 0, got ${c.radius}`);
   return Object.freeze({

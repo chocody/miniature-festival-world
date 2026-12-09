@@ -16,7 +16,12 @@ const RIVER_INDEX = path.join(ROOT, "src/components/canvas3d/index.tsx");
  * ornamentModels.config (the shared model budgets) imports christmas.tree.config, and starMeshData -> krathongMeshData ->
  * krathongAssembler / sockets import loyKrathong.config (socket ids). No scene, model or store code of either event is reached.
  */
-const ALLOWED_CONFIG = ["src/config/events/christmas.tree.config.ts", "src/config/events/loyKrathong.config.ts"];
+const ALLOWED_CONFIG = [
+  "src/config/events/christmas.tree.config.ts",
+  "src/config/events/loyKrathong.config.ts",
+  // MFW-136: the generated owner house model (data only) that villageParts.config reaches; same exception as the Christmas IG6.
+  "src/config/events/loyKrathong.houseModel.ts",
+];
 const FORBIDDEN = [
   (f: string) => f === "src/components/canvas3d/index.tsx",
   (f: string) => f.startsWith("src/components/canvas3d/christmas/"),
@@ -48,6 +53,13 @@ describe("new year scene import graph (MFW-140)", () => {
       "src/core/world/segmentDigits.ts",
       "src/core/world/constellationSky.ts",
       "src/config/events/newYear.look.config.ts",
+      // MFW-136: the village.
+      "src/components/canvas3d/newYear/NewYearVillage.tsx",
+      "src/components/canvas3d/newYear/newYearVillageLayout.ts",
+      "src/config/events/newYear.village.config.ts",
+      "src/core/world/ringVillage.ts",
+      "src/components/canvas3d/InstancedPart.tsx",
+      "src/config/villageParts.config.ts",
     ]) {
       expect(files).toContain(f);
     }
