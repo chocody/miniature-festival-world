@@ -395,3 +395,27 @@ export const NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS: Readonly<
   MEDIUM: Object.freeze({ maxDrawCalls: 6, maxTriangles: 7_200 }),
   LOW: Object.freeze({ maxDrawCalls: 6, maxTriangles: 2_800 }),
 });
+
+/** New Year village detail per tier (MFW-136): the silhouette villagers drawn (the first N of the ring). DRAFT: the 16.19 counts; the AC allows 0 on LOW. */
+export interface NewYearVillageTier {
+  readonly villagerCount: number;
+}
+export const NEW_YEAR_VILLAGE_TIERS: Readonly<Record<RenderTier, Readonly<NewYearVillageTier>>> = Object.freeze({
+  HIGH: Object.freeze({ villagerCount: 6 }),
+  MEDIUM: Object.freeze({ villagerCount: 4 }),
+  LOW: Object.freeze({ villagerCount: 0 }),
+});
+
+/**
+ * New Year village render budget per tier (MFW-136), main pass: the measured draw calls and triangles rounded up to the next 100.
+ * Lead regression guard (not an owner number); checked by newYearVillageBudget.test.ts. Per instance (as in the
+ * CHRISTMAS_VILLAGE_RENDER_BUDGETS comment): house shell 612 (LOW lite 308) + roof 200 + 5 window boxes x 12; pine trunk 28 (LOW 14) +
+ * 3 clumps x 80 (LOW 20); lamp 32 + 20; villager 32 + 20, + 16 with a hat. The HIGH shadow pass adds 5 012 caster triangles
+ * (6 shells + 6 roofs + 5 trunks).
+ */
+export const NEW_YEAR_VILLAGE_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>> =
+  Object.freeze({
+    HIGH: Object.freeze({ maxDrawCalls: 10, maxTriangles: 7_400 }),
+    MEDIUM: Object.freeze({ maxDrawCalls: 10, maxTriangles: 7_300 }),
+    LOW: Object.freeze({ maxDrawCalls: 7, maxTriangles: 4_200 }),
+  });

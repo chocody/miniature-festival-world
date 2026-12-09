@@ -22,6 +22,7 @@ import { useHeroPointerInput } from "../useHeroPointerInput";
 import { useHeroView } from "../useHeroView";
 import { NewYearEnvironment } from "./NewYearEnvironment";
 import { NewYearHeroStar } from "./NewYearHeroStar";
+import { NewYearVillage } from "./NewYearVillage";
 import { applyNewYearCameraPose, newYearCameraPose, NEW_YEAR_SHELL_POSE } from "./newYearCamera";
 import { NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
 
@@ -164,6 +165,7 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
           presets={NEW_YEAR_LIGHT_PRESETS}
         />
         <NewYearEnvironment tier={qualityTier} shadows={settings.shadows} layout={skyLayout} />
+        <NewYearVillage shadows={settings.shadows} />
         {mode === "CUSTOMIZE" && <NewYearHeroStar design={heroDesign ?? STAR_DEFAULT_DESIGN} control={hero.control} />}
       </Canvas>
     </section>
