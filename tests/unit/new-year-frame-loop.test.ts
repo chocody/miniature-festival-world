@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 /*
  * MFW-149: the New Year canvas keeps exactly one frame loop. SkyCameraRig (MFW-137) owns it and runs the plaza effects tick through
- * its onFrame prop; NewYearPlazaFx and the viewport register none.
+ * its onFrame prop; NewYearPlazaFx and the viewport register none. MFW-138: the wish-star twinkle rides the same onFrame.
  */
 const DIR = "src/components/canvas3d/newYear";
 const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
@@ -20,5 +20,12 @@ describe("new year frame loop (MFW-149)", () => {
     expect(fx).not.toContain("useFrame");
     expect(read(`${DIR}/NewYearSceneViewport.tsx`)).not.toContain("useFrame(");
     expect(read(`${DIR}/NewYearSceneViewport.tsx`)).toContain("onFrame={onSceneFrame}");
+  });
+
+  it("NYF2 the wish stars (MFW-138) have no useFrame; their tick rides the viewport's onSceneFrame", () => {
+    expect(read(`${DIR}/NewYearStars.tsx`)).not.toContain("useFrame");
+    const viewport = read(`${DIR}/NewYearSceneViewport.tsx`);
+    expect(viewport).toContain("tickRef={starsTickRef}");
+    expect(viewport).toContain("starsTickRef.current?.()");
   });
 });

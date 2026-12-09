@@ -443,3 +443,15 @@ export const NEW_YEAR_PLAZA_FX_RENDER_BUDGETS: Readonly<
   MEDIUM: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 2_900 }),
   LOW: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 800 }),
 });
+
+/**
+ * New Year wish stars render budget per tier (MFW-138), main pass, no star shadows. Lead regression guard (not an owner number),
+ * checked by newYearStarBudget.test.ts. One draw call per star design (3). Triangles = renderedZoneMax x ZONE_ITEM_CAP x
+ * STAR_MAX_TRIANGLES_BY_LOD[lod]: HIGH / MEDIUM 5 x 80 x 400 = 160 000 (medium LOD), LOW 1 x 80 x 100 = 8 000 (low LOD).
+ */
+export const NEW_YEAR_STAR_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>> =
+  Object.freeze({
+    HIGH: Object.freeze({ maxDrawCalls: 3, maxTriangles: 160_000 }),
+    MEDIUM: Object.freeze({ maxDrawCalls: 3, maxTriangles: 160_000 }),
+    LOW: Object.freeze({ maxDrawCalls: 3, maxTriangles: 8_000 }),
+  });

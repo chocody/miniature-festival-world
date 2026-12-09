@@ -11,6 +11,7 @@ import {
   CHRISTMAS_SNOW_TIERS,
   CONFETTI_PIECES_PER_BURST,
   NEW_YEAR_PLAZA_FX_RENDER_BUDGETS,
+  NEW_YEAR_STAR_RENDER_BUDGETS,
   NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS,
   NEW_YEAR_ENVIRONMENT_TIERS,
   NEW_YEAR_VILLAGE_RENDER_BUDGETS,
@@ -39,6 +40,7 @@ import {
 } from "./performance.config";
 import { ZONE_ITEM_CAP } from "./world.config";
 import { LOY_KRATHONG_VILLAGERS } from "./events/loyKrathong.life.config";
+import { STAR_DESIGN_IDS } from "./starDesigns.config";
 
 describe("performance.config (owner numbers, open question #5)", () => {
   it("T1: the tiers are HIGH, MEDIUM, LOW and the floor is LOW", () => {
@@ -314,5 +316,20 @@ describe("new year plaza effects (MFW-149)", () => {
     });
     expect(Object.isFrozen(NEW_YEAR_PLAZA_FX_RENDER_BUDGETS)).toBe(true);
     for (const tier of QUALITY_TIERS) expect(Object.isFrozen(NEW_YEAR_PLAZA_FX_RENDER_BUDGETS[tier])).toBe(true);
+  });
+});
+
+describe("new year wish stars (MFW-138)", () => {
+  it("PC-NYSTAR star budgets equal the lead literals, frozen; one draw call per star design", () => {
+    expect(NEW_YEAR_STAR_RENDER_BUDGETS).toEqual({
+      HIGH: { maxDrawCalls: 3, maxTriangles: 160_000 },
+      MEDIUM: { maxDrawCalls: 3, maxTriangles: 160_000 },
+      LOW: { maxDrawCalls: 3, maxTriangles: 8_000 },
+    });
+    expect(Object.isFrozen(NEW_YEAR_STAR_RENDER_BUDGETS)).toBe(true);
+    for (const tier of QUALITY_TIERS) {
+      expect(Object.isFrozen(NEW_YEAR_STAR_RENDER_BUDGETS[tier])).toBe(true);
+      expect(NEW_YEAR_STAR_RENDER_BUDGETS[tier].maxDrawCalls).toBe(STAR_DESIGN_IDS.length);
+    }
   });
 });
