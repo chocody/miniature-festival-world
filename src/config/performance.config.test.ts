@@ -11,6 +11,8 @@ import {
   CHRISTMAS_SNOW_TIERS,
   NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS,
   NEW_YEAR_ENVIRONMENT_TIERS,
+  NEW_YEAR_VILLAGE_RENDER_BUDGETS,
+  NEW_YEAR_VILLAGE_TIERS,
   ENVIRONMENT_RENDER_BUDGETS,
   KRATHONG_RIPPLE_MAX_TRIANGLES,
   LIVING_WORLD_RENDER_BUDGETS,
@@ -267,5 +269,25 @@ describe("new year environment (MFW-135)", () => {
     expect(stars("LOW")).toBeGreaterThan(0);
     expect(stars("LOW")).toBeLessThanOrEqual(stars("MEDIUM"));
     expect(stars("MEDIUM")).toBeLessThanOrEqual(stars("HIGH"));
+  });
+});
+
+describe("new year village (MFW-136)", () => {
+  it("PNY2 tiers and budgets equal the spec table; deep-frozen; villager counts are integers with LOW <= MEDIUM <= HIGH", () => {
+    expect(NEW_YEAR_VILLAGE_TIERS).toEqual({ HIGH: { villagerCount: 6 }, MEDIUM: { villagerCount: 4 }, LOW: { villagerCount: 0 } });
+    expect(NEW_YEAR_VILLAGE_RENDER_BUDGETS).toEqual({
+      HIGH: { maxDrawCalls: 10, maxTriangles: 7_400 },
+      MEDIUM: { maxDrawCalls: 10, maxTriangles: 7_300 },
+      LOW: { maxDrawCalls: 7, maxTriangles: 4_200 },
+    });
+    expect(Object.isFrozen(NEW_YEAR_VILLAGE_TIERS)).toBe(true);
+    expect(Object.isFrozen(NEW_YEAR_VILLAGE_RENDER_BUDGETS)).toBe(true);
+    for (const tier of QUALITY_TIERS) {
+      expect(Object.isFrozen(NEW_YEAR_VILLAGE_TIERS[tier])).toBe(true);
+      expect(Object.isFrozen(NEW_YEAR_VILLAGE_RENDER_BUDGETS[tier])).toBe(true);
+      expect(Number.isInteger(NEW_YEAR_VILLAGE_TIERS[tier].villagerCount)).toBe(true);
+    }
+    expect(NEW_YEAR_VILLAGE_TIERS.LOW.villagerCount).toBeLessThanOrEqual(NEW_YEAR_VILLAGE_TIERS.MEDIUM.villagerCount);
+    expect(NEW_YEAR_VILLAGE_TIERS.MEDIUM.villagerCount).toBeLessThanOrEqual(NEW_YEAR_VILLAGE_TIERS.HIGH.villagerCount);
   });
 });

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveHouseFeatures as fromHouseFeatures } from "./houseFeatures";
 import { resolveHouseFeatures as fromRiver } from "./riverEnvironment";
-import { buildRingVillageLayout, ringPlacementTransform, ringVillagers, type RingVillageDefinition } from "./ringVillage";
+import { buildRingVillageLayout, evenRingPlacements, ringPlacementTransform, ringVillagers, type RingVillageDefinition } from "./ringVillage";
 
 const DEF: RingVillageDefinition = {
   houses: [
@@ -106,5 +106,18 @@ describe("ring village (MFW-105)", () => {
 
   it("RV5 riverEnvironment re-exports the moved resolveHouseFeatures (same function)", () => {
     expect(fromRiver).toBe(fromHouseFeatures);
+  });
+
+  it("RV6 evenRingPlacements: evenly spaced, frozen; a bad count or radius throws", () => {
+    const ring = evenRingPlacements(4, 10, 2, 1.5);
+    expect(ring.map((p) => p.angleDeg)).toEqual([10, 100, 190, 280]);
+    for (const p of ring) {
+      expect(p.radius).toBe(2);
+      expect(p.scale).toBe(1.5);
+      expect(Object.isFrozen(p)).toBe(true);
+    }
+    expect(Object.isFrozen(ring)).toBe(true);
+    for (const bad of [0, 2.5]) expect(() => evenRingPlacements(bad, 0, 2, 1), String(bad)).toThrow(RangeError);
+    expect(() => evenRingPlacements(4, 0, 0, 1)).toThrow(RangeError);
   });
 });

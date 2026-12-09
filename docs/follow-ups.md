@@ -6,6 +6,7 @@ real device. Newest first. Remove an item when its fix is merged.
 
 | Card | Severity | Item | Kind |
 |---|---|---|---|
+| MFW-136 | — | DRAFT for owner review: New Year village = 16.19 rings at the same offsets from the plaza edge, minus 2 houses and 3 pines behind the "2027" (sky keep-out, open question in the PR), teal plain roofs, green 3-clump pines, villagers 6/4/0, windows and lamps at the NIGHT levels; no snowman or gift pile | owner decision |
 | MFW-135 | — | DRAFT for owner review: New Year shell palette, plaza, seven-segment clay "2027" and plinth, sky gradient, star counts, shell view, hero anchor (seen 20° from above), SKY_BASE_Y 0.625 | owner decision |
 | MFW-140 | — | DRAFT for owner review: hero baseScale 1.2, camera distance 10 and frame 4.6×7.6 (`newYear.hero.config.ts`); Thai accessible star names; New Year is a stub night stage with only the customizer hero until 17.10 | owner decision |
 | MFW-108 | — | DRAFT for owner review: CHRISTMAS_HANG_MOTION, CHRISTMAS_HANG_SPARKLE_LOOK, SPARKLE_PARTICLES_PER_BURST, EFFECT_POOL_CAPS.sparkle; static sparkle under reduced motion | owner decision |
