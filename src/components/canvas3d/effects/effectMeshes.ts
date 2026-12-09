@@ -15,6 +15,7 @@ import {
 } from "three";
 import {
   CHIMNEY_SMOKE_LOOK,
+  CONFETTI_PIECE_GEOMETRY,
   FALLING_LEAF_LOOK,
   FIREWORK_LOOK,
   FIREWORK_SPARK_GEOMETRY,
@@ -67,6 +68,14 @@ import {
   type SkyLanternState,
   type SparkFrame,
   type WindowGlowState,
+  confettiDurationMs,
+  confettiSeedsInto,
+  createConfettiPieceFrame,
+  writeConfettiPieceAt,
+  CONFETTI_SEED_STRIDE,
+  type ConfettiLook,
+  type ConfettiPieceFrame,
+  type ConfettiState,
 } from "@/core/effects";
 import { stretchOffsetInto, type EndlessRiverFrame, type MutableXZ } from "@/core/coordinates/endlessRiverFrame";
 import type { InstanceTransform } from "@/core/world";
@@ -96,6 +105,7 @@ export interface EffectFrameScratch {
   readonly lantern: LanternFrame;
   readonly smoke: SmokePuffFrame; // MFW-72
   readonly leaf: FallingLeafFrame;
+  readonly confetti: ConfettiPieceFrame; // MFW-149
   readonly position: Vector3;
   readonly quaternion: Quaternion;
   readonly euler: Euler;
@@ -115,6 +125,7 @@ export function createEffectFrameScratch(): EffectFrameScratch {
     lantern: createLanternFrame(),
     smoke: createSmokePuffFrame(),
     leaf: createFallingLeafFrame(),
+    confetti: createConfettiPieceFrame(),
     position: new Vector3(),
     quaternion: new Quaternion(),
     euler: new Euler(),
@@ -705,6 +716,79 @@ export function writeFallingLeafInstances(
   }
   finishWrite(target, n);
   return falls;
+}
+
+/**
+ * MFW-149: confetti, `piecesPerBurst` flat cards per burst (CONFETTI_PIECE_GEOMETRY, uniform scale = the piece size). The firework's
+ * program (unlit, NormalBlending: it fades by shrinking), so no new shader program. Seeds and palette colours are made here, once.
+ */
+export interface ConfettiMesh extends EffectMesh {
+  readonly piecesPerBurst: number;
+  readonly seeds: Float32Array;
+  readonly palette: readonly Color[];
+}
+
+export function createConfettiMesh(burstCapacity: number, piecesPerBurst: number, palette: readonly string[]): ConfettiMesh {
+  assertCapacity(burstCapacity);
+  assertCapacity(piecesPerBurst);
+  if (palette.length === 0) throw new RangeError("confetti palette must not be empty");
+  const base = setupEffectMesh(
+    createPartGeometry(CONFETTI_PIECE_GEOMETRY),
+    palette[0],
+    burstCapacity * piecesPerBurst,
+    SCENE_OBJECT_NAMES.confetti,
+    "normal",
+  );
+  return {
+    ...base,
+    piecesPerBurst,
+    seeds: confettiSeedsInto(piecesPerBurst, new Float32Array(CONFETTI_SEED_STRIDE * piecesPerBurst)),
+    palette: Object.freeze(palette.map((hex) => new Color(hex))),
+  };
+}
+
+/**
+ * Releases bursts older than confettiDurationMs. Per active burst and piece p with a size > 0 (while instances remain): position =
+ * origin + (dx, dy, dz), rotation Euler(spinRad, yawRad, 0), uniform scale = size, colour palette[(paletteIndex + p) mod len].
+ * Returns the number of active bursts. Allocation-free.
+ */
+export function writeConfettiInstances(
+  target: ConfettiMesh,
+  pool: ObjectPool<ConfettiState>,
+  nowMs: number,
+  reducedMotion: boolean,
+  look: ConfettiLook,
+  scratch: EffectFrameScratch,
+): number {
+  let n = 0;
+  let bursts = 0;
+  const len = target.palette.length;
+  const life = confettiDurationMs(look, reducedMotion);
+  for (let s = 0; s < pool.capacity; s++) {
+    const e = pool.entryAt(s);
+    if (!e.active) continue;
+    const age = nowMs - e.startedAtMs;
+    if (age >= life) {
+      pool.release(e);
+      continue;
+    }
+    bursts++;
+    const st = e.state;
+    const p0 = ((st.paletteIndex % len) + len) % len;
+    for (let p = 0; p < target.piecesPerBurst && n < target.capacity; p++) {
+      const f = writeConfettiPieceAt(age, reducedMotion, look, target.seeds, p, scratch.confetti);
+      if (f.done || f.size <= 0) continue;
+      scratch.position.set(st.x + f.dx, st.y + f.dy, st.z + f.dz);
+      scratch.quaternion.setFromEuler(scratch.euler.set(f.spinRad, f.yawRad, 0, "XYZ")); // explicit order: the shared scratch may hold "YXZ"
+      scratch.scale.set(f.size, f.size, f.size);
+      scratch.matrix.compose(scratch.position, scratch.quaternion, scratch.scale);
+      target.mesh.setMatrixAt(n, scratch.matrix);
+      target.mesh.setColorAt(n, target.palette[(p0 + p) % len]);
+      n++;
+    }
+  }
+  finishWrite(target, n);
+  return bursts;
 }
 
 /** Disposes geometry, material and the mesh (instance buffers). R3F never disposes a <primitive>. */

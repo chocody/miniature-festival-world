@@ -119,6 +119,8 @@ export const EFFECT_KINDS = [
   "fallingLeaves",
   // MFW-108: the arrival sparkle of a hung ornament (17.17 reuses it).
   "sparkle",
+  // MFW-149: the 2027 sculpture's confetti.
+  "confetti",
 ] as const;
 export type EffectKind = (typeof EFFECT_KINDS)[number];
 export type EffectPoolCaps = Readonly<Record<EffectKind, number>>;
@@ -127,7 +129,8 @@ export type EffectPoolCaps = Readonly<Record<EffectKind, number>>;
  * Max concurrent pooled effects per 3D tier (invariant E: fixed cap; a new tap recycles the oldest). ripple / glow: PLACEHOLDER
  * (spec silent, MFW-28). nudge / windowGlow / firework / skyLantern: DRAFT (MFW-60 loop decision, not yet reviewed by the owner).
  * chimneySmoke / fallingLeaves (concurrent smokes / leaf falls, = the windowGlow column): DRAFT (MFW-72 loop decision, not yet
- * reviewed by the owner). sparkle (bursts at once): DRAFT (MFW-108 loop decision, not yet reviewed by the owner).
+ * reviewed by the owner). sparkle (bursts at once): DRAFT (MFW-108 loop decision, not yet reviewed by the owner). confetti (concurrent
+ * bursts): DRAFT (MFW-149 loop decision, not yet reviewed by the owner).
  */
 export const EFFECT_POOL_CAPS: Readonly<Record<RenderTier, EffectPoolCaps>> = Object.freeze({
   HIGH: Object.freeze({
@@ -140,6 +143,7 @@ export const EFFECT_POOL_CAPS: Readonly<Record<RenderTier, EffectPoolCaps>> = Ob
     chimneySmoke: 3,
     fallingLeaves: 3,
     sparkle: 2,
+    confetti: 2,
   }),
   MEDIUM: Object.freeze({
     ripple: 6,
@@ -151,6 +155,7 @@ export const EFFECT_POOL_CAPS: Readonly<Record<RenderTier, EffectPoolCaps>> = Ob
     chimneySmoke: 2,
     fallingLeaves: 2,
     sparkle: 2,
+    confetti: 2,
   }),
   LOW: Object.freeze({
     ripple: 3,
@@ -162,6 +167,7 @@ export const EFFECT_POOL_CAPS: Readonly<Record<RenderTier, EffectPoolCaps>> = Ob
     chimneySmoke: 1,
     fallingLeaves: 1,
     sparkle: 1,
+    confetti: 1,
   }),
 });
 
@@ -171,6 +177,9 @@ export const EFFECT_POOL_CAPS: Readonly<Record<RenderTier, EffectPoolCaps>> = Ob
  * yet reviewed by the owner).
  */
 export const FIREWORK_SPARKS_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 32, MEDIUM: 24, LOW: 12 });
+
+/** Confetti pieces per sculpture burst per 3D tier (MFW-149). DRAFT (MFW-149 loop decision, not yet reviewed by the owner). */
+export const CONFETTI_PIECES_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 48, MEDIUM: 32, LOW: 16 });
 
 /** Particles per arrival sparkle burst per 3D tier (MFW-108). DRAFT (MFW-108 loop decision, not yet reviewed by the owner). */
 export const SPARKLE_PARTICLES_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 12, MEDIUM: 8, LOW: 4 });
@@ -419,3 +428,18 @@ export const NEW_YEAR_VILLAGE_RENDER_BUDGETS: Readonly<Record<RenderTier, Readon
     MEDIUM: Object.freeze({ maxDrawCalls: 10, maxTriangles: 7_300 }),
     LOW: Object.freeze({ maxDrawCalls: 7, maxTriangles: 4_200 }),
   });
+
+/**
+ * New Year plaza effects render budget per tier (MFW-149), main pass. Lead regression guard (not an owner number), measured and
+ * rounded up to the next 100; checked by newYearPlazaFxBudget.test.ts. Idle = the launchpad InstancedMesh (4 pads x 48 triangles,
+ * 1 draw call; the effect meshes are invisible while idle). Peak = the firework and confetti meshes at full capacity (capacity x
+ * triangles): HIGH 3 x 67 x 20 + 2 x 48 x 12 = 5 172, MEDIUM 2 x 51 x 20 + 2 x 32 x 12 = 2 808, LOW 1 x 27 x 20 + 1 x 16 x 12 = 732;
+ * 2 draw calls on every tier.
+ */
+export const NEW_YEAR_PLAZA_FX_RENDER_BUDGETS: Readonly<
+  Record<RenderTier, Readonly<{ idleDrawCalls: number; idleTriangles: number; peakDrawCalls: number; peakTriangles: number }>>
+> = Object.freeze({
+  HIGH: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 5_200 }),
+  MEDIUM: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 2_900 }),
+  LOW: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 800 }),
+});

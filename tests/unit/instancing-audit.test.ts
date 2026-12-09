@@ -268,4 +268,22 @@ describe("instancing audit (backlog 8.2)", () => {
     }
     expect(read("src/components/canvas3d/christmas/ChristmasSnow.tsx")).not.toContain("useFrame(");
   });
+
+  it("IA-NY: the MFW-149 plaza fx writers allocate nothing; NewYearPlazaFx has no frame callback and creates no three resource", () => {
+    const writers: [string, string][] = [
+      ["src/components/canvas3d/effects/effectMeshes.ts", "writeConfettiInstances"],
+      ["src/core/effects/confettiCurves.ts", "writeConfettiPieceAt"],
+      ["src/components/canvas3d/newYear/newYearPlazaFx.ts", "writeSculptureGlow"],
+    ];
+    for (const [file, name] of writers) {
+      const body = functionSource(read(file), name);
+      expect(body, name).not.toMatch(ALLOCATION);
+      expect(body, name).not.toMatch(RANGE_ALLOCATION);
+    }
+    const source = read("src/components/canvas3d/newYear/NewYearPlazaFx.tsx");
+    expect(source).not.toMatch(/useFrame/);
+    expect(source).not.toMatch(NEW_RESOURCE);
+    expect(source).not.toMatch(TEXTURE_API);
+    expect(source).not.toMatch(CONSOLE);
+  });
 });

@@ -176,6 +176,11 @@ export interface SceneEffectsProps {
    * frame and returns true while an effect still runs (the driver then requests another frame). Cleared on unmount.
    */
   readonly tickRef?: RefObject<SceneEffectsTick | null>;
+  /**
+   * MFW-149: false = the caller owns `pools.glow` (the New Year sculpture glow): the frame never writes or releases lamp glows,
+   * lightLamp returns false and a "lampGlow" reaction starts nothing. Absent = true (the Loy and Christmas behaviour, unchanged).
+   */
+  readonly drivesLampGlow?: boolean;
 }
 
 /** MFW-114: one effect frame driven from outside; true = an effect still runs (the driver requests another frame). */
@@ -205,6 +210,8 @@ export interface SceneEffectsFrameInput {
   readonly lightPreset: LightPresetId;
   readonly frame: EffectStretchFrame | null;
   readonly scratch: EffectFrameScratch;
+  /** MFW-149: false = the caller owns `pools.glow` (no lamp-glow write). Absent = true. */
+  readonly drivesLampGlow?: boolean;
 }
 
 /**
@@ -216,7 +223,10 @@ export function stepSceneEffects(input: SceneEffectsFrameInput): boolean {
   const t = input.now();
   const s = input.scratch;
   const a = writeRippleInstances(ripple, pools.ripple, t, reducedMotion, input.waterSurfaceY, s);
-  const b = writeLampLightInstances(glow, lampGround, pools.glow, input.lamps, input.lampHead, t, reducedMotion, s, frame); // ramping lamps only
+  const b =
+    input.drivesLampGlow === false
+      ? 0 // MFW-149: the caller owns pools.glow
+      : writeLampLightInstances(glow, lampGround, pools.glow, input.lamps, input.lampHead, t, reducedMotion, s, frame); // ramping lamps only
   const c = writeWindowGlowInstances(
     windows,
     pools.windowGlow,
@@ -259,6 +269,7 @@ function useSceneEffectsCore({
   lampGroundFan,
   now = SCENE_EFFECT_CLOCK,
   frame = null,
+  drivesLampGlow = true,
 }: SceneEffectsProps): { readonly input: SceneEffectsFrameInput; readonly invalidate: () => void; readonly primitives: JSX.Element } {
   const invalidate = useThree((state) => state.invalidate);
   const camera = useThree((state) => (state as { camera?: Camera }).camera);
@@ -312,6 +323,7 @@ function useSceneEffectsCore({
       return true;
     };
     const lightLamp = (lampIndex: number, stretchIndex: number = 0): boolean => {
+      if (!drivesLampGlow) return false; // MFW-149: the caller owns pools.glow
       if (!validLamp(lampIndex) || !Number.isSafeInteger(stretchIndex)) return false;
       for (let s = 0; s < pools.glow.capacity; s++) {
         const e = pools.glow.entryAt(s);
@@ -474,6 +486,7 @@ function useSceneEffectsCore({
     treeLeafAnchors,
     leavesPerFall,
     camera,
+    drivesLampGlow,
   ]);
 
   const input = useMemo<SceneEffectsFrameInput>(
@@ -500,6 +513,7 @@ function useSceneEffectsCore({
       lightPreset,
       frame,
       scratch,
+      drivesLampGlow,
     }),
     [
       ripple,
@@ -524,6 +538,7 @@ function useSceneEffectsCore({
       lightPreset,
       frame,
       scratch,
+      drivesLampGlow,
     ],
   );
 

@@ -60,6 +60,13 @@ describe("new year scene import graph (MFW-140)", () => {
       "src/core/world/ringVillage.ts",
       "src/components/canvas3d/InstancedPart.tsx",
       "src/config/villageParts.config.ts",
+      // MFW-149: the plaza effects (launchpads, sculpture glow, confetti) and the shared effects they reuse.
+      "src/components/canvas3d/newYear/NewYearPlazaFx.tsx",
+      "src/components/canvas3d/newYear/newYearPlazaFx.ts",
+      "src/components/canvas3d/effects/SceneEffects.tsx",
+      "src/components/canvas3d/effects/effectMeshes.ts",
+      "src/core/effects/confettiCurves.ts",
+      "src/config/events/newYear.fx.config.ts",
     ]) {
       expect(files).toContain(f);
     }

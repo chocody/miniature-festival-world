@@ -73,6 +73,7 @@ const CAPS: EffectPoolCaps = {
   chimneySmoke: 2,
   fallingLeaves: 2,
   sparkle: 2,
+  confetti: 2,
 };
 const meshNamed = (name: string) => spies.meshes.filter((m) => m.name === name).at(-1)!;
 const at = (mesh: InstancedMesh, i: number) => {
@@ -87,6 +88,8 @@ function ui(
     readonly pools?: ObjectPoolManager;
     readonly tickRef?: RefObject<SceneEffectsTick | null>;
     readonly withLeafMaterial?: boolean;
+    readonly lamps?: typeof layout.lamps;
+    readonly drivesLampGlow?: boolean;
   } = {},
 ) {
   return (
@@ -95,7 +98,7 @@ function ui(
       pools={opts.pools ?? createObjectPoolManager(CAPS)}
       reducedMotion={false}
       waterSurfaceY={CHRISTMAS_TREE.groundY}
-      lamps={layout.lamps}
+      lamps={opts.lamps ?? layout.lamps}
       lampHead={VILLAGE_LAMP_HEAD_PART}
       houseWindows={layout.houseWindows}
       windowsPerHouse={CHRISTMAS_WINDOWS_PER_HOUSE}
@@ -111,6 +114,7 @@ function ui(
       lampGroundFan={BLOB_SHADOW_TIER_GEOMETRY.LOW}
       now={() => NOW}
       tickRef={opts.tickRef}
+      {...(opts.drivesLampGlow === undefined ? {} : { drivesLampGlow: opts.drivesLampGlow })}
     />
   );
 }
@@ -223,5 +227,30 @@ describe("SceneEffects without a river frame (MFW-114)", () => {
     expect((leaves.material as MeshStandardMaterial).color.getHexString()).toBe(
       new Color(VILLAGE_FOLIAGE_PARTS.FULL.leafClump.material.color).getHexString(),
     );
+  });
+
+  it("FL6 drivesLampGlow={false}: the caller owns pools.glow (kept by the tick, lightLamp false, no lamp glow drawn); absent = released", () => {
+    const EMPTY: typeof layout.lamps = [];
+    const tickRef = createRef<SceneEffectsTick | null>() as RefObject<SceneEffectsTick | null>;
+    const ref = createRef<SceneEffectsHandle>();
+    const pools = createObjectPoolManager(CAPS);
+    const owned = render(ui(ref, { tickRef, pools, lamps: EMPTY, drivesLampGlow: false }));
+    const entry = pools.glow.acquire(NOW);
+    entry.state.lampIndex = 0;
+    entry.state.stretchIndex = 0;
+    tickRef.current!();
+    expect(entry.active).toBe(true);
+    expect(ref.current!.lightLamp(0)).toBe(false);
+    expect(ref.current!.react("lamp", 0, null)).toBeNull();
+    expect(pools.glow.activeCount).toBe(1);
+    expect(meshNamed(SCENE_OBJECT_NAMES.lampGlows).count).toBe(0);
+    owned.unmount();
+
+    const pools2 = createObjectPoolManager(CAPS);
+    render(ui(createRef(), { tickRef, pools: pools2, lamps: EMPTY }));
+    const other = pools2.glow.acquire(NOW);
+    other.state.lampIndex = 0;
+    tickRef.current!();
+    expect(other.active).toBe(false);
   });
 });

@@ -163,4 +163,20 @@ describe("SkyCameraRig (MFW-137)", () => {
     expect(flight.offset).toBe(0);
     expect(rig.depth).toBe(depth);
   });
+
+  it("SCR-FX onFrame runs once per frame whether the rig is active or not; a true return invalidates (MFW-149)", () => {
+    for (const active of [false, true]) {
+      const onFrame = vi.fn(() => false);
+      const r = render(<SkyCameraRig {...props({ active, onFrame })} />);
+      invalidate.mockClear();
+      tick();
+      expect(onFrame, String(active)).toHaveBeenCalledTimes(1);
+      expect(invalidate, String(active)).not.toHaveBeenCalled(); // a MANUAL rig at rest requests nothing
+      onFrame.mockReturnValue(true);
+      tick();
+      expect(onFrame, String(active)).toHaveBeenCalledTimes(2);
+      expect(invalidate, String(active)).toHaveBeenCalled();
+      r.unmount();
+    }
+  });
 });

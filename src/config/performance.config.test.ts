@@ -9,6 +9,8 @@ import {
   FIREWORK_SPARKS_PER_BURST,
   SPARKLE_PARTICLES_PER_BURST,
   CHRISTMAS_SNOW_TIERS,
+  CONFETTI_PIECES_PER_BURST,
+  NEW_YEAR_PLAZA_FX_RENDER_BUDGETS,
   NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS,
   NEW_YEAR_ENVIRONMENT_TIERS,
   NEW_YEAR_VILLAGE_RENDER_BUDGETS,
@@ -289,5 +291,28 @@ describe("new year village (MFW-136)", () => {
     }
     expect(NEW_YEAR_VILLAGE_TIERS.LOW.villagerCount).toBeLessThanOrEqual(NEW_YEAR_VILLAGE_TIERS.MEDIUM.villagerCount);
     expect(NEW_YEAR_VILLAGE_TIERS.MEDIUM.villagerCount).toBeLessThanOrEqual(NEW_YEAR_VILLAGE_TIERS.HIGH.villagerCount);
+  });
+});
+
+describe("new year plaza effects (MFW-149)", () => {
+  it("PC149 confetti caps 2/2/1, pieces 48/32/16 (DRAFT); plaza fx budgets frozen per tier (lead guard)", () => {
+    expect(EFFECT_KINDS).toContain("confetti");
+    expect([EFFECT_POOL_CAPS.HIGH.confetti, EFFECT_POOL_CAPS.MEDIUM.confetti, EFFECT_POOL_CAPS.LOW.confetti]).toEqual([2, 2, 1]);
+    expect(Object.isFrozen(CONFETTI_PIECES_PER_BURST)).toBe(true);
+    expect(Object.keys(CONFETTI_PIECES_PER_BURST).sort()).toEqual(["HIGH", "LOW", "MEDIUM"]);
+    for (const tier of QUALITY_TIERS) {
+      const n = CONFETTI_PIECES_PER_BURST[tier];
+      expect(Number.isInteger(n) && n > 0).toBe(true);
+    }
+    expect(CONFETTI_PIECES_PER_BURST.HIGH).toBeGreaterThanOrEqual(CONFETTI_PIECES_PER_BURST.MEDIUM);
+    expect(CONFETTI_PIECES_PER_BURST.MEDIUM).toBeGreaterThanOrEqual(CONFETTI_PIECES_PER_BURST.LOW);
+    expect(CONFETTI_PIECES_PER_BURST).toEqual({ HIGH: 48, MEDIUM: 32, LOW: 16 });
+    expect(NEW_YEAR_PLAZA_FX_RENDER_BUDGETS).toEqual({
+      HIGH: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 5_200 },
+      MEDIUM: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 2_900 },
+      LOW: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 800 },
+    });
+    expect(Object.isFrozen(NEW_YEAR_PLAZA_FX_RENDER_BUDGETS)).toBe(true);
+    for (const tier of QUALITY_TIERS) expect(Object.isFrozen(NEW_YEAR_PLAZA_FX_RENDER_BUDGETS[tier])).toBe(true);
   });
 });

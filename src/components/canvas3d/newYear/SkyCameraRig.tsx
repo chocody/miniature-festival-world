@@ -24,6 +24,11 @@ export interface SkyCameraRigProps {
   /** Stable callback: fired once per zone change of the focus (with hysteresis). */
   readonly onZoneChange: (zone: number) => void;
   readonly reducedMotion: boolean;
+  /**
+   * MFW-149: the plaza effects ride this one frame loop. Called first on every frame (also while inactive, so effects finish in
+   * CUSTOMIZE); true = an effect still runs (the frame requests another).
+   */
+  readonly onFrame?: () => boolean;
 }
 
 const M = NEW_YEAR_SKY_RIG_METRICS;
@@ -32,6 +37,7 @@ const CFG = NEW_YEAR_SKY_RIG;
 /**
  * MFW-137: the one writer of the New Year sky camera pose and the canvas's only useFrame. The flight (the tree-rise integrator as clock) and
  * the COAST step per frame; every frame applies the rig to the camera and reports the zone under the focus. No allocation per frame.
+ * MFW-149: every frame first runs `onFrame` (the plaza effects tick), also while inactive.
  */
 export function SkyCameraRig({
   getRig,
@@ -43,6 +49,7 @@ export function SkyCameraRig({
   reportZones,
   onZoneChange,
   reducedMotion,
+  onFrame,
 }: SkyCameraRigProps): null {
   /** Last zone reported to onZoneChange (no repeat while the store catches up). */
   const firedZone = useRef<number | null>(null);
@@ -52,6 +59,7 @@ export function SkyCameraRig({
   }, [zone, zoneCount]);
 
   useFrame((state, deltaSeconds) => {
+    if (onFrame?.()) state.invalidate();
     if (!active) return;
     const rig = getRig();
     const flight = getFlight();
