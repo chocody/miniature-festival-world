@@ -2,11 +2,14 @@
 import { OrthographicCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { SCENE_CAMERA_FAR, SCENE_CAMERA_NEAR } from "@/config/camera.config";
+import { NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
 import { NEW_YEAR_HERO } from "@/config/events/newYear.hero.config";
 import { NEW_YEAR_PLAZA } from "@/config/events/newYear.look.config";
 import { NEW_YEAR_HERO_ANCHOR, NEW_YEAR_SCULPTURE, NEW_YEAR_SHELL_VIEW, NEW_YEAR_SKY_BACKDROP } from "@/config/events/newYear.scene.config";
-import { NEW_YEAR_SKY, NEW_YEAR_SKY_CAMERA_ELEVATION_DEG, SKY_STAR_HIT_RADIUS } from "@/config/events/newYear.sky.config";
+import { NEW_YEAR_SKY, NEW_YEAR_SKY_CAMERA_ELEVATION_DEG, SKY_PLANE_Z, SKY_STAR_HIT_RADIUS } from "@/config/events/newYear.sky.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
+import { skyRigBounds } from "@/core/camera/skyRig";
+import { bandFocusDepth, createTreeRigState, treeTopY } from "@/core/camera/treeRig";
 import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
 import { INTERACTION_MODES } from "@/core/interaction";
 import { skyZoneRect } from "@/core/world/constellationSky";
@@ -14,7 +17,9 @@ import { segmentTextWidth } from "@/core/world/segmentDigits";
 import { skyBackdropLayout } from "@/core/world/skyBackdrop";
 import {
   applyNewYearCameraPose,
+  applyNewYearSkyPose,
   newYearCameraPose,
+  NEW_YEAR_SKY_RIG_METRICS,
   NEW_YEAR_HERO_POSE,
   NEW_YEAR_SHELL_POSE,
   type NewYearCameraPose,
@@ -156,6 +161,62 @@ describe("newYearCamera (MFW-135)", () => {
         const d = depthOf(pose, p);
         expect(d, `${pose.id} ${p.join(",")}`).toBeGreaterThan(SCENE_CAMERA_NEAR);
         expect(d, `${pose.id} ${p.join(",")}`).toBeLessThan(SCENE_CAMERA_FAR);
+      }
+    }
+  });
+
+  it("NCAM6 the sky rig at the plaza focus and panX 0 is exactly the SHELL pose", () => {
+    const want = new OrthographicCamera(-1, 1, 1, -1, SCENE_CAMERA_NEAR, SCENE_CAMERA_FAR);
+    applyNewYearCameraPose(want, NEW_YEAR_SHELL_POSE, 80);
+    want.updateMatrixWorld(true);
+    const wantDir = want.getWorldDirection(new Vector3());
+    for (const n of ZONE_COUNTS) {
+      const camera = new OrthographicCamera(-1, 1, 1, -1, SCENE_CAMERA_NEAR, SCENE_CAMERA_FAR);
+      applyNewYearSkyPose(camera, createTreeRigState(bandFocusDepth(NEW_YEAR_SKY_RIG_METRICS, n, n)), n, 80);
+      const dir = camera.getWorldDirection(new Vector3());
+      expect(camera.zoom).toBe(80);
+      for (const axis of ["x", "y", "z"] as const) {
+        expect(camera.position[axis], `N${n} ${axis}`).toBeCloseTo(want.position[axis], 9);
+        expect(dir[axis], `N${n} dir ${axis}`).toBeCloseTo(wantDir[axis], 9);
+      }
+    }
+  });
+
+  it("NCAM7 anywhere in the sky (any zone, pan from min to max) the view corners stay on the gradient", () => {
+    const zoom = (size: Size) => getFramedCameraZoom(size, NEW_YEAR_SHELL_POSE.frameViewSize);
+    const cases: readonly (readonly [number, readonly number[]])[] = [
+      [2, [1]],
+      [6, [1, 2, 3, 4, 5]],
+      [300, [1, 2, 3, 297, 298, 299]],
+    ];
+    for (const size of SIZES) {
+      const hw = size.width / 2 / zoom(size);
+      const hh = size.height / 2 / zoom(size);
+      for (const [n, zones] of cases) {
+        const bounds = skyRigBounds(NEW_YEAR_SKY_RIG_METRICS, n, NEW_YEAR_SKY);
+        for (const z of zones) {
+          const l = skyBackdropLayout(NEW_YEAR_SKY, NEW_YEAR_SKY_BACKDROP, n, z, ZONE_STREAM_LOAD_RADIUS);
+          const fy = treeTopY(NEW_YEAR_SKY_RIG_METRICS, n) - bandFocusDepth(NEW_YEAR_SKY_RIG_METRICS, n, z);
+          for (const panX of [bounds.minPanX!, 0, bounds.maxPanX!]) {
+            const pose: NewYearCameraPose = {
+              id: "SHELL",
+              target: [panX, fy, SKY_PLANE_Z],
+              elevationDeg: NEW_YEAR_SKY_RIG.elevationDeg,
+              distance: NEW_YEAR_SKY_RIG.cameraDistance,
+              frameViewSize: NEW_YEAR_SHELL_POSE.frameViewSize,
+            };
+            for (const sx of [-hw, hw]) {
+              for (const sy of [-hh, hh]) {
+                const ray = rayOf(pose, sx, sy);
+                const p = ray.at((l.gradientZ - ray.o[2]) / FWD[2]);
+                const tag = `${size.width}×${size.height} N${n} z${z} pan${panX} (${sx > 0 ? "+" : "-"},${sy > 0 ? "+" : "-"})`;
+                expect(p[1], `${tag} y`).toBeGreaterThanOrEqual(l.bottomY);
+                expect(p[1], `${tag} y`).toBeLessThanOrEqual(l.topY);
+                expect(Math.abs(p[0]), `${tag} x`).toBeLessThanOrEqual(NEW_YEAR_SKY_BACKDROP.width / 2);
+              }
+            }
+          }
+        }
       }
     }
   });

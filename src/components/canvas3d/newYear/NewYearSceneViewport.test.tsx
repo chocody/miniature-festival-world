@@ -232,14 +232,27 @@ describe("NewYearSceneViewport (MFW-140)", () => {
     expect(env.assets).toHaveLength(1);
   });
 
-  it("NV9 WORLD_EXPLORE under reduced motion renders the same markup; no frame callback exists", () => {
+  it("NV9 WORLD_EXPLORE under reduced motion renders the same markup at SHELL; the canvas has exactly one frame loop", () => {
     const plain = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />).container.innerHTML;
     cleanup();
     useDeviceStore.setState({ reducedMotion: true });
-    const reduced = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />).container.innerHTML;
-    expect(reduced.replace(' data-reduced-motion="true"', "")).toBe(plain.replace(' data-reduced-motion="false"', ""));
+    const { container, rerender } = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    expect(container.innerHTML.replace(' data-reduced-motion="true"', "")).toBe(plain.replace(' data-reduced-motion="false"', ""));
     expect(section()).toHaveAttribute("data-camera-pose", "SHELL");
     expectCameraAt(NEW_YEAR_SHELL_POSE);
-    expect(r3f.useFrame).not.toHaveBeenCalled();
+    r3f.useFrame.mockClear();
+    rerender(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    expect(r3f.useFrame).toHaveBeenCalledTimes(1);
+  });
+
+  it("NV10 the followed zone comes from the world store; a zone past the count grows the sky (MFW-137)", () => {
+    act(() => useWorldStore.setState({ zoneCount: 6, currentZoneId: 3 }));
+    const { rerender } = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    expect(section()).toHaveAttribute("data-sky-current-zone", "3");
+    expect(section()).toHaveAttribute("data-sky-window", "1-5");
+    act(() => useWorldStore.setState({ currentZoneId: 9 }));
+    rerender(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    expect(section()).toHaveAttribute("data-sky-zone-count", "9");
+    expect(section()).toHaveAttribute("data-sky-current-zone", "9");
   });
 });
