@@ -24,6 +24,7 @@ import { useHeroView } from "../useHeroView";
 import { NewYearEnvironment } from "./NewYearEnvironment";
 import { NewYearHeroStar } from "./NewYearHeroStar";
 import { NewYearPlazaFx, type NewYearPlazaFxTick } from "./NewYearPlazaFx";
+import { NewYearStars, type NewYearStarsTick } from "./NewYearStars";
 import { NewYearVillage } from "./NewYearVillage";
 import { applyNewYearCameraPose, applyNewYearSkyPose, newYearCameraPose, NEW_YEAR_SHELL_POSE } from "./newYearCamera";
 import { NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
@@ -39,7 +40,8 @@ import { useSkyCamera } from "./useSkyCamera";
  * Krathong or Christmas scenes, models or configs, or the `@/core/world` barrel (tests/unit/new-year-scene-import-graph.test.ts).
  * New Year is night only (N6): the light preset is fixed, never read from the store. MFW-149 (17-24): the plaza effects
  * (NewYearPlazaFx: four firework launchpads, the glowing "2027" and its confetti) ride the rig's frame through `onFrame`; taps only
- * in WORLD_EXPLORE.
+ * in WORLD_EXPLORE. MFW-138 (17-13): the wish stars of the streamed zones (NewYearStars, in every mode) twinkle through a second
+ * tick that `onSceneFrame` runs after the plaza fx tick, both every frame (no short-circuit).
  */
 
 /** Stable `<Canvas camera>` options (module level: a re-render never re-applies them). */
@@ -81,7 +83,13 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
   // MFW-149: the plaza effects ride SkyCameraRig's frame (the canvas's one frame loop); the "2027" mesh for the glow.
   const sculptureRef = useRef<InstancedMesh | null>(null);
   const plazaFxTickRef = useRef<NewYearPlazaFxTick | null>(null);
-  const onSceneFrame = useCallback(() => plazaFxTickRef.current?.() ?? false, []);
+  // MFW-138: the wish-star twinkle rides the same frame; both ticks run every frame (no short-circuit).
+  const starsTickRef = useRef<NewYearStarsTick | null>(null);
+  const onSceneFrame = useCallback(() => {
+    const fx = plazaFxTickRef.current?.() ?? false;
+    const stars = starsTickRef.current?.() ?? false;
+    return fx || stars;
+  }, []);
   const zoneCountRef = useRef(view.zoneCount);
   const requestFrame = useCallback(() => invalidateRef.current?.(), []);
   const getZoom = useCallback(() => cameraRef.current?.zoom ?? SCENE_CAMERA_ZOOM, []);
@@ -209,6 +217,7 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
           onFrame={onSceneFrame}
         />
         <NewYearEnvironment tier={qualityTier} shadows={settings.shadows} layout={skyLayout} sculptureRef={sculptureRef} />
+        <NewYearStars zoneCount={view.zoneCount} zone={view.zone} mode={mode} tickRef={starsTickRef} />
         <NewYearVillage shadows={settings.shadows} />
         <NewYearPlazaFx
           enabled={mode === "WORLD_EXPLORE"}

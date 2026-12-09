@@ -67,6 +67,12 @@ describe("new year scene import graph (MFW-140)", () => {
       "src/components/canvas3d/effects/effectMeshes.ts",
       "src/core/effects/confettiCurves.ts",
       "src/config/events/newYear.fx.config.ts",
+      // MFW-138: the wish stars of the streamed zones and the shared idle-redraw ticker.
+      "src/components/canvas3d/newYear/NewYearStars.tsx",
+      "src/components/canvas3d/newYear/newYearStarBatches.ts",
+      "src/core/world/skyStars.ts",
+      "src/config/events/newYear.stars.config.ts",
+      "src/components/canvas3d/idleRedraw.ts",
     ]) {
       expect(files).toContain(f);
     }
