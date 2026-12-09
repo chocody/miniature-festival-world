@@ -3,6 +3,7 @@ import type {
 } from "@/config/events/loyKrathong.config";
 import type { KrathongDesignId } from "@/config/krathongDesigns.config";
 import type { OrnamentDesignId } from "@/config/ornamentDesigns.config";
+import type { StarDesignId } from "@/config/starDesigns.config";
 
 /** Part names from spec §6.4 Task 4.1 (ฐานหยวกกล้วย / ฐานกลีบบัว / ฐานขนมปังสไตล์ของเล่น). */
 export const KRATHONG_BASE_LABELS: Readonly<Record<KrathongBaseId, string>> = Object.freeze({
@@ -57,6 +58,16 @@ export const ORNAMENT_DESIGN_LABELS: Readonly<Record<OrnamentDesignId, string>> 
   bell_01: "กระดิ่ง",
   stocking_01: "ถุงเท้า",
   gift_01: "ของขวัญ",
+});
+
+/**
+ * MFW-140: names of the three New Year wish-star designs. DRAFT copy (spec silent, owner review); accessible names only, never
+ * shown (the picker shows thumbnails only).
+ */
+export const STAR_DESIGN_LABELS: Readonly<Record<StarDesignId, string>> = Object.freeze({
+  star_classic_01: "ดาวคลาสสิก",
+  star_sparkle_01: "ดาวประกาย",
+  star_comet_01: "ดาวหาง",
 });
 
 /**

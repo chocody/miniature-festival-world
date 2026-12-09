@@ -6,9 +6,11 @@ import { Group } from "three";
 import { OrnamentAssetsProvider } from "@/components/models/christmas/OrnamentAssetsProvider";
 import { OrnamentModel } from "@/components/models/christmas/OrnamentModel";
 import type { OrnamentDesignLoad } from "@/components/models/christmas/ornamentDesignLoader";
+import { CHRISTMAS_HERO } from "@/config/events/christmas.hero.config";
 import type { OrnamentDesignId } from "@/config/ornamentDesigns.config";
 import type { HeroViewControl } from "@/core/interaction/heroView";
-import { applyHeroPose, christmasHeroPosition, CHRISTMAS_HERO_OBJECT_NAME } from "./christmasHero";
+import { applyHeroPose } from "../heroPose";
+import { christmasHeroPosition, CHRISTMAS_HERO_OBJECT_NAME } from "./christmasHero";
 
 export interface ChristmasHeroOrnamentProps {
   readonly design: OrnamentDesignId;
@@ -38,10 +40,10 @@ export function ChristmasHeroOrnament({ design, focusY, control, loadDesign, gro
 
   useLayoutEffect(() => {
     control.reset();
-    applyHeroPose(group, control.state);
+    applyHeroPose(group, control.state, CHRISTMAS_HERO.baseScale);
     invalidate();
     return control.subscribe((state) => {
-      applyHeroPose(group, state);
+      applyHeroPose(group, state, CHRISTMAS_HERO.baseScale);
       invalidate();
     });
   }, [group, control, invalidate]);

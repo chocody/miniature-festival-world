@@ -13,7 +13,7 @@ import { parseOrnamentDesignGlb, type OrnamentDesignMeshData } from "@/core/cust
 import type { InstanceTransform } from "@/core/world/riverEnvironment";
 import { createDesignGlbLoader } from "../designGlbLoader";
 import { CHRISTMAS_PROP_TRANSFORMS } from "./christmasVillageLayout";
-import { buildDesignGeometry } from "./ornamentAssets";
+import { buildDesignGeometry } from "../designGeometry";
 
 /*
  * MFW-105 (winter village): the owner's snowman and gift pile (MFW-124 GLBs) — one geometry per loaded (prop, LOD) and the two
