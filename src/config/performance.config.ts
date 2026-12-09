@@ -332,7 +332,7 @@ export const CHRISTMAS_PROP_BUDGET_LINES: Readonly<Record<ChristmasPropId, Chris
 
 /**
  * Christmas environment render budget per tier, main pass: the worst mounted tree window (trunk, crown, one skirt InstancedMesh,
- * star, snow ground, plaza ring path) plus the prop lines above. Measured 5 520 / 5 520 / 2 820 triangles, rounded up to 100
+ * star, snow ground, plaza ring path) plus the prop lines above. Measured without snow 5 520 / 5 520 / 2 820 triangles, rounded up to 100
  * (MFW-102 adds the ring path: +1 draw call, +96 triangles); checked by christmasEnvironmentBudget.test.ts.
  * MFW-123 adds the snowfall when the base band is mounted: +1 draw call, +flakeCount × 24 triangles (HIGH 2 304, MEDIUM 1 152,
  * none on LOW); measured 7 824 / 6 672 / 2 820. Lead regression guards: each is the measured worst case rounded up to the next 100.
