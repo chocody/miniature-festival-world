@@ -6,6 +6,7 @@ real device. Newest first. Remove an item when its fix is merged.
 
 | Card | Severity | Item | Kind |
 |---|---|---|---|
+| MFW-140 | — | DRAFT for owner review: hero baseScale 1.2, camera distance 10 and frame 4.6×7.6 (`newYear.hero.config.ts`); Thai accessible star names; New Year is a stub night stage with only the customizer hero until 17.10 | owner decision |
 | MFW-108 | — | DRAFT for owner review: CHRISTMAS_HANG_MOTION, CHRISTMAS_HANG_SPARKLE_LOOK, SPARKLE_PARTICLES_PER_BURST, EFFECT_POOL_CAPS.sparkle; static sparkle under reduced motion | owner decision |
 | MFW-139 | — | DRAFT art for owner review: gold #DDAC56, sparkle/comet shapes and colours (src/config/starModels.config.ts), star triangle guards = ornament guards, thumbnails from NIGHT renders | owner decision |
 | MFW-122 | — | Owner: on 19 Dec set the Vercel production branch to release and run the dry run (docs/runbooks/release.md "Dry run"); record date, M, D, the Preview and Production deployments of D, PASS / FAIL here. | owner action |

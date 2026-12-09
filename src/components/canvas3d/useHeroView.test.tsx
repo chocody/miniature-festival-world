@@ -2,18 +2,18 @@ import { renderHook } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 import type { CustomizeViewControl, InteractionMode } from "@/core/interaction";
-import { useChristmasHeroView } from "./useChristmasHeroView";
+import { useHeroView } from "./useHeroView";
 
 const ROTATE = { type: "ROTATE_KRATHONG", deltaX: 50 } as const;
 const PINCH = { type: "PINCH_ZOOM", scale: 1.2 } as const;
 
 function setup(mode: InteractionMode | null) {
   const ref = createRef<CustomizeViewControl>();
-  const hook = renderHook(({ m }) => useChristmasHeroView(m, ref), { initialProps: { m: mode } });
+  const hook = renderHook(({ m }) => useHeroView(m, ref), { initialProps: { m: mode } });
   return { ref, ...hook };
 }
 
-describe("useChristmasHeroView (MFW-106)", () => {
+describe("useHeroView (MFW-106)", () => {
   it("HK1 CUSTOMIZE drag and pinch change the view", () => {
     const { result } = setup("CUSTOMIZE");
     result.current.handleAction(ROTATE);

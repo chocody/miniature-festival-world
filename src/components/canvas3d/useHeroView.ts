@@ -4,7 +4,7 @@ import { useImperativeHandle, useLayoutEffect, useMemo, useRef, type Ref } from 
 import type { CustomizeViewControl, InteractionAction, InteractionMode } from "@/core/interaction";
 import { createHeroViewControl, type HeroViewControl } from "@/core/interaction/heroView";
 
-export interface ChristmasHeroView {
+export interface HeroView {
   /** One per viewport, stable. */
   readonly control: HeroViewControl;
   /** Stable identity (the input separator keeps the first onAction). */
@@ -12,19 +12,19 @@ export interface ChristmasHeroView {
 }
 
 /**
- * MFW-106: routes the CUSTOMIZE drag / pinch actions and the customizer's rotate / zoom buttons into one hero view control.
+ * MFW-106 (Christmas), MFW-140 (shared with the New Year hero): routes the CUSTOMIZE drag / pinch actions and the customizer's rotate / zoom buttons into one hero view control.
  * Every other mode is a no-op (same gate as the river SceneViewport). No wheel zoom.
  */
-export function useChristmasHeroView(
+export function useHeroView(
   mode: InteractionMode | null,
   viewControlRef: Ref<CustomizeViewControl> | undefined,
-): ChristmasHeroView {
+): HeroView {
   const modeRef = useRef<InteractionMode | null>(mode);
   useLayoutEffect(() => {
     modeRef.current = mode;
   }, [mode]);
 
-  const hero = useMemo<ChristmasHeroView>(() => {
+  const hero = useMemo<HeroView>(() => {
     const control = createHeroViewControl();
     return {
       control,

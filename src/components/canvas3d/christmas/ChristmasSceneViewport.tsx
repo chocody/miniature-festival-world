@@ -28,6 +28,8 @@ import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
 import { useWorldStore } from "@/store/useWorldStore";
 import { SceneLightRig } from "../SceneLightRig";
+import { fillPointSample, pointSample } from "../useHeroPointerInput";
+import { useHeroView } from "../useHeroView";
 import { CANVAS_GL_OPTIONS } from "../sceneLook";
 import { getSceneRenderSettings } from "../sceneRenderSettings";
 import { CHRISTMAS_CAMERA_OFFSET } from "./christmasCamera";
@@ -40,7 +42,6 @@ import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
 import type { ChristmasOrnamentMarkProps, OrnamentFrameTick } from "./ornamentMark";
 import { TreeCameraRig } from "./TreeCameraRig";
 import { useChristmasFindMy } from "./useChristmasFindMy";
-import { useChristmasHeroView } from "./useChristmasHeroView";
 // MFW-114
 import { ChristmasVillageTaps, useChristmasVillageTaps } from "./ChristmasVillageTaps";
 import { useTreeCamera } from "./useTreeCamera";
@@ -65,20 +66,6 @@ const CHRISTMAS_CANVAS_CAMERA = Object.freeze({
   near: SCENE_CAMERA_NEAR,
   far: SCENE_CAMERA_FAR,
 });
-
-function pointSample(event: PointerEvent<HTMLElement>): PointerSample {
-  return { pointerId: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, target: null };
-}
-
-/** Fills a reused sample (pointer moves: no allocation per event). The separator never retains it. */
-function fillPointSample(event: PointerEvent<HTMLElement>, out: PointerSample): PointerSample {
-  out.pointerId = event.pointerId;
-  out.x = event.clientX;
-  out.y = event.clientY;
-  out.time = event.timeStamp;
-  out.target = null;
-  return out;
-}
 
 export interface ChristmasSceneViewportProps {
   readonly mode: InteractionMode | null;
@@ -200,7 +187,7 @@ export function ChristmasSceneViewport({
     return () => pagination.setStreamRadius(0);
   }, [sceneShown]);
 
-  const hero = useChristmasHeroView(mode, viewControlRef);
+  const hero = useHeroView(mode, viewControlRef);
   const camOnAction = cam.onAction;
   const hangOnAction = hangControls.onAction;
   // CUSTOMIZE gestures turn / zoom the hero (MFW-106); WORLD_EXPLORE gestures move the tree camera (MFW-103); in RITUAL_RELEASE they

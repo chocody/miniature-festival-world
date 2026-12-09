@@ -3,6 +3,7 @@ import {
   ORNAMENT_DESIGN_BODY_MATERIAL,
   ORNAMENT_DESIGN_THUMBNAIL_MAX_BYTES,
   ORNAMENT_DESIGN_THUMBNAIL_PX,
+  ORNAMENT_HERO_LOD,
   ORNAMENT_LODS,
   ORNAMENT_MAX_TRIANGLES_BY_LOD,
   ORNAMENT_MODEL_RADIUS,
@@ -145,3 +146,6 @@ export const STAR_PROCEDURAL_SHAPES: Readonly<Partial<Record<StarDesignId, StarS
     }),
   }),
 });
+
+/** MFW-140: the customizer hero is always the full LOD (the ornament hero LOD). */
+export const STAR_HERO_LOD: StarLod = ORNAMENT_HERO_LOD;

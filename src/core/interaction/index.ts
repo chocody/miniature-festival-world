@@ -82,6 +82,8 @@ export function capturesOnPointerDown(mode: InteractionMode): boolean {
 const CAMERA_LOCKED_MODES: Readonly<Record<EventSceneKind, readonly InteractionMode[]>> = Object.freeze({
   RIVER: Object.freeze(["RITUAL_RELEASE"] as const),
   TREE: Object.freeze([] as const),
+  // MFW-140: the New Year sky has no camera lock yet (its camera arrives with 17.10 / 17.12); the viewport does not call this.
+  SKY: Object.freeze([] as const),
 });
 
 export function isCameraLocked(mode: InteractionMode, scene: EventSceneKind = "RIVER"): boolean {

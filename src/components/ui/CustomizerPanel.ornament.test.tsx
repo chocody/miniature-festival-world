@@ -88,7 +88,7 @@ describe("CustomizerPanel ornaments (MFW-106)", () => {
   });
 
   it("OP6 no event or a stub event has no design group", () => {
-    for (const id of [null, "new_year"] as const) {
+    for (const id of [null, "chinese_new_year"] as const) {
       const { unmount } = setup(id);
       expect(document.querySelector("[data-design-id]")).toBeNull();
       unmount();
