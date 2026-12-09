@@ -5,8 +5,16 @@ import { NO_ACTIVE_EVENT_COPY } from "@/config/noActiveEvent.config";
 import { ActiveEventView } from "./ActiveEventView";
 
 vi.mock("./FlowRoot", () => ({
-  FlowRoot: ({ eventId, chooser }: { eventId: string; chooser?: React.ReactNode }) => (
-    <div data-testid="flow-root" data-event={eventId}>
+  FlowRoot: ({
+    eventId,
+    chooser,
+    countdownTargetAtMs,
+  }: {
+    eventId: string;
+    chooser?: React.ReactNode;
+    countdownTargetAtMs?: number;
+  }) => (
+    <div data-testid="flow-root" data-event={eventId} data-countdown-target={countdownTargetAtMs}>
       {chooser}
     </div>
   ),
@@ -19,6 +27,16 @@ describe("ActiveEventView", () => {
     render(<ActiveEventView resolution={{ kind: "active", eventId: "loy_krathong", source: "override" }} />);
     expect(screen.getByTestId("flow-root")).toHaveAttribute("data-event", "loy_krathong");
     expect(screen.queryByTestId("no-active-event")).toBeNull();
+  });
+
+  it("MFW-146 AV1 forwards the countdown target to FlowRoot", () => {
+    render(
+      <ActiveEventView
+        resolution={{ kind: "active", eventId: "new_year", source: "override" }}
+        countdownTargetAtMs={1798736400000}
+      />,
+    );
+    expect(screen.getByTestId("flow-root")).toHaveAttribute("data-countdown-target", "1798736400000");
   });
 
   it("none → calm screen with the nearest festival", () => {

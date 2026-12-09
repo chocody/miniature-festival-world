@@ -44,3 +44,19 @@ test("NYS2 the 6-zone sky directory, the full zone and the server time are serve
   }
   expect(pageErrors).toEqual([]);
 });
+
+test("NYS3 the real /api/time is fresh per request", async ({ request }) => {
+  const read = async () => {
+    const res = await request.get("/api/time");
+    expect(res.status()).toBe(200);
+    expect(res.headers()["cache-control"]).toBe("no-store");
+    const body = await res.json();
+    expect(Object.keys(body)).toEqual(["now"]);
+    expect(body.now).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    return Date.parse(body.now);
+  };
+  const first = await read();
+  await new Promise((r) => setTimeout(r, 25));
+  const second = await read();
+  expect(second).toBeGreaterThan(first);
+});

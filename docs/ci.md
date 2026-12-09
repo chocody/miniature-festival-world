@@ -68,6 +68,8 @@ noisy and about 2× slower. The switch is exactly `GITHUB_ACTIONS=true` (`record
 - Production ignores `?event=` and shows no chooser (code constant and date rules only).
 - Creating on a festival picked only by `?event=` may be refused (`event_closed`), because `POST /api/creations` does not read the
   query (open question, MFW-155 option a). For a full create flow, set `MFW_ACTIVE_EVENT_OVERRIDE` on that preview.
+- To rehearse New Year midnight on a preview or staging, set `MFW_COUNTDOWN_TARGET_OVERRIDE` to an ISO time with an offset
+  (e.g. `2026-12-10T21:00:00+07:00`); invalid values and production ignore it (MFW-146).
 
 ## Adding a festival project
 

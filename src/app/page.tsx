@@ -2,6 +2,7 @@ import { io } from "next/cache";
 import { Suspense } from "react";
 import { ActiveEventView } from "@/components/ui/ActiveEventView";
 import { resolvePageActiveEvent, type PageSearchParams } from "@/services/api/activeEvent";
+import { resolveCountdownTargetMs } from "@/services/api/countdownTarget";
 
 const resolveNow = (query: Promise<PageSearchParams>) => resolvePageActiveEvent(Date.now(), query);
 
@@ -9,7 +10,7 @@ const resolveNow = (query: Promise<PageSearchParams>) => resolvePageActiveEvent(
 async function ActiveEventEntry({ query }: { readonly query: Promise<PageSearchParams> }) {
   await io();
   const { resolution, chooser } = await resolveNow(query);
-  return <ActiveEventView resolution={resolution} chooser={chooser} />;
+  return <ActiveEventView resolution={resolution} chooser={chooser} countdownTargetAtMs={resolveCountdownTargetMs()} />;
 }
 
 export default function Home({ searchParams }: PageProps<"/">) {

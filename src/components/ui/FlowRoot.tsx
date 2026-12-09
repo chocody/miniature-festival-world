@@ -41,6 +41,8 @@ export interface FlowRootProps {
   readonly eventId: FestivalEventId;
   /** Server-rendered owner-only preview chooser (MFW-155), shown in the HUD corner column; absent on production. */
   readonly chooser?: ReactNode;
+  /** Countdown target, epoch ms, resolved per request on the server (MFW-146); read by the countdown HUD (17.22). */
+  readonly countdownTargetAtMs?: number;
 }
 
 export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {

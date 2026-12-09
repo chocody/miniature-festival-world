@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { newYearConfig } from "../../src/config/events/newYear.config";
+import { newYearConfig, newYearCountdownConfig } from "../../src/config/events/newYear.config";
 import {
   NEW_YEAR_SKY,
   SKY_SLOT_TABLE,
@@ -18,7 +18,7 @@ import {
   snapToSkySlot,
 } from "../../src/core/world/constellationSky";
 import { parseStarAppearance } from "../../src/core/customization/starAppearance";
-import { CREATIONS_API_PATH, ZONES_API_PATH } from "../../src/services/api/apiPaths";
+import { CREATIONS_API_PATH, TIME_API_PATH, ZONES_API_PATH } from "../../src/services/api/apiPaths";
 import { PUBLIC_CREATION_KEYS } from "../../src/services/api/creationTypes";
 import { fetchZoneDirectory, fetchZoneItems } from "../../src/services/api/zoneClient";
 import {
@@ -58,7 +58,7 @@ describe("new-year e2e fixtures", () => {
     expect(NEW_YEAR_E2E_ZONE_LIMIT).toBe(ZONE_ITEM_CAP);
     expect(NEW_YEAR_E2E_ZONES_PATH).toBe(ZONES_API_PATH);
     expect(NEW_YEAR_E2E_CREATIONS_PATH).toBe(CREATIONS_API_PATH);
-    expect(NEW_YEAR_E2E_TIME_PATH).toBe("/api/time");
+    expect(NEW_YEAR_E2E_TIME_PATH).toBe(TIME_API_PATH);
     expect(NEW_YEAR_E2E_ZONE_COUNT).toBe(6);
     expect(isSkyZoneId(NEW_YEAR_SKY, 6)).toBe(true);
     expect(NEW_YEAR_E2E_FULL_ZONE_ID).toBe(6);
@@ -135,7 +135,7 @@ describe("new-year e2e fixtures", () => {
     expect(makeNewYearTimeBody()).toEqual({ now: NEW_YEAR_E2E_SERVER_NOW });
     expect(Object.keys(makeNewYearTimeBody())).toEqual(["now"]);
     expect(NEW_YEAR_E2E_SERVER_NOW).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-    expect(Date.parse(NEW_YEAR_E2E_SERVER_NOW) + 60_000).toBe(Date.parse("2027-01-01T00:00:00+07:00"));
+    expect(Date.parse(NEW_YEAR_E2E_SERVER_NOW) + 60_000).toBe(Date.parse(newYearCountdownConfig.countdownTargetAt));
     for (const bad of ["2026-12-31", "2027-01-01T00:00:00+07:00", "nope"]) {
       expect(() => makeNewYearTimeBody(bad)).toThrow(RangeError);
     }
