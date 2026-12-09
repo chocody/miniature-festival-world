@@ -1,0 +1,46 @@
+import { expect, test } from "@playwright/test";
+import {
+  NEW_YEAR_E2E_DIRECTORY,
+  NEW_YEAR_E2E_SERVER_NOW,
+  NEW_YEAR_E2E_ZONE_CAPACITY,
+  NEW_YEAR_E2E_ZONE_COUNT,
+  makeNewYearFullZoneBody,
+} from "./fixtures/newYearFixtures";
+import { routeNewYearSky, routeNewYearTime, waitForNewYearEvent } from "./helpers/newYear";
+
+test("NYS1 the new-year server opens the new_year event", async ({ page }) => {
+  const response = await page.goto("/");
+  expect(response?.status()).toBe(200);
+  await waitForNewYearEvent(page);
+});
+
+test("NYS2 the 6-zone sky directory, the full zone and the server time are served to the page", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  const sky = await routeNewYearSky(page);
+  const time = await routeNewYearTime(page);
+  await page.goto("/");
+  await waitForNewYearEvent(page);
+  // FlowRoot's enterWorld loads a zone on landing.
+  await expect.poll(() => sky.requestedZones.length).toBeGreaterThan(0);
+  const getJson = (path: string) => page.evaluate(async (p) => (await fetch(p)).json(), path);
+
+  expect(await getJson("/api/zones?event=new_year")).toEqual(NEW_YEAR_E2E_DIRECTORY);
+  const zone = await getJson("/api/creations?event=new_year&zone=6");
+  expect(zone).toEqual(makeNewYearFullZoneBody());
+  expect(zone.items.length).toBe(NEW_YEAR_E2E_ZONE_CAPACITY);
+  const clock = await page.evaluate(async () => {
+    const res = await fetch("/api/time");
+    return { body: await res.json(), cacheControl: res.headers.get("cache-control") };
+  });
+  expect(clock.body).toEqual({ now: NEW_YEAR_E2E_SERVER_NOW });
+  expect(clock.cacheControl).toBe("no-store");
+
+  expect(time.served.length).toBeGreaterThanOrEqual(1);
+  for (const z of sky.requestedZones) {
+    expect(Number.isInteger(z)).toBe(true);
+    expect(z).toBeGreaterThanOrEqual(1);
+    expect(z).toBeLessThanOrEqual(NEW_YEAR_E2E_ZONE_COUNT);
+  }
+  expect(pageErrors).toEqual([]);
+});

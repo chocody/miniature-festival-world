@@ -40,6 +40,7 @@ jobs:
           - { label: "1/2", args: "--project=chromium --shard=1/2", report: "1" }
           - { label: "2/2", args: "--project=chromium --shard=2/2", report: "2" }
           - { label: "christmas", args: "--project=christmas", report: "christmas" }
+          - { label: "new-year", args: "--project=new-year", report: "new-year" }
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

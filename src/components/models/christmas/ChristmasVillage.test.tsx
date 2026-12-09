@@ -150,3 +150,16 @@ describe("ChristmasVillage (MFW-105)", () => {
     expect(rec.props.at(-1)).toEqual({ visible: true, shadows: true });
   });
 });
+
+describe("ChristmasVillage pine meshes (MFW-114)", () => {
+  it("CVL1 the pine clump and snow cap draws get meshRef = pineMeshes.clumps / .snowCaps; the other draws get none", () => {
+    useDeviceStore.setState({ qualityTier: "HIGH" });
+    const pineMeshes = { clumps: { current: null }, snowCaps: { current: null } };
+    render(<ChristmasVillage visible shadows pineMeshes={pineMeshes} />);
+    expect(byName(N.pineClumps)?.meshRef).toBe(pineMeshes.clumps);
+    expect(byName(N.pineSnowCaps)?.meshRef).toBe(pineMeshes.snowCaps);
+    const others = lastRender().filter((p) => p.name !== N.pineClumps && p.name !== N.pineSnowCaps);
+    expect(others.length).toBeGreaterThan(0);
+    for (const p of others) expect(p.meshRef, p.name).toBeUndefined();
+  });
+});

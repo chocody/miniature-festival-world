@@ -138,4 +138,41 @@ describe("christmas scene import graph (MFW-100)", () => {
     expect(valueSpecifiers(readFileSync(path.join(ROOT, HOUSE_MODEL), "utf8"))).toEqual([]);
     expect(files).not.toContain("src/core/world/riverEnvironment.ts");
   });
+
+  it("IG7 the plaza taps reach the effect layer without the river modules (MFW-114)", () => {
+    const files = [...reachable(ENTRY)].map(rel);
+    for (const f of [
+      "src/components/canvas3d/effects/SceneEffects.tsx",
+      "src/components/canvas3d/effects/effectMeshes.ts",
+      "src/components/canvas3d/effects/effectAnchors.ts",
+      "src/components/canvas3d/effects/PropTapProxies.tsx",
+      "src/components/canvas3d/effects/propTapTargets.ts",
+      "src/components/canvas3d/foliageSway.ts",
+      "src/components/canvas3d/christmas/ChristmasVillageTaps.tsx",
+      "src/components/canvas3d/christmas/plazaTaps.ts",
+      "src/components/models/christmas/christmasVillageTaps.ts",
+      "src/core/customization/leafShellMeshData.ts",
+      "src/core/world/foliageSwayShear.ts",
+    ]) {
+      expect(files).toContain(f);
+    }
+    for (const f of [
+      "src/components/canvas3d/effects/sceneEffectAnchors.ts",
+      "src/core/customization/krathongMeshData.ts",
+      "src/core/customization/krathongAssembler.ts",
+      "src/core/world/riversideFoliage.ts",
+    ]) {
+      expect(files).not.toContain(f);
+    }
+  });
+
+  it("IG8 the river scene still passes the endless-river frame to SceneEffects (MFW-114)", () => {
+    const source = readFileSync(RIVER_INDEX, "utf8");
+    const start = source.search(/<SceneEffects\s/); // the element, not <SceneEffectsHandle>
+    expect(start).toBeGreaterThanOrEqual(0);
+    const end = source.indexOf("/>", start);
+    expect(end).toBeGreaterThan(start);
+    expect(source.slice(start, end)).toContain("frame={ENDLESS}");
+    expect(source).toContain("const ENDLESS = getLoyKrathongEndlessRiverFrame()");
+  });
 });
