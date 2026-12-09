@@ -66,6 +66,7 @@ const NOT_AN_OBJECT: readonly NameKey[] = [
   // MFW-140: the New Year star hero; not mounted in the Loy scene (no tap kind).
   "starDesignBody",
   "starFallback",
+  "confetti", // MFW-149 effect (the New Year sculpture confetti; never in the Loy scene)
 ];
 
 describe("scene target coverage (MFW-60 AC2)", () => {

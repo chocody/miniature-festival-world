@@ -112,6 +112,7 @@ const CAPS: EffectPoolCaps = {
   chimneySmoke: 2,
   fallingLeaves: 2,
   sparkle: 2, // MFW-108 (the tree's arrival sparkle; never on the river)
+  confetti: 2, // MFW-149 (the New Year sculpture confetti)
 };
 const SPARKS = 8;
 const PUFFS = 5;
@@ -368,6 +369,7 @@ describe("SceneEffects reactions (MFW-60)", () => {
     }
     for (const kind of EFFECT_KINDS) {
       if (kind === "sparkle") continue; // MFW-108: the tree's arrival sparkle never plays on the river
+      if (kind === "confetti") continue; // MFW-149: the New Year sculpture confetti never plays on the river
       expect(ref.current!.activeCount(kind), kind).toBe(CAPS[kind]);
     }
     r3f.frame!();

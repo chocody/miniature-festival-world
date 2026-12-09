@@ -97,3 +97,19 @@ describe("MFW-108 sparkle pool", () => {
     expect(m.activeCount("sparkle")).toBe(0);
   });
 });
+
+describe("MFW-149 confetti pool", () => {
+  it.each(["HIGH", "MEDIUM", "LOW"] as const)("OPM-C1 %s: confetti capacity = cap, activeCount, releaseAll, neutral state", (tier) => {
+    const caps = EFFECT_POOL_CAPS[tier];
+    const m = createObjectPoolManager(caps);
+    expect(m.confetti.capacity).toBe(caps.confetti);
+    expect(m.confetti.entryAt(0).state).toEqual({ x: 0, y: 0, z: 0, paletteIndex: 0 });
+    expect(m.activeCount("confetti")).toBe(0);
+    m.confetti.acquire(1);
+    expect(m.activeCount("confetti")).toBe(1);
+    for (let i = 0; i < caps.confetti + 2; i++) m.confetti.acquire(2 + i);
+    expect(m.activeCount("confetti")).toBe(caps.confetti);
+    m.releaseAll();
+    expect(m.activeCount("confetti")).toBe(0);
+  });
+});

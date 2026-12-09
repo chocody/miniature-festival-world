@@ -2,7 +2,7 @@
 
 import { Canvas } from "@react-three/fiber";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type JSX, type Ref } from "react";
-import { OrthographicCamera } from "three";
+import { OrthographicCamera, type InstancedMesh } from "three";
 import { SCENE_CAMERA_FAR, SCENE_CAMERA_NEAR, SCENE_CAMERA_ZOOM } from "@/config/camera.config";
 import { NEW_YEAR_LIGHT_PRESET, NEW_YEAR_LIGHT_PRESETS } from "@/config/events/newYear.look.config";
 import { NEW_YEAR_SKY_BACKDROP } from "@/config/events/newYear.scene.config";
@@ -23,6 +23,7 @@ import { useHeroPointerInput } from "../useHeroPointerInput";
 import { useHeroView } from "../useHeroView";
 import { NewYearEnvironment } from "./NewYearEnvironment";
 import { NewYearHeroStar } from "./NewYearHeroStar";
+import { NewYearPlazaFx, type NewYearPlazaFxTick } from "./NewYearPlazaFx";
 import { NewYearVillage } from "./NewYearVillage";
 import { applyNewYearCameraPose, applyNewYearSkyPose, newYearCameraPose, NEW_YEAR_SHELL_POSE } from "./newYearCamera";
 import { NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
@@ -36,7 +37,9 @@ import { useSkyCamera } from "./useSkyCamera";
  * reduced motion needs no branch). MFW-137 (17-12): outside CUSTOMIZE the sky camera rig (SkyCameraRig, useSkyCamera) travels up through the zones; its default view is the SHELL pose. It reuses the shared shell helpers (SceneLightRig, sceneLook,
  * sceneRenderSettings, geometry, viewportFraming, renderPixelRatio) and never imports the river scene (canvas3d/index.tsx), the Loy
  * Krathong or Christmas scenes, models or configs, or the `@/core/world` barrel (tests/unit/new-year-scene-import-graph.test.ts).
- * New Year is night only (N6): the light preset is fixed, never read from the store.
+ * New Year is night only (N6): the light preset is fixed, never read from the store. MFW-149 (17-24): the plaza effects
+ * (NewYearPlazaFx: four firework launchpads, the glowing "2027" and its confetti) ride the rig's frame through `onFrame`; taps only
+ * in WORLD_EXPLORE.
  */
 
 /** Stable `<Canvas camera>` options (module level: a re-render never re-applies them). */
@@ -75,6 +78,10 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
   const cameraRef = useRef<OrthographicCamera | null>(null);
   const invalidateRef = useRef<(() => void) | null>(null);
   const lastBoxRef = useRef<{ width: number; height: number } | null>(null);
+  // MFW-149: the plaza effects ride SkyCameraRig's frame (the canvas's one frame loop); the "2027" mesh for the glow.
+  const sculptureRef = useRef<InstancedMesh | null>(null);
+  const plazaFxTickRef = useRef<NewYearPlazaFxTick | null>(null);
+  const onSceneFrame = useCallback(() => plazaFxTickRef.current?.() ?? false, []);
   const zoneCountRef = useRef(view.zoneCount);
   const requestFrame = useCallback(() => invalidateRef.current?.(), []);
   const getZoom = useCallback(() => cameraRef.current?.zoom ?? SCENE_CAMERA_ZOOM, []);
@@ -199,9 +206,17 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
           reportZones={currentZoneId !== null}
           onZoneChange={sky.onZoneChange}
           reducedMotion={reducedMotion}
+          onFrame={onSceneFrame}
         />
-        <NewYearEnvironment tier={qualityTier} shadows={settings.shadows} layout={skyLayout} />
+        <NewYearEnvironment tier={qualityTier} shadows={settings.shadows} layout={skyLayout} sculptureRef={sculptureRef} />
         <NewYearVillage shadows={settings.shadows} />
+        <NewYearPlazaFx
+          enabled={mode === "WORLD_EXPLORE"}
+          tickRef={plazaFxTickRef}
+          sectionRef={sectionRef}
+          sculptureRef={sculptureRef}
+          shadows={settings.shadows}
+        />
         {mode === "CUSTOMIZE" && <NewYearHeroStar design={heroDesign ?? STAR_DEFAULT_DESIGN} control={hero.control} />}
       </Canvas>
     </section>

@@ -25,8 +25,11 @@ export const E2E_NEW_YEAR_VILLAGE_OBJECT_NAMES = {
   villagerHats: "new-year-village-villager-hats",
 } as const;
 
-/** = NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS.LOW.maxDrawCalls + NEW_YEAR_VILLAGE_RENDER_BUDGETS.LOW.maxDrawCalls */
-export const E2E_NEW_YEAR_LOW_MAX_DRAW_CALLS = 13;
+/**
+ * = NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS.LOW.maxDrawCalls + NEW_YEAR_VILLAGE_RENDER_BUDGETS.LOW.maxDrawCalls
+ * + NEW_YEAR_PLAZA_FX_RENDER_BUDGETS.LOW.idleDrawCalls (MFW-149: the launchpads)
+ */
+export const E2E_NEW_YEAR_LOW_MAX_DRAW_CALLS = 14;
 
 /** = NEW_YEAR_LIGHT_PRESETS[NEW_YEAR_LIGHT_PRESET].background as a computed CSS colour (#2E3E63) */
 export const E2E_NEW_YEAR_SCENE_BACKGROUND_RGB = "rgb(46, 62, 99)";

@@ -67,7 +67,7 @@ import { TREE_LEAF_PATH_STRIDE } from "./sceneEffectAnchors";
 afterEach(() => vi.restoreAllMocks());
 
 // MFW-60 / MFW-72: every EffectKind needs a cap
-const caps = { ripple: 4, glow: 2, nudge: 2, windowGlow: 2, firework: 2, skyLantern: 2, chimneySmoke: 2, fallingLeaves: 2, sparkle: 2 };
+const caps = { ripple: 4, glow: 2, nudge: 2, windowGlow: 2, firework: 2, skyLantern: 2, chimneySmoke: 2, fallingLeaves: 2, sparkle: 2, confetti: 2 };
 const decompose = (mesh: InstancedMesh, i: number) => {
   const m = new Matrix4();
   mesh.getMatrixAt(i, m);

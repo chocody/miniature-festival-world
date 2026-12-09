@@ -255,4 +255,18 @@ describe("NewYearSceneViewport (MFW-140)", () => {
     expect(section()).toHaveAttribute("data-sky-zone-count", "9");
     expect(section()).toHaveAttribute("data-sky-current-zone", "9");
   });
+
+  it("NYS-FX1 the plaza fx tap proxies exist only in WORLD_EXPLORE; the launchpads in every mode (MFW-149)", () => {
+    const pads = 'mesh[name^="new-year-launchpad-tap-"]';
+    const sculpture = 'mesh[name="new-year-sculpture-tap"]';
+    const part = '[name="new-year-launchpads"]';
+    const { container, rerender } = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    expect(container.querySelectorAll(pads)).toHaveLength(4);
+    expect(container.querySelectorAll(sculpture)).toHaveLength(1);
+    expect(container.querySelectorAll(part)).toHaveLength(1);
+    rerender(<NewYearSceneViewport mode="CUSTOMIZE" />);
+    expect(container.querySelectorAll(pads)).toHaveLength(0);
+    expect(container.querySelectorAll(sculpture)).toHaveLength(0);
+    expect(container.querySelectorAll(part)).toHaveLength(1);
+  });
 });

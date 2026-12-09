@@ -1,5 +1,6 @@
 import { cleanup, render } from "@testing-library/react";
-import { StrictMode } from "react";
+import { createRef, StrictMode, type RefObject } from "react";
+import type { InstancedMesh } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NEW_YEAR_SKY_BACKDROP } from "@/config/events/newYear.scene.config";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
@@ -130,5 +131,17 @@ describe("NewYearEnvironment (MFW-135)", () => {
     rerender(<NewYearEnvironment tier="HIGH" shadows={false} layout={layout} />);
     expect(flags()).toEqual([false, false, false, false]);
     expect(created.assets).toHaveLength(1);
+  });
+
+  it("NE-R1 sculptureRef points to the clay 2027 after mount, to the new mesh after a tier change, and is null after unmount (MFW-149)", () => {
+    const sculptureRef = createRef<InstancedMesh | null>() as RefObject<InstancedMesh | null>;
+    const layout = layoutOf(6);
+    const { rerender, unmount } = render(<NewYearEnvironment tier="HIGH" shadows layout={layout} sculptureRef={sculptureRef} />);
+    expect(sculptureRef.current).toBe(created.assets[0].sculpture);
+    rerender(<NewYearEnvironment tier="LOW" shadows layout={layout} sculptureRef={sculptureRef} />);
+    expect(created.assets).toHaveLength(2);
+    expect(sculptureRef.current).toBe(created.assets[1].sculpture);
+    unmount();
+    expect(sculptureRef.current).toBeNull();
   });
 });

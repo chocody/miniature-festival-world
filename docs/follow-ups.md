@@ -6,6 +6,7 @@ real device. Newest first. Remove an item when its fix is merged.
 
 | Card | Severity | Item | Kind |
 |---|---|---|---|
+| MFW-149 | — | DRAFT for owner review: 4 launchpads at r 2.0, ±25°/±65° in front of the "2027" (coral, 0.18 × 0.12), colours cycle per launch; sculpture glow (gold emissive, 0.8, 2.4 s, pulse depth 0.25; static under reduced motion); confetti (EFFECT_POOL_CAPS.confetti 2/2/1, 48/32/16 pieces, firework palette, 2.6 s; a static scatter held 0.9 s under reduced motion) | owner decision |
 | MFW-136 | — | DRAFT for owner review: New Year village = 16.19 rings at the same offsets from the plaza edge, minus 2 houses and 3 pines behind the "2027" (sky keep-out, open question in the PR), teal plain roofs, green 3-clump pines, villagers 6/4/0, windows and lamps at the NIGHT levels; no snowman or gift pile | owner decision |
 | MFW-135 | — | DRAFT for owner review: New Year shell palette, plaza, seven-segment clay "2027" and plinth, sky gradient, star counts, shell view, hero anchor (seen 20° from above), SKY_BASE_Y 0.625 | owner decision |
 | MFW-140 | — | DRAFT for owner review: hero baseScale 1.2, camera distance 10 and frame 4.6×7.6 (`newYear.hero.config.ts`); Thai accessible star names; New Year is a stub night stage with only the customizer hero until 17.10 | owner decision |
