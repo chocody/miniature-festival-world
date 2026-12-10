@@ -375,9 +375,10 @@ export const CHRISTMAS_SNOW_TIERS: Readonly<Record<RenderTier, Readonly<Christma
  */
 export const CHRISTMAS_VILLAGE_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>> =
   Object.freeze({
-    HIGH: Object.freeze({ maxDrawCalls: 11, maxTriangles: 9_900 }),
-    MEDIUM: Object.freeze({ maxDrawCalls: 11, maxTriangles: 9_800 }),
-    LOW: Object.freeze({ maxDrawCalls: 8, maxTriangles: 5_600 }),
+    // MFW-158 outer rings (36 houses, 44 pines): measured 43 960 / 43 840 / 24 120 triangles, same draw calls.
+    HIGH: Object.freeze({ maxDrawCalls: 11, maxTriangles: 44_000 }),
+    MEDIUM: Object.freeze({ maxDrawCalls: 11, maxTriangles: 43_900 }),
+    LOW: Object.freeze({ maxDrawCalls: 8, maxTriangles: 24_200 }),
   });
 
 /** New Year environment detail per tier (MFW-135): rounded-box segments of the plinth and the "2027" bars, background stars per sky zone. */

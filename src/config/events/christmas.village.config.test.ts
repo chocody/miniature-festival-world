@@ -16,6 +16,7 @@ import {
   CHRISTMAS_PROP_WORLD_SCALE,
   CHRISTMAS_SNOWMAN_WORLD_HEIGHT,
   CHRISTMAS_SNOWY_ROOF_PART,
+  CHRISTMAS_INNER_RING_COUNTS,
   CHRISTMAS_VILLAGE,
   CHRISTMAS_VILLAGE_TIERS,
 } from "./christmas.village.config";
@@ -34,9 +35,11 @@ describe("christmas village config (MFW-105)", () => {
     }
   });
 
-  it("VC2 counts 8 / 8 / 8 / 6 / 2, the snowmen match the budget line, hats on 1, 3, 5", () => {
-    const v = CHRISTMAS_VILLAGE;
-    expect([v.houses.length, v.pines.length, v.lamps.length, v.villagers.length, v.snowmen.length]).toEqual([8, 8, 8, 6, 2]);
+  it("VC2 counts 36 / 44 / 8 / 6 / 2 (16.19 inner rings + MFW-158 outer rings), snowmen match the budget line, hats on 1, 3, 5", () => {
+    const C = CHRISTMAS_VILLAGE;
+    expect([C.houses.length, C.pines.length, C.lamps.length, C.villagers.length, C.snowmen.length]).toEqual([36, 44, 8, 6, 2]);
+    expect(CHRISTMAS_INNER_RING_COUNTS).toEqual({ houses: 8, pines: 8 });
+    const v = { ...C, houses: C.houses.slice(0, 8), pines: C.pines.slice(0, 8) };
     expect(v.snowmen.length).toBe(CHRISTMAS_PROP_BUDGET_LINES.snowman_01.instances);
     expect(v.villagers.flatMap((p, i) => (p.hat ? [i] : []))).toEqual([1, 3, 5]);
     expect(v.houses.map((p) => p.angleDeg)).toEqual([22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5]);
@@ -55,7 +58,7 @@ describe("christmas village config (MFW-105)", () => {
       { y: 0.7, radius: 0.22 },
     ]);
     expect(v.pineSnowCap).toEqual({ y: 0.88, radius: 0.15 });
-    expect(Object.isFrozen(v)).toBe(true);
+    expect(Object.isFrozen(C)).toBe(true);
     expect(Object.isFrozen(v.villagers)).toBe(true);
   });
 
@@ -93,5 +96,15 @@ describe("christmas village config (MFW-105)", () => {
     expect(CHRISTMAS_PROP_WORLD_SCALE.gift_pile_01).toBeCloseTo(0.4753, 4);
     expect(CHRISTMAS_PROP_WORLD_SCALE.snowman_01).toBeCloseTo(0.8 / 1.886, 12);
     expect(Object.isFrozen(CHRISTMAS_PROP_WORLD_SCALE)).toBe(true);
+  });
+  it("VC2b (MFW-158) the outer rings: houses 12 @ 6.6 and 16 @ 9.4, pines 16 @ 7.9 and 20 @ 10.8, all at the part scale", () => {
+    const ring = (list: readonly { radius: number; scale: number }[], from: number, n: number) => list.slice(from, from + n);
+    const radii = (list: readonly { radius: number; scale: number }[]) => [...new Set(list.map((p) => `${p.radius}/${p.scale}`))];
+    expect(radii(ring(CHRISTMAS_VILLAGE.houses, 8, 12))).toEqual(["6.6/1.3"]);
+    expect(radii(ring(CHRISTMAS_VILLAGE.houses, 20, 16))).toEqual(["9.4/1.3"]);
+    expect(radii(ring(CHRISTMAS_VILLAGE.pines, 8, 16))).toEqual(["7.9/1.3"]);
+    expect(radii(ring(CHRISTMAS_VILLAGE.pines, 24, 20))).toEqual(["10.8/1.3"]);
+    expect(Object.isFrozen(CHRISTMAS_VILLAGE.houses)).toBe(true);
+    expect(Object.isFrozen(CHRISTMAS_VILLAGE.pines)).toBe(true);
   });
 });

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { LOOK_PALETTE } from "@/config/look.config";
 import { VILLAGE_HOUSE_ROOF_GEOMETRY, VILLAGE_HOUSE_ROOF_Y_OFFSET, VILLAGE_HOUSE_WINDOWS } from "@/config/villageParts.config";
 import { CHRISTMAS_PLAZA } from "./christmas.look.config";
-import { CHRISTMAS_VILLAGE } from "./christmas.village.config";
+import { CHRISTMAS_INNER_RING_COUNTS, CHRISTMAS_VILLAGE } from "./christmas.village.config";
 import { NEW_YEAR_PALETTE, NEW_YEAR_PLAZA } from "./newYear.look.config";
 import {
   NEW_YEAR_VILLAGE,
@@ -18,7 +18,12 @@ const without = <T,>(ring: readonly T[], gap: readonly number[]) => ring.filter(
 
 describe("new year village config (MFW-136)", () => {
   it("NVC1 reuses the 16.19 rings: same angles, scale, hats and offsets from the plaza edge", () => {
-    const C = CHRISTMAS_VILLAGE;
+    // MFW-158: Christmas grew outer rings; New Year mirrors the 16.19 inner rings only.
+    const C = {
+      ...CHRISTMAS_VILLAGE,
+      houses: CHRISTMAS_VILLAGE.houses.slice(0, CHRISTMAS_INNER_RING_COUNTS.houses),
+      pines: CHRISTMAS_VILLAGE.pines.slice(0, CHRISTMAS_INNER_RING_COUNTS.pines),
+    };
     const N = NEW_YEAR_VILLAGE;
     expect(angles(N.lamps)).toEqual(angles(C.lamps));
     expect(angles(N.villagers)).toEqual(angles(C.villagers));

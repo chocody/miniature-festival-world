@@ -42,13 +42,14 @@ describe("christmas village budget (MFW-105)", () => {
   });
 
   it("VB1b the pinned measurement and the frozen budget", () => {
-    expect(villageSummary("HIGH")).toEqual({ drawCalls: 11, triangles: 9896 });
-    expect(villageSummary("MEDIUM")).toEqual({ drawCalls: 11, triangles: 9776 });
-    expect(villageSummary("LOW")).toEqual({ drawCalls: 8, triangles: 5552 });
+    // MFW-158: the outer rings add 28 houses and 36 pines; the draw calls are unchanged (instanced).
+    expect(villageSummary("HIGH")).toEqual({ drawCalls: 11, triangles: 43960 });
+    expect(villageSummary("MEDIUM")).toEqual({ drawCalls: 11, triangles: 43840 });
+    expect(villageSummary("LOW")).toEqual({ drawCalls: 8, triangles: 24120 });
     expect(CHRISTMAS_VILLAGE_RENDER_BUDGETS).toEqual({
-      HIGH: { maxDrawCalls: 11, maxTriangles: 9_900 },
-      MEDIUM: { maxDrawCalls: 11, maxTriangles: 9_800 },
-      LOW: { maxDrawCalls: 8, maxTriangles: 5_600 },
+      HIGH: { maxDrawCalls: 11, maxTriangles: 44_000 },
+      MEDIUM: { maxDrawCalls: 11, maxTriangles: 43_900 },
+      LOW: { maxDrawCalls: 8, maxTriangles: 24_200 },
     });
     expect(Object.isFrozen(CHRISTMAS_VILLAGE_RENDER_BUDGETS)).toBe(true);
     for (const t of QUALITY_TIERS) expect(Object.isFrozen(CHRISTMAS_VILLAGE_RENDER_BUDGETS[t])).toBe(true);
