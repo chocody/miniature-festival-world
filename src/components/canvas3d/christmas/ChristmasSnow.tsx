@@ -36,6 +36,11 @@ export interface ChristmasSnowProps {
   readonly sectionRef: RefObject<HTMLElement | null>;
 }
 
+/** Modes whose view shows the plaza, so the snowfall's idle redraw paces the fall there (MFW-157: hang mode as well). */
+export function snowRedrawMode(mode: InteractionMode | null): boolean {
+  return mode === "WORLD_EXPLORE" || mode === "RITUAL_RELEASE";
+}
+
 export function ChristmasSnow({ mode, visible, lightPreset, tickRef, sectionRef }: ChristmasSnowProps): JSX.Element | null {
   const qualityTier = useDeviceStore((s) => s.qualityTier);
   const reducedMotion = useDeviceStore((s) => s.reducedMotion);
@@ -72,7 +77,8 @@ export function ChristmasSnow({ mode, visible, lightPreset, tickRef, sectionRef 
     };
   }, [assets, anchors, s.falling, visible, groundY, scratch, tickRef]);
 
-  useIdleRedraw(mode === "WORLD_EXPLORE" && visible && s.falling ? s.idleRedrawIntervalMs : null);
+  // MFW-157: the plaza is on screen in hang mode too, so the snow keeps falling there (it froze between drags); none in CUSTOMIZE.
+  useIdleRedraw(snowRedrawMode(mode) && visible && s.falling ? s.idleRedrawIntervalMs : null);
 
   const state = s.flakeCount === 0 ? "off" : s.falling ? "falling" : "static";
   // A passive effect: the section's ref is attached after this child's layout effects on the first commit.
