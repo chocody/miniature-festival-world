@@ -1855,6 +1855,58 @@
           "blockedBy": [
             "16.2"
           ]
+        },
+        {
+          "id": "16.40",
+          "summary": "Preview chooser: hanging works for the chosen festival off production",
+          "goal": "Owner (2026-12-10, screen recording): on a preview link with ?event=christmas every hang fails with \"ช่วงเวลาแขวนของประดับของเทศกาลนี้ปิดแล้ว\" because POST /api/creations still resolves the active event without the chooser (Loy Krathong).",
+          "ac": [
+            "Outside production POST /api/creations accepts any event the preview chooser offers (enabled after resolving the flags for non-production) in addition to the server's active event; production is unchanged (only the server's active event, the query and env override ignored); unknown or disabled events still get 409 event_closed",
+            "Unit tests: preview accepts christmas and new_year while the code constant is loy_krathong; production still rejects them; a disabled event is rejected on preview; e2e in the christmas project hangs an ornament successfully"
+          ],
+          "labels": [
+            "christmas",
+            "infra",
+            "bug"
+          ],
+          "blockedBy": [
+            "16.39"
+          ]
+        },
+        {
+          "id": "16.41",
+          "summary": "Snow keeps falling while hanging an ornament",
+          "goal": "Owner (2026-12-10): the snow freezes and only moves while the ornament ghost is dragged — the snowfall's idle redraw runs only in the world view.",
+          "ac": [
+            "The snowfall's idle redraw runs in hang mode (RITUAL_RELEASE) as well as the world view, still none in CUSTOMIZE, on LOW or under reduced motion",
+            "Unit test for the hang-mode branch; the existing gates stay covered"
+          ],
+          "labels": [
+            "christmas",
+            "3d",
+            "perf",
+            "bug"
+          ],
+          "blockedBy": [
+            "16.37"
+          ]
+        },
+        {
+          "id": "16.42",
+          "summary": "A busier winter village: more houses around the plaza",
+          "goal": "Owner feedback (2026-12-10): \"มันโล่งๆไปหน่อย หมู่บ้านก็น้อยอยากให้มีบ้านรอบๆเยอะกว่านี้\".",
+          "ac": [
+            "An outer ring of houses and pines is added around the existing village (reused parts, instanced, no new draw call per house); no footprint overlaps, nothing covers the tree in the default views, within updated CHRISTMAS_VILLAGE_RENDER_BUDGETS",
+            "Layout and budget tests updated; screenshots phone and desktop"
+          ],
+          "labels": [
+            "christmas",
+            "3d",
+            "owner-review"
+          ],
+          "blockedBy": [
+            "16.19"
+          ]
         }
       ]
     },

@@ -23,7 +23,7 @@ import {
   riverCoord,
 } from "./__fixtures__/createCreation";
 import { isEventActive } from "@/core/events";
-import { isServerActiveEvent } from "./activeEvent";
+import { isServerWritableEvent } from "./activeEvent";
 import { getDefaultCreateCreationDeps, handleCreateCreation, type CreateCreationDeps } from "./createCreation";
 import { CreationRepositoryError, type CreationRepository } from "./creationRepository";
 import { PUBLIC_CREATION_KEYS, type PublicCreation } from "./creationTypes";
@@ -152,7 +152,8 @@ describe("AC1: request shape", () => {
 
   it("closes the event", async () => {
     const closed = { error: "event_closed" };
-    const a = await setup();
+    // Production: only the server's active event (Loy Krathong by the code constant) is writable (MFW-156).
+    const a = await setup({ isEventActive: (id, t) => isServerWritableEvent(id, t, { env: { VERCEL_ENV: "production" } }) });
     const christmas = await a.post(makeCreateBody({ eventId: "christmas" }));
     expect(christmas.status).toBe(409);
     expect(await christmas.json()).toEqual(closed);
@@ -177,8 +178,8 @@ describe("AC1: request shape", () => {
     expect(outside.inserts.length + never.inserts.length).toBe(0);
   });
 
-  it("default deps use the server resolver", () => {
-    expect(getDefaultCreateCreationDeps().isEventActive).toBe(isServerActiveEvent);
+  it("default deps use the server write gate (MFW-156)", () => {
+    expect(getDefaultCreateCreationDeps().isEventActive).toBe(isServerWritableEvent);
   });
 
   it("does not echo a bad token", async () => {
