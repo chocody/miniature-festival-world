@@ -47,9 +47,9 @@ describe("NewYearHeroStar (MFW-140)", () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
-  it("NH2 the group sits at the origin", () => {
+  it("NH2 the group sits at the hero anchor (MFW-135)", () => {
     const { group } = mount();
-    expect(group.position.toArray()).toEqual([0, 0, 0]);
+    expect(group.position.toArray()).toEqual([0, 3.2, 2]);
   });
 
   it("NH3 rotate and zoom pose the group and invalidate; a stale view is reset on mount", () => {

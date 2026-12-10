@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NEW_YEAR_COPY } from "@/config/events/newYear.copy";
+import { WORLD_VIEW_ROTATE_BUTTON_COPY } from "@/config/interaction.config";
 import { useBuilderStore } from "@/store/useBuilderStore";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
@@ -90,5 +91,19 @@ describe("FlowRoot New Year hero (MFW-140)", () => {
     await screen.findByTestId("scene-viewport");
     expect(screen.queryByTestId("new-year-scene-viewport")).toBeNull();
     expect(screen.queryByTestId("christmas-scene-viewport")).toBeNull();
+  });
+
+  it("FN4 the rotate button is absent for new_year (no orbit) and present for christmas and loy_krathong (MFW-137)", async () => {
+    const rotate = { name: WORLD_VIEW_ROTATE_BUTTON_COPY.ariaLabel };
+    const ny = render(<FlowRoot eventId="new_year" />);
+    await screen.findByTestId("new-year-scene-viewport");
+    expect(screen.queryByRole("button", rotate)).toBeNull();
+    ny.unmount();
+    for (const id of ["christmas", "loy_krathong"] as const) {
+      const r = render(<FlowRoot eventId={id} />);
+      await screen.findByTestId(id === "christmas" ? "christmas-scene-viewport" : "scene-viewport");
+      expect(screen.getByRole("button", rotate)).toBeInTheDocument();
+      r.unmount();
+    }
   });
 });

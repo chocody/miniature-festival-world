@@ -1,5 +1,3 @@
-import type { LightPresetId } from "../look.config";
-
 /**
  * New Year customizer hero framing (MFW-140). All values are DRAFT (visual tuning, the spec is silent): the owner reviews them
  * from the PR screenshots (docs/follow-ups.md).
@@ -12,6 +10,3 @@ export const NEW_YEAR_HERO = Object.freeze({
   cameraDistance: 10,
   frameViewSize: Object.freeze({ width: 4.6, height: 7.6 }),
 });
-
-/** N6: New Year is night only. 17.10 moves this into newYear.look.config.ts. */
-export const NEW_YEAR_LIGHT_PRESET: LightPresetId = "NIGHT";

@@ -185,7 +185,7 @@ describe("ChristmasVillageTaps (MFW-114)", () => {
     expect(control().plazaTaps).toBeDefined();
     const view = render(<ChristmasVillageTaps control={control()} baseMounted now={now} />);
     const proxies = [...view.container.querySelectorAll(PROXY_SELECTOR)];
-    expect(proxies).toHaveLength(24);
+    expect(proxies).toHaveLength(CHRISTMAS_VILLAGE_TAP_TARGETS.length); // 36 + 44 + 8 since MFW-158
     expect(proxies.map((p) => p.getAttribute("name"))).toEqual(CHRISTMAS_VILLAGE_TAP_TARGETS.map((t) => t.name));
     view.rerender(<ChristmasVillageTaps control={control()} baseMounted={false} now={now} />);
     expect(view.container.querySelectorAll(PROXY_SELECTOR)).toHaveLength(0);

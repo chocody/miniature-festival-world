@@ -10,7 +10,7 @@ import { createMoteFrameOut } from "@/core/world/moteFan";
 import { prepareSnowFlakeAnchors, snowFlakeFrameInto } from "@/core/world/snowfall";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useIdleRedraw } from "../idleRedraw";
-import { ChristmasSnow, type SnowFrameTick } from "./ChristmasSnow";
+import { ChristmasSnow, snowRedrawMode, type SnowFrameTick } from "./ChristmasSnow";
 
 const r3f = vi.hoisted(() => ({ invalidate: vi.fn() }));
 vi.mock("@react-three/fiber", () => ({
@@ -165,5 +165,29 @@ describe("ChristmasSnow (MFW-123)", () => {
     const a = y0(mesh2);
     tickAt(custom.tickRef, 5000);
     expect(y0(mesh2)).not.toBe(a);
+  });
+  it("SN7 (MFW-157) hang mode keeps the snow falling; CUSTOMIZE, LOW and reduced motion stay off", () => {
+    mount({ tier: "HIGH", reducedMotion: false, mode: "RITUAL_RELEASE" });
+    expect(lastIdle()).toBe(CHRISTMAS_SNOW_TIERS.HIGH.idleRedrawIntervalMs);
+    cleanup();
+    vi.mocked(useIdleRedraw).mockClear();
+    mount({ tier: "MEDIUM", reducedMotion: false, mode: "RITUAL_RELEASE" });
+    expect(lastIdle()).toBe(CHRISTMAS_SNOW_TIERS.MEDIUM.idleRedrawIntervalMs);
+    cleanup();
+    for (const p of [
+      { tier: "HIGH", reducedMotion: false, mode: "CUSTOMIZE" },
+      { tier: "LOW", reducedMotion: false, mode: "RITUAL_RELEASE" },
+      { tier: "HIGH", reducedMotion: true, mode: "RITUAL_RELEASE" },
+      { tier: "HIGH", reducedMotion: false, mode: null },
+    ] as const) {
+      vi.mocked(useIdleRedraw).mockClear();
+      mount(p);
+      expect(lastIdle()).toBeNull();
+      cleanup();
+    }
+    expect(snowRedrawMode("WORLD_EXPLORE")).toBe(true);
+    expect(snowRedrawMode("RITUAL_RELEASE")).toBe(true);
+    expect(snowRedrawMode("CUSTOMIZE")).toBe(false);
+    expect(snowRedrawMode(null)).toBe(false);
   });
 });

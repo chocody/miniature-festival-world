@@ -227,3 +227,56 @@ describe("RitualReleasePanel hang candidate (MFW-107)", () => {
     expect(release).toHaveBeenLastCalledWith({ kind: "hang", candidate: slot });
   });
 });
+
+describe("RitualReleasePanel send candidate (MFW-141)", () => {
+  const slot = Object.freeze({ mode: "PLANAR_ZONE" as const, u: 0.5, v: 0.25 });
+
+  it("RP-S1 a ready send ghost → one send at the ghost", () => {
+    const release = vi.fn(async () => "saved" as const);
+    render(<RitualReleasePanel animateInScene releaser={{ release }} getSendCandidate={() => slot} sendCandidateReady />);
+    fireEvent.click(screen.getByRole("button", { name: RITUAL_COPY.releaseButton }));
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledWith({ kind: "send", candidate: slot });
+  });
+
+  it("RP-S2 not ready → disabled and nothing is released", () => {
+    const release = vi.fn(async () => "saved" as const);
+    render(<RitualReleasePanel animateInScene releaser={{ release }} getSendCandidate={() => null} />);
+    const button = screen.getByRole("button", { name: RITUAL_COPY.releaseButton });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  it("RP-S3 recovery: no ghost after HANG_GHOST_WAIT_MS → enabled with the default (pier) release", () => {
+    vi.useFakeTimers();
+    try {
+      const release = vi.fn(async () => "saved" as const);
+      render(<RitualReleasePanel animateInScene releaser={{ release }} getSendCandidate={() => null} />);
+      const button = () => screen.getByRole("button", { name: RITUAL_COPY.releaseButton });
+      act(() => vi.advanceTimersByTime(HANG_GHOST_WAIT_MS - 1));
+      expect(button()).toBeDisabled();
+      act(() => vi.advanceTimersByTime(1));
+      expect(button()).toBeEnabled();
+      fireEvent.click(button());
+      expect(release).toHaveBeenCalledWith({ kind: "pier" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("RP-S4 a zone load error enables the button at once; a later ghost still sends", () => {
+    const release = vi.fn(async () => "saved" as const);
+    let ghost: typeof slot | null = null;
+    render(<RitualReleasePanel animateInScene releaser={{ release }} getSendCandidate={() => ghost} />);
+    const button = () => screen.getByRole("button", { name: RITUAL_COPY.releaseButton });
+    expect(button()).toBeDisabled();
+    act(() => useWorldStore.setState({ zoneStatus: "error" }));
+    expect(button()).toBeEnabled();
+    fireEvent.click(button());
+    expect(release).toHaveBeenLastCalledWith({ kind: "pier" });
+    ghost = slot;
+    fireEvent.click(button());
+    expect(release).toHaveBeenLastCalledWith({ kind: "send", candidate: slot });
+  });
+});
