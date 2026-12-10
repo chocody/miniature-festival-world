@@ -2360,7 +2360,8 @@
           "goal": "The countdown is always in sight and gets big in the last minute.",
           "ac": [
             "A DOM chip ticking once a second on the second boundary (paused while hidden); big centred numerals in the final minute; the สวัสดีปีใหม่ 2027 banner in the greeting phase; gone afterwards; reduced motion: no scaling or pulsing; screen readers get a polite update once a minute",
-            "E2E with mocked /api/time and Playwright's clock: 23:59:50 shows 10 … 1 then the banner; no overlap with the HUD at 360×640; screenshots of each phase, phone and desktop"
+            "E2E with mocked /api/time and Playwright's clock: 23:59:50 shows 10 … 1 then the banner; no overlap with the HUD at 360×640; screenshots of each phase, phone and desktop",
+            "Owner (2026-12-10): the countdown shows in the sky, in Thai time — \"ข้างบนท้องฟ้ามีเวลานับถอยหลังก่อนถึงปีใหม่ด้วย เป็นเวลา zone thai\""
           ],
           "labels": [
             "new-year",
@@ -2471,6 +2472,44 @@
             "16.30",
             "16.36",
             "17.26"
+          ]
+        },
+        {
+          "id": "17.28",
+          "summary": "The 2027 sculpture moves off the plaza into the sky as the backdrop",
+          "goal": "Owner (2026-12-10, screenshot of the New Year world): \"เห็นกรอบแดงไหมขยับไปไว้เป็นฉากตรงท้องฟ้าที่วงกรอบเขียวไว้ได้ไหม\" (the clay 2027 on the plaza → a backdrop in the sky above the horizon).",
+          "ac": [
+            "The clay \"2027\" is no longer on the plaza: it hangs in the sky above the horizon, behind the wish stars (stars and their taps stay in front), scaled up as a backdrop; no plinth; placement (x, y, z, scale) lives in newYear.scene.config.ts (DRAFT)",
+            "The sculpture tap target and the confetti origin follow it; the camera planes still contain it; draw calls still do not depend on the zone count; no new shader program",
+            "Unit tests for the placement and the derived tap target; screenshots 390×844 and 1440×900"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "3d"
+          ],
+          "blockedBy": [
+            "17.24"
+          ]
+        },
+        {
+          "id": "17.29",
+          "summary": "Christmas and New Year launch fireworks only: Christmas snow sprinkle, New Year rising twinkling stars",
+          "goal": "Owner (2026-12-10, screenshot of the New Year world): \"ปีใหม่กับคริสมาสจะไม่มีโคมลอยมีแค่พลุแต่ถ้าเป็น คริสมาสจะเป็นหิมะโปรยปรายแถวนั้น / ปีใหม่จะเป็นดาวระยิบระยับพุ่งขึ้นกับพลุ\".",
+          "ac": [
+            "On Christmas and New Year the sky launch switch is hidden and a launch is always a firework (no sky lantern); Loy Krathong keeps the switch",
+            "Christmas: the firework bursts into white snowflakes that sprinkle down around the spot; New Year: twinkling stars shoot up with the firework",
+            "Pooled effects only, per-tier caps in performance.config.ts, no new object per tap; reduced motion: no motion or flashes",
+            "Unit tests (event → launch kind, caps, reduced motion); e2e: no switch on Christmas / New Year, switch on Loy Krathong"
+          ],
+          "labels": [
+            "christmas",
+            "new-year",
+            "owner-review",
+            "3d"
+          ],
+          "blockedBy": [
+            "17.24"
           ]
         }
       ]

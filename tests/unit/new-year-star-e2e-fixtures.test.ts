@@ -64,7 +64,7 @@ describe("new year star e2e fixtures (MFW-138)", () => {
   });
 
   it("WSTF3 the starred LOW sky bound is the empty-sky shell bound plus one draw call per design", () => {
-    expect(E2E_NEW_YEAR_STARS_LOW_MAX_DRAW_CALLS).toBe(17);
+    expect(E2E_NEW_YEAR_STARS_LOW_MAX_DRAW_CALLS).toBe(16);
     expect(E2E_NEW_YEAR_STARS_LOW_MAX_DRAW_CALLS).toBe(E2E_NEW_YEAR_LOW_MAX_DRAW_CALLS + E2E_NEW_YEAR_STARS_LOW_DRAW_CALLS);
   });
 });

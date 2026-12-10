@@ -4,7 +4,15 @@ import { STAR_MODEL_RADIUS } from "../starModels.config";
 import { segmentTextWidth } from "@/core/world/segmentDigits";
 import { NEW_YEAR_HERO } from "./newYear.hero.config";
 import { NEW_YEAR_PLAZA } from "./newYear.look.config";
-import { NEW_YEAR_HERO_ANCHOR, NEW_YEAR_SCULPTURE, NEW_YEAR_SHELL_VIEW, NEW_YEAR_SKY_BACKDROP } from "./newYear.scene.config";
+import {
+  NEW_YEAR_HERO_ANCHOR,
+  NEW_YEAR_SCULPTURE,
+  NEW_YEAR_SCULPTURE_SKY,
+  NEW_YEAR_SCULPTURE_TEXT_HEIGHT,
+  NEW_YEAR_SHELL_VIEW,
+  NEW_YEAR_SKY_BACKDROP,
+  sculptureSkyPoint,
+} from "./newYear.scene.config";
 
 type Box = { min: readonly [number, number, number]; max: readonly [number, number, number] };
 
@@ -31,16 +39,26 @@ describe("newYear.scene.config (MFW-135)", () => {
     expect(NEW_YEAR_SKY_BACKDROP.groundY).toBe(NEW_YEAR_PLAZA.groundY);
   });
 
-  it("NS2 the hero at its largest zoom touches neither the sculpture nor the plinth", () => {
+  it("NS2 the hero at its largest zoom does not touch the sky sculpture (MFW-163)", () => {
     const s = NEW_YEAR_SCULPTURE;
-    const p = s.plinth;
-    const g = NEW_YEAR_PLAZA.groundY;
     const half = segmentTextWidth(s.text, s) / 2;
-    const textHeight = 2 * s.segmentLength + s.thickness;
-    const sculpture: Box = { min: [-half, g + p.height, -s.depth / 2], max: [half, g + p.height + textHeight, s.depth / 2] };
-    const plinth: Box = { min: [-half - p.margin, g, -p.depth / 2], max: [half + p.margin, g + p.height, p.depth / 2] };
+    const bottom = NEW_YEAR_PLAZA.groundY + s.plinth.height;
+    const lo = sculptureSkyPoint({ x: -half, y: bottom, z: -s.depth / 2 });
+    const hi = sculptureSkyPoint({ x: half, y: bottom + NEW_YEAR_SCULPTURE_TEXT_HEIGHT, z: s.depth / 2 });
+    const sculpture: Box = { min: [lo.x, lo.y, lo.z], max: [hi.x, hi.y, hi.z] };
     const radius = NEW_YEAR_HERO.baseScale * STAR_MODEL_RADIUS * PINCH_ZOOM_MAX;
     expect(sphereBoxDistance(NEW_YEAR_HERO_ANCHOR, sculpture)).toBeGreaterThan(radius);
-    expect(sphereBoxDistance(NEW_YEAR_HERO_ANCHOR, plinth)).toBeGreaterThan(radius);
+  });
+
+  it("NS3 sculptureSkyPoint puts the text bottom centre on NEW_YEAR_SCULPTURE_SKY and scales about it (MFW-163)", () => {
+    expect(Object.isFrozen(NEW_YEAR_SCULPTURE_SKY)).toBe(true);
+    const p = NEW_YEAR_SCULPTURE_SKY;
+    const bottom = NEW_YEAR_PLAZA.groundY + NEW_YEAR_SCULPTURE.plinth.height;
+    expect(sculptureSkyPoint({ x: 0, y: bottom, z: 0 })).toEqual({ x: p.x, y: p.bottomY, z: p.z });
+    const q = sculptureSkyPoint({ x: 1, y: bottom + 2, z: -0.5 });
+    expect(q.x).toBeCloseTo(p.x + p.scale, 12);
+    expect(q.y).toBeCloseTo(p.bottomY + 2 * p.scale, 12);
+    expect(q.z).toBeCloseTo(p.z - 0.5 * p.scale, 12);
+    expect(NEW_YEAR_SCULPTURE_TEXT_HEIGHT).toBeCloseTo(2 * NEW_YEAR_SCULPTURE.segmentLength + NEW_YEAR_SCULPTURE.thickness, 12);
   });
 });

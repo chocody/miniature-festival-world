@@ -381,7 +381,7 @@ export const CHRISTMAS_VILLAGE_RENDER_BUDGETS: Readonly<Record<RenderTier, Reado
     LOW: Object.freeze({ maxDrawCalls: 8, maxTriangles: 24_200 }),
   });
 
-/** New Year environment detail per tier (MFW-135): rounded-box segments of the plinth and the "2027" bars, background stars per sky zone. */
+/** New Year environment detail per tier (MFW-135): rounded-box segments of the "2027" bars, background stars per sky zone. */
 export interface NewYearEnvironmentTier {
   readonly roundedSegments: number;
   readonly backgroundStarsPerZone: number;
@@ -394,16 +394,17 @@ export const NEW_YEAR_ENVIRONMENT_TIERS: Readonly<Record<RenderTier, Readonly<Ne
 });
 
 /**
- * New Year environment render budget per tier (MFW-135): plaza ground, ring path, plinth, the "2027" InstancedMesh, sky gradient
- * and the background-star InstancedMesh. Main pass; lead guard; measured 5-zone worst case 7 588 / 7 108 / 2 788, rounded up to 100.
+ * New Year environment render budget per tier (MFW-135): plaza ground, ring path, the "2027" InstancedMesh, sky gradient and the
+ * background-star InstancedMesh (MFW-163 removed the plinth: −1 draw call). Main pass; lead guard; measured 5-zone worst case
+ * 7 288 / 6 808 / 2 680, rounded up to 100.
  * Draw calls do not depend on the zone count; checked by newYearEnvironmentBudget.test.ts.
  */
 export const NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS: Readonly<
   Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>
 > = Object.freeze({
-  HIGH: Object.freeze({ maxDrawCalls: 6, maxTriangles: 7_600 }),
-  MEDIUM: Object.freeze({ maxDrawCalls: 6, maxTriangles: 7_200 }),
-  LOW: Object.freeze({ maxDrawCalls: 6, maxTriangles: 2_800 }),
+  HIGH: Object.freeze({ maxDrawCalls: 5, maxTriangles: 7_300 }),
+  MEDIUM: Object.freeze({ maxDrawCalls: 5, maxTriangles: 6_900 }),
+  LOW: Object.freeze({ maxDrawCalls: 5, maxTriangles: 2_700 }),
 });
 
 /** New Year village detail per tier (MFW-136): the silhouette villagers drawn (the first N of the ring). DRAFT: the 16.19 counts; the AC allows 0 on LOW. */

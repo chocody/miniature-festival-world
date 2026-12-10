@@ -32,7 +32,7 @@ describe("sky backdrop (MFW-135)", () => {
   it("SB3 N 6, focus 6: the rectangle and depths", () => {
     const l = layoutOf(6, 6);
     expect(l.topY).toBe(23.125);
-    expect(l.gradientZ).toBe(-4.5);
+    expect(l.gradientZ).toBe(-5.25); // MFW-163: room for the sky "2027" between the stars and the gradient
     expect(l.starZ).toBe(-4.25);
     expect(l.bottomY).toBe(0);
     expect([l.left, l.right]).toEqual([-12, 12]);

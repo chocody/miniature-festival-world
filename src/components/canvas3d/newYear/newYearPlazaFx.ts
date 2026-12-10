@@ -5,7 +5,7 @@ import {
   type NEW_YEAR_SCULPTURE_GLOW_LOOK,
 } from "@/config/events/newYear.fx.config";
 import { NEW_YEAR_PLAZA } from "@/config/events/newYear.look.config";
-import { NEW_YEAR_SCULPTURE } from "@/config/events/newYear.scene.config";
+import { NEW_YEAR_SCULPTURE, NEW_YEAR_SCULPTURE_SKY, NEW_YEAR_SCULPTURE_TEXT_HEIGHT, sculptureSkyPoint } from "@/config/events/newYear.scene.config";
 import { NO_BOUNCE } from "@/config/gimmicks.config";
 import type { WorldVec3, WorldXZ } from "@/core/coordinates";
 import {
@@ -67,19 +67,24 @@ export const NEW_YEAR_LAUNCHPAD_TAP_TARGETS: readonly NewYearTapTarget[] = Objec
   ),
 );
 
-const SCULPTURE_W = segmentTextWidth(S.text, S) + 2 * S.plinth.margin;
-const SCULPTURE_H = S.plinth.height + 2 * S.segmentLength + S.thickness;
-const SCULPTURE_D = Math.max(S.plinth.depth, S.depth);
+const TEXT_BOTTOM_Y = GROUND_Y + S.plinth.height;
+const SKY_SCALE = NEW_YEAR_SCULPTURE_SKY.scale;
 
-/** The "2027" and its plinth: a unit box scaled to the plinth width, the plinth + text height and the plinth depth. */
+/** The "2027" in the sky (MFW-163): a unit box scaled to the scaled text width, height and depth, centred on the text. */
 export const NEW_YEAR_SCULPTURE_TAP_TARGET: NewYearTapTarget = Object.freeze({
   name: NEW_YEAR_PLAZA_FX_OBJECT_NAMES.sculptureTap,
-  center: Object.freeze({ x: 0, y: GROUND_Y + SCULPTURE_H / 2, z: 0 }),
-  scale: Object.freeze([SCULPTURE_W, SCULPTURE_H, SCULPTURE_D] as const),
+  center: Object.freeze(sculptureSkyPoint({ x: 0, y: TEXT_BOTTOM_Y + NEW_YEAR_SCULPTURE_TEXT_HEIGHT / 2, z: 0 })),
+  scale: Object.freeze([
+    SKY_SCALE * segmentTextWidth(S.text, S),
+    SKY_SCALE * NEW_YEAR_SCULPTURE_TEXT_HEIGHT,
+    SKY_SCALE * S.depth,
+  ] as const),
 });
 
 /** The confetti bursts from the top of the "2027". */
-export const NEW_YEAR_CONFETTI_ORIGIN: WorldVec3 = Object.freeze({ x: 0, y: GROUND_Y + SCULPTURE_H, z: 0 });
+export const NEW_YEAR_CONFETTI_ORIGIN: WorldVec3 = Object.freeze(
+  sculptureSkyPoint({ x: 0, y: TEXT_BOTTOM_Y + NEW_YEAR_SCULPTURE_TEXT_HEIGHT, z: 0 }),
+);
 
 /** The proxies' shared geometries and material (never drawn: visible={false}, raycast only). */
 export interface NewYearTapProxyAssets {

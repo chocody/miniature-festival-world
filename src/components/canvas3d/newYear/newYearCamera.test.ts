@@ -5,14 +5,20 @@ import { SCENE_CAMERA_FAR, SCENE_CAMERA_NEAR } from "@/config/camera.config";
 import { NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
 import { NEW_YEAR_HERO } from "@/config/events/newYear.hero.config";
 import { NEW_YEAR_PLAZA } from "@/config/events/newYear.look.config";
-import { NEW_YEAR_HERO_ANCHOR, NEW_YEAR_SCULPTURE, NEW_YEAR_SHELL_VIEW, NEW_YEAR_SKY_BACKDROP } from "@/config/events/newYear.scene.config";
-import { NEW_YEAR_SKY, NEW_YEAR_SKY_CAMERA_ELEVATION_DEG, SKY_PLANE_Z, SKY_STAR_HIT_RADIUS } from "@/config/events/newYear.sky.config";
+import {
+  NEW_YEAR_HERO_ANCHOR,
+  NEW_YEAR_SCULPTURE,
+  NEW_YEAR_SCULPTURE_TEXT_HEIGHT,
+  NEW_YEAR_SHELL_VIEW,
+  NEW_YEAR_SKY_BACKDROP,
+  sculptureSkyPoint,
+} from "@/config/events/newYear.scene.config";
+import { NEW_YEAR_SKY, NEW_YEAR_SKY_CAMERA_ELEVATION_DEG, SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { skyRigBounds } from "@/core/camera/skyRig";
 import { bandFocusDepth, createTreeRigState, treeTopY } from "@/core/camera/treeRig";
 import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
 import { INTERACTION_MODES } from "@/core/interaction";
-import { skyZoneRect } from "@/core/world/constellationSky";
 import { segmentTextWidth } from "@/core/world/segmentDigits";
 import { skyBackdropLayout } from "@/core/world/skyBackdrop";
 import {
@@ -127,34 +133,48 @@ describe("newYearCamera (MFW-135)", () => {
     }
   });
 
-  it("NCAM4 at SHELL the newest zone starts just above the sculpture on screen", () => {
+  /** MFW-163: the eight corners of the "2027" hung in the sky. */
+  const skySculptureCorners = (): Vec3[] => {
     const s = NEW_YEAR_SCULPTURE;
     const half = segmentTextWidth(s.text, s) / 2;
-    const topY = NEW_YEAR_PLAZA.groundY + s.plinth.height + 2 * s.segmentLength + s.thickness;
-    let sculptureTop = -Infinity;
-    for (const x of [-half, half]) for (const z of [-s.depth / 2, s.depth / 2]) sculptureTop = Math.max(sculptureTop, dot([x, topY, z], UP));
-    for (const n of ZONE_COUNTS) {
-      const rect = skyZoneRect(NEW_YEAR_SKY, n, n);
-      const zoneBottom = dot([rect.origin.x, rect.origin.y, rect.origin.z], UP);
-      const gap = zoneBottom - sculptureTop;
-      expect(gap, `N${n}`).toBeGreaterThan(0);
-      expect(gap, `N${n}`).toBeLessThanOrEqual(2 * SKY_STAR_HIT_RADIUS);
+    const bottom = NEW_YEAR_PLAZA.groundY + s.plinth.height;
+    const out: Vec3[] = [];
+    for (const x of [-half, half]) {
+      for (const y of [bottom, bottom + NEW_YEAR_SCULPTURE_TEXT_HEIGHT]) {
+        for (const z of [-s.depth / 2, s.depth / 2]) {
+          const w = sculptureSkyPoint({ x, y, z });
+          out.push([w.x, w.y, w.z]);
+        }
+      }
+    }
+    return out;
+  };
+
+  it("NCAM4 at SHELL the sky sculpture (MFW-163) shows above the horizon, inside the frame width, behind the newest zone", () => {
+    const corners = skySculptureCorners();
+    const l = layoutOf(1);
+    // The visible horizon: where the plaza ground meets the gradient (the ground behind it is hidden).
+    const horizon = dot([0, NEW_YEAR_PLAZA.groundY, l.gradientZ], UP);
+    const bottomOnScreen = Math.min(...corners.map((c) => dot(c, UP)));
+    expect(bottomOnScreen).toBeGreaterThan(horizon);
+    for (const c of corners) expect(Math.abs(c[0])).toBeLessThan(NEW_YEAR_SHELL_VIEW.frameViewSize.width / 2);
+    for (const c of corners) {
+      expect(c[2]).toBeLessThan(SKY_PLANE_Z - NEW_YEAR_SKY_BACKDROP.starDepthOffset); // behind the wish and background stars
+      expect(c[2]).toBeGreaterThan(l.gradientZ); // in front of the gradient
     }
   });
 
-  it("NCAM5 the ground, the N 300 gradient and the plinth lie between the camera planes", () => {
+  it("NCAM5 the ground, the N 300 gradient and the sky sculpture lie between the camera planes", () => {
     const r = NEW_YEAR_PLAZA.groundRadius;
     const g = NEW_YEAR_PLAZA.groundY;
     const l = layoutOf(300);
-    const s = NEW_YEAR_SCULPTURE;
-    const hw = segmentTextWidth(s.text, s) / 2 + s.plinth.margin;
     const points: Vec3[] = [
       [r, g, 0],
       [-r, g, 0],
       [0, g, r],
       [0, g, -r],
       ...[l.left, l.right].flatMap((x) => [l.bottomY, l.topY].map((y): Vec3 => [x, y, l.gradientZ])),
-      ...[-hw, hw].flatMap((x) => [-s.plinth.depth / 2, s.plinth.depth / 2].flatMap((z) => [g, g + s.plinth.height].map((y): Vec3 => [x, y, z]))),
+      ...skySculptureCorners(),
     ];
     for (const pose of POSES) {
       for (const p of points) {

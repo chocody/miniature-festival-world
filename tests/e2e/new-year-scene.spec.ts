@@ -11,7 +11,7 @@ import { openNewYearPlaza } from "./helpers/newYearScene";
 import { readProgramCount, readRenderInfo, sceneHasObject } from "./helpers/sceneProbe";
 
 /**
- * MFW-135 (backlog 17.10): the New Year scene shell — the snow-free night plaza, the clay "2027" on its plinth and the sky backdrop.
+ * MFW-135 (backlog 17.10): the New Year scene shell — the snow-free night plaza, the clay "2027" (in the sky since MFW-163) and the sky backdrop.
  * Runs in the `new-year` Playwright project. Every check polls an attribute or the probe (SwiftShader is slow).
  */
 const SIZES = [
