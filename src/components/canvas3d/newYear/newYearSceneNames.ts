@@ -14,3 +14,6 @@ export const NEW_YEAR_PLAZA_FX_OBJECT_NAMES = Object.freeze({
   launchpadTapPrefix: "new-year-launchpad-tap-",
   sculptureTap: "new-year-sculpture-tap",
 });
+
+/** MFW-143: the three.js `name` of the group the sky rise moves (zone-anchored objects). Not part of the shell mesh names above. */
+export const NEW_YEAR_SKY_RISE_GROUP_NAME = "new-year-sky-rise";

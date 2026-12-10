@@ -10,7 +10,7 @@ import { skyBackdropLayout } from "@/core/world/skyBackdrop";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { NewYearEnvironment } from "./NewYearEnvironment";
 import type { NewYearEnvironmentAssets } from "./newYearEnvironmentMeshes";
-import { NEW_YEAR_SCENE_OBJECT_NAMES } from "./newYearSceneNames";
+import { NEW_YEAR_SCENE_OBJECT_NAMES, NEW_YEAR_SKY_RISE_GROUP_NAME } from "./newYearSceneNames";
 
 const r3f = vi.hoisted(() => ({ invalidate: vi.fn(), useFrame: vi.fn() }));
 vi.mock("@react-three/fiber", () => ({
@@ -143,5 +143,21 @@ describe("NewYearEnvironment (MFW-135)", () => {
     expect(sculptureRef.current).toBe(created.assets[1].sculpture);
     unmount();
     expect(sculptureRef.current).toBeNull();
+  });
+
+  it("NE-G1 (MFW-143) the rise group holds the background stars and the children; the gradient and the plaza stay outside", () => {
+    const { container } = render(
+      <NewYearEnvironment tier="HIGH" shadows layout={layoutOf(6)} riseGroupRef={createRef()}>
+        <mesh name="ne-g1-child" />
+      </NewYearEnvironment>,
+    );
+    const group = container.querySelector(`group[name="${NEW_YEAR_SKY_RISE_GROUP_NAME}"]`)!;
+    expect(group).not.toBeNull();
+    expect(group.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES.backgroundStars}"]`)).toHaveLength(1);
+    expect(group.querySelectorAll('mesh[name="ne-g1-child"]')).toHaveLength(1);
+    for (const key of ["skyGradient", "ground", "ringPath", "plinth", "sculpture"] as const) {
+      expect(group.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES[key]}"]`), key).toHaveLength(0);
+      expect(container.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES[key]}"]`), key).toHaveLength(1);
+    }
   });
 });
