@@ -5,10 +5,10 @@ import { Vector3, type Camera, type OrthographicCamera } from "three";
 import { NEW_YEAR_FLICK, SKY_SEND_TAP_TOLERANCE } from "@/config/events/newYear.send.config";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { DRAG_START_DISTANCE_PX, TAP_MAX_DURATION_MS } from "@/config/interaction.config";
+import { ZONE_ID_MIN } from "@/config/world.config";
 import type { InteractionMode } from "@/core/interaction";
 import { classifyFlick } from "@/core/interaction/flick";
 import type { RitualPhase, SkySlot } from "@/core/ritual/ritualStateMachine";
-import { nextTreeHangRitualEvent } from "@/core/ritual/treeHangRitual";
 import { nearestFreeSkySlot, skySlotKey } from "@/core/world/constellationSky";
 import {
   occupiedSkyCoords,
@@ -49,6 +49,8 @@ export interface UseOpenSkyZoneArgs {
   readonly currentZoneId: number | null;
   readonly streamed: Streamed;
   readonly ritualPhase: RitualPhase;
+  /** MFW-142: the zone the server saved the star in (null = none); a move to another zone moves the held open zone. */
+  readonly savedZoneId?: number | null;
 }
 
 /**
@@ -56,13 +58,28 @@ export interface UseOpenSkyZoneArgs {
  * is not IDLE the zone of the send is frozen (a stream refresh mid-send neither drops it nor flips it to a virtual N + 1). The newest
  * zone is brought into the stream when the visitor travelled away before creating (the Christmas `bringNewestBand` rule).
  */
-export function useOpenSkyZone({ mode, sceneShown, zoneCount, currentZoneId, streamed, ritualPhase }: UseOpenSkyZoneArgs): OpenSkyZone | null {
+export function useOpenSkyZone({
+  mode,
+  sceneShown,
+  zoneCount,
+  currentZoneId,
+  streamed,
+  ritualPhase,
+  savedZoneId = null,
+}: UseOpenSkyZoneArgs): OpenSkyZone | null {
   const live = useMemo(
     () => (mode === "RITUAL_RELEASE" ? openSkyZone(SKY, zoneCount, streamed) : null),
     [mode, zoneCount, streamed],
   );
   const [kept, setKept] = useState<OpenSkyZone | null>(null);
   const frozen = ritualPhase !== "IDLE" && kept !== null;
+  // MFW-142: a server move to another zone (a valid saved zone) moves the held zone; a zone past the count is a virtual N + 1.
+  const savedZone =
+    savedZoneId !== null && Number.isInteger(savedZoneId) && savedZoneId >= ZONE_ID_MIN && savedZoneId <= SKY.maxZones ? savedZoneId : null;
+  const moved = useMemo<OpenSkyZone | null>(
+    () => (savedZone === null ? null : { zone: savedZone, virtual: zoneCount !== null && savedZone > zoneCount }),
+    [savedZone, zoneCount],
+  );
   // Information from earlier renders (React's documented pattern): remember the last non-null zone, never mid-send.
   if (!frozen && live !== null && !sameOpen(live, kept)) setKept(live);
 
@@ -79,6 +96,7 @@ export function useOpenSkyZone({ mode, sceneShown, zoneCount, currentZoneId, str
   }, [bringNewest, zoneCount]);
 
   if (mode !== "RITUAL_RELEASE") return null;
+  if (frozen && moved !== null && moved.zone !== kept.zone) return moved;
   if (frozen) return kept;
   if (live !== null) return sameOpen(live, kept) ? kept : live;
   return null;
@@ -206,7 +224,10 @@ export function useSkySend({
   }, [tapped, shownOpen, occ]);
   const ghost = idle ? (tappedFree ? tapped : centre) : null;
   const openZone = shownOpen?.zone ?? null;
-  const meshGhost = useMemo(() => sendMeshGhost(mode, ritual, ghost, openZone), [mode, ritual, ghost, openZone]);
+  const meshGhost = useMemo(
+    () => sendMeshGhost(mode, ritual, ghost, openZone, displayZoneCount, streamed),
+    [mode, ritual, ghost, openZone, displayZoneCount, streamed],
+  );
 
   // Latest values for the stable callbacks (assigned in an effect, never during render; declared first).
   const modeRef = useRef(mode);
@@ -257,13 +278,6 @@ export function useSkySend({
       gesture.cancelled = false;
     };
   }, [mode, ghostRef, sendReady]);
-
-  // Instant timing until story 17-17 draws the flight: touch down once the slot is known, settle once the server saved it.
-  useEffect(() => {
-    if (mode !== "RITUAL_RELEASE") return;
-    const event = nextTreeHangRitualEvent(ritual);
-    if (event !== null) useUIStore.getState().dispatchRitual(event);
-  }, [mode, ritual]);
 
   const tapAt = useCallback(
     (x: number, y: number) => {

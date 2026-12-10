@@ -14,7 +14,7 @@ import type { CustomizeViewControl, InteractionAction, InteractionMode } from "@
 import { getCanvasDprRange } from "@/core/performance/renderPixelRatio";
 import { skyRigView } from "@/core/camera/skyRig";
 import type { SkySlot } from "@/core/ritual/ritualStateMachine";
-import { sendView, skyGhostKey } from "@/core/world/skySend";
+import { sendMeshWanted, sendView, skyGhostKey } from "@/core/world/skySend";
 import { skyBackdropLayout } from "@/core/world/skyBackdrop";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
@@ -28,7 +28,8 @@ import { NewYearConstellations } from "./NewYearConstellations";
 import { NewYearEnvironment } from "./NewYearEnvironment";
 import { NewYearHeroStar } from "./NewYearHeroStar";
 import { NewYearPlazaFx, type NewYearPlazaFxTick } from "./NewYearPlazaFx";
-import { NewYearSendGhost } from "./NewYearSendGhost";
+import { NewYearSendGhost, type NewYearSendGhostHandle } from "./NewYearSendGhost";
+import { NewYearStarFlight, type NewYearStarFlightTick } from "./NewYearStarFlight";
 import { NewYearStars, type NewYearStarsTick } from "./NewYearStars";
 import { NewYearVillage } from "./NewYearVillage";
 import { applyNewYearCameraPose, applyNewYearSkyPose, newYearCameraPose, NEW_YEAR_SHELL_POSE } from "./newYearCamera";
@@ -94,7 +95,8 @@ export function NewYearSceneViewport({
   const storeZoneCount = useWorldStore((s) => s.zoneCount);
   const currentZoneId = useWorldStore((s) => s.currentZoneId);
   const streamedZoneItems = useWorldStore((s) => s.streamedZoneItems);
-  const ritualPhase = useUIStore((s) => s.ritual.phase);
+  const ritual = useUIStore((s) => s.ritual);
+  const ritualPhase = ritual.phase;
   const baseView = useMemo(() => skyRigView(NEW_YEAR_SKY, storeZoneCount, currentZoneId), [storeZoneCount, currentZoneId]);
   // MFW-141: in RITUAL_RELEASE the camera holds the open zone (a virtual N + 1 is a display override, never stored).
   const open = useOpenSkyZone({
@@ -104,6 +106,7 @@ export function NewYearSceneViewport({
     currentZoneId,
     streamed: streamedZoneItems,
     ritualPhase,
+    savedZoneId: ritual.saved?.zoneId ?? null,
   });
   const view = useMemo(() => sendView(baseView, open), [baseView, open]);
   const skyLayout = useMemo(
@@ -124,11 +127,15 @@ export function NewYearSceneViewport({
   const starsTickRef = useRef<NewYearStarsTick | null>(null);
   // MFW-144: the Find My star mark runs last, so it beats the twinkle.
   const starMarkTickRef = useRef<NewYearStarMarkTick | null>(null);
+  // MFW-142: the star flight (rise, trail, twinkle) and the handle of the ghost mesh it moves.
+  const starFlightTickRef = useRef<NewYearStarFlightTick | null>(null);
+  const sendGhostHandleRef = useRef<NewYearSendGhostHandle | null>(null);
   const onSceneFrame = useCallback(() => {
     const fx = plazaFxTickRef.current?.() ?? false;
     const stars = starsTickRef.current?.() ?? false;
+    const flight = starFlightTickRef.current?.() ?? false;
     const mark = starMarkTickRef.current?.() ?? false;
-    return fx || stars || mark;
+    return fx || stars || flight || mark;
   }, []);
   const zoneCountRef = useRef(view.zoneCount);
   const requestFrame = useCallback(() => invalidateRef.current?.(), []);
@@ -323,9 +330,22 @@ export function NewYearSceneViewport({
         >
           <NewYearStars zoneCount={view.zoneCount} zone={view.zone} mode={mode} tickRef={starsTickRef} />
           <NewYearConstellations zoneCount={view.zoneCount} zone={view.zone} />
-          {mode === "RITUAL_RELEASE" && (
-            <NewYearSendGhost design={heroDesign ?? STAR_DEFAULT_DESIGN} ghost={send.meshGhost} zoneCount={view.zoneCount} />
+          {sendMeshWanted(mode, ritual, view.zoneCount, streamedZoneItems) && (
+            <NewYearSendGhost
+              design={heroDesign ?? STAR_DEFAULT_DESIGN}
+              ghost={send.meshGhost}
+              zoneCount={view.zoneCount}
+              handleRef={sendGhostHandleRef}
+            />
           )}
+          <NewYearStarFlight
+            mode={mode}
+            openZone={open?.zone ?? null}
+            zoneCount={view.zoneCount}
+            ghostRef={sendGhostHandleRef}
+            tickRef={starFlightTickRef}
+            sectionRef={sectionRef}
+          />
         </NewYearEnvironment>
         <NewYearVillage shadows={settings.shadows} />
         <NewYearPlazaFx

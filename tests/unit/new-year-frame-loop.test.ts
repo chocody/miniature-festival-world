@@ -37,4 +37,11 @@ describe("new year frame loop (MFW-149)", () => {
     expect(viewport).toContain("getRise={sky.getRise}");
     expect(viewport).toContain("riseGroupRef={sky.riseGroupRef}");
   });
+
+  it("NYF5 (MFW-142) the star flight has no useFrame; its tick rides the viewport's onSceneFrame", () => {
+    expect(read(`${DIR}/NewYearStarFlight.tsx`)).not.toContain("useFrame");
+    const viewport = read(`${DIR}/NewYearSceneViewport.tsx`);
+    expect(viewport).toContain("tickRef={starFlightTickRef}");
+    expect(viewport).toContain("starFlightTickRef.current?.(");
+  });
 });
