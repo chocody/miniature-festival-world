@@ -1,7 +1,7 @@
 "use client";
 
 import { useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type JSX, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type JSX, type RefObject } from "react";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { NEW_YEAR_STAR_TIERS, STAR_TWINKLE } from "@/config/events/newYear.stars.config";
 import { STAR_DESIGN_IDS } from "@/config/starDesigns.config";
@@ -20,6 +20,8 @@ import {
   STAR_ZONES_USERDATA_KEY,
   writeNewYearStarTwinkle,
 } from "./newYearStarBatches";
+import { NewYearStarInspect } from "./NewYearStarInspect";
+import type { NewYearStarInspectProps, StarBubbleTick } from "./starInspect";
 
 /*
  * MFW-138 (story 17-13): every public wish star of the star zones shines at its stored PLANAR_ZONE coord. Three instanced batches
@@ -42,6 +44,8 @@ export interface NewYearStarsProps {
   readonly loadDesign?: StarDesignLoad;
   /** Twinkle clock (ms); default SCENE_EFFECT_CLOCK. */
   readonly now?: () => number;
+  /** MFW-145: the tap pick and the bubble anchor (WORLD_EXPLORE only; undefined = no tap plane, nothing else changes). */
+  readonly inspect?: NewYearStarInspectProps;
 }
 
 function NewYearStarBatchesView({
@@ -50,6 +54,7 @@ function NewYearStarBatchesView({
   mode,
   tickRef,
   now = SCENE_EFFECT_CLOCK,
+  inspect,
 }: Omit<NewYearStarsProps, "loadDesign">): JSX.Element {
   const assets = useStarAssets();
   const qualityTier = useDeviceStore((s) => s.qualityTier);
@@ -83,17 +88,21 @@ function NewYearStarBatchesView({
     invalidate();
   }, [batches, assets, plan, zoneCount, lod, version, twinkleOn, invalidate]);
 
+  // MFW-145: the bubble anchor rides this tick (set by NewYearStarInspect while a bubble is open); true asks for one more frame.
+  const bubbleTickRef = useRef<StarBubbleTick | null>(null);
+  const bubbleOpen = inspect?.bubbleId != null;
+
   useLayoutEffect(() => {
-    if (!twinkleOn) return;
+    if (!twinkleOn && !bubbleOpen) return;
     const tick: NewYearStarsTick = () => {
-      writeNewYearStarTwinkle(batches, now(), STAR_TWINKLE);
-      return false;
+      if (twinkleOn) writeNewYearStarTwinkle(batches, now(), STAR_TWINKLE);
+      return bubbleTickRef.current?.() ?? false;
     };
     tickRef.current = tick;
     return () => {
       if (tickRef.current === tick) tickRef.current = null;
     };
-  }, [batches, twinkleOn, now, tickRef]);
+  }, [batches, twinkleOn, bubbleOpen, now, tickRef]);
 
   useIdleRedraw(twinkleOn && mode === "WORLD_EXPLORE" ? tier.idleRedrawIntervalMs : null);
 
@@ -104,6 +113,7 @@ function NewYearStarBatchesView({
       {STAR_DESIGN_IDS.filter((d) => plan.byDesign[d].length > 0).map((d) => (
         <primitive key={d} object={batches.meshes[d]} />
       ))}
+      {inspect && <NewYearStarInspect batches={batches} plan={plan} zoneCount={zoneCount} inspect={inspect} bubbleTickRef={bubbleTickRef} />}
     </group>
   );
 }

@@ -28,4 +28,9 @@ describe("new year frame loop (MFW-149)", () => {
     expect(viewport).toContain("tickRef={starsTickRef}");
     expect(viewport).toContain("starsTickRef.current?.()");
   });
+
+  it("NYF3 (MFW-145) the star inspect has no useFrame; the bubble anchor rides the stars' tick", () => {
+    expect(read(`${DIR}/NewYearStarInspect.tsx`)).not.toContain("useFrame");
+    expect(read(`${DIR}/NewYearStars.tsx`)).toContain("bubbleTickRef.current?.()");
+  });
 });

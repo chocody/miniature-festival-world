@@ -25,6 +25,7 @@ import { NewYearEnvironment } from "./NewYearEnvironment";
 import { NewYearHeroStar } from "./NewYearHeroStar";
 import { NewYearPlazaFx, type NewYearPlazaFxTick } from "./NewYearPlazaFx";
 import { NewYearStars, type NewYearStarsTick } from "./NewYearStars";
+import type { NewYearStarInspectProps } from "./starInspect";
 import { NewYearVillage } from "./NewYearVillage";
 import { applyNewYearCameraPose, applyNewYearSkyPose, newYearCameraPose, NEW_YEAR_SHELL_POSE } from "./newYearCamera";
 import { NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
@@ -58,9 +59,11 @@ export interface NewYearSceneViewportProps {
   readonly viewControlRef?: Ref<CustomizeViewControl>;
   /** The customizer hero design; default STAR_DEFAULT_DESIGN. The store is read by FlowRoot (this chunk never imports it). */
   readonly heroDesign?: StarDesignId;
+  /** MFW-145: the star tap and bubble anchor, used in WORLD_EXPLORE only (FlowRoot builds it; undefined = no tap plane). */
+  readonly starInspect?: NewYearStarInspectProps;
 }
 
-export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYearSceneViewportProps): JSX.Element | null {
+export function NewYearSceneViewport({ mode, viewControlRef, heroDesign, starInspect }: NewYearSceneViewportProps): JSX.Element | null {
   const profiled = useDeviceStore((s) => s.profiled);
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
   const qualityTier = useDeviceStore((s) => s.qualityTier);
@@ -217,7 +220,13 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign }: NewYe
           onFrame={onSceneFrame}
         />
         <NewYearEnvironment tier={qualityTier} shadows={settings.shadows} layout={skyLayout} sculptureRef={sculptureRef} />
-        <NewYearStars zoneCount={view.zoneCount} zone={view.zone} mode={mode} tickRef={starsTickRef} />
+        <NewYearStars
+          zoneCount={view.zoneCount}
+          zone={view.zone}
+          mode={mode}
+          tickRef={starsTickRef}
+          inspect={mode === "WORLD_EXPLORE" ? starInspect : undefined}
+        />
         <NewYearVillage shadows={settings.shadows} />
         <NewYearPlazaFx
           enabled={mode === "WORLD_EXPLORE"}
