@@ -1,15 +1,14 @@
 import { MIN_TOUCH_TARGET_WORLD_RADIUS, TAP_PROXY_INRADIUS_RATIO } from "@/config/gimmicks.config";
-import type { RIVER_ENVIRONMENT_PARTS } from "@/config/events/loyKrathong.river.config";
 import type { ScenePartSpec } from "@/config/scene.config";
 import type { WorldVec3 } from "@/core/coordinates";
-import {
-  bladeTuftExtent,
-  type FoliageInstance,
-  type FoliageOwnerRef,
-  type HouseRoofKind,
-  type RiverEnvironmentLayout,
-  type RiversideFoliageLayout,
+import type {
+  FoliageInstance,
+  FoliageOwnerRef,
+  HouseRoofKind,
+  RiverEnvironmentLayout,
+  RiversideFoliageLayout,
 } from "@/core/world";
+import { bladeTuftExtent } from "@/core/world/foliageExtent";
 import { SCENE_OBJECT_NAMES } from "../sceneObjectNames";
 
 /**
@@ -18,7 +17,7 @@ import { SCENE_OBJECT_NAMES } from "../sceneObjectNames";
  * persisted (invariant A). MFW-58 can offset `center` per river stretch.
  */
 export interface PropTapTarget {
-  readonly kind: "house" | "tree" | "bush" | "reed" | "rock";
+  readonly kind: "house" | "tree" | "bush" | "reed" | "rock" | "lamp"; // MFW-114: "lamp" on the Christmas plaza
   readonly index: number; // layout index: houses[i], foliage.trunks[i] (= trees), bushes[i], foliage.plants[i], rocks[i]
   readonly name: string; // `${SCENE_OBJECT_NAMES.propTapPrefix}${kind}-${index}`
   readonly center: WorldVec3; // body-sphere centre = proxy position (world-view group space)
@@ -31,15 +30,17 @@ export function propTapProxyRadius(bodyRadius: number): number {
   return Math.max(MIN_TOUCH_TARGET_WORLD_RADIUS, bodyRadius) / TAP_PROXY_INRADIUS_RATIO;
 }
 
-type EnvironmentParts = Pick<typeof RIVER_ENVIRONMENT_PARTS, "houseBody" | "houseRoof" | "houseRoofGable" | "rock">;
+type EnvironmentParts = Readonly<Record<"houseBody" | "houseRoof" | "houseRoofGable" | "rock", ScenePartSpec>>;
 
-function partTopY(part: ScenePartSpec): number {
+/** Top of a part above its instance origin (local units × instance scale): yOffset + height / 2 (0 for a part without height). */
+export function partTopY(part: ScenePartSpec): number {
   const g = part.geometry;
   const height = "height" in g ? g.height : 0;
   return part.yOffset + height / 2;
 }
 
-function target(kind: PropTapTarget["kind"], index: number, center: WorldVec3, bodyRadius: number): PropTapTarget {
+/** One frozen tap target (MFW-114: exported so the Christmas plaza builds its targets the same way). */
+export function propTapTarget(kind: PropTapTarget["kind"], index: number, center: WorldVec3, bodyRadius: number): PropTapTarget {
   return Object.freeze({
     kind,
     index,
@@ -113,23 +114,23 @@ export function buildPropTapTargets(
     const roofTop = partTopY(houseRoofKinds[i] === "gable" ? parts.houseRoofGable : parts.houseRoof);
     const s = h.scale;
     out.push(
-      target("house", i, { x: h.position.x, y: h.position.y + (roofTop / 2) * s, z: h.position.z }, Math.max(halfWidth, halfDepth, roofTop / 2) * s),
+      propTapTarget("house", i, { x: h.position.x, y: h.position.y + (roofTop / 2) * s, z: h.position.z }, Math.max(halfWidth, halfDepth, roofTop / 2) * s),
     );
   });
   foliage.trunks.forEach((t, i) => {
     const b = foliageBody(foliage.clumps, foliage.clumpOwners, "tree", i, clumpLumpAmplitude, t.position);
-    if (b) out.push(target("tree", i, b.center, b.radius));
+    if (b) out.push(propTapTarget("tree", i, b.center, b.radius));
   });
   layout.bushes.forEach((_, j) => {
     const b = foliageBody(foliage.clumps, foliage.clumpOwners, "bush", j, clumpLumpAmplitude, null);
-    if (b) out.push(target("bush", j, b.center, b.radius));
+    if (b) out.push(propTapTarget("bush", j, b.center, b.radius));
   });
   if (plantPart.geometry.kind === "bladeTuft") {
     const ext = bladeTuftExtent(plantPart.geometry.blades);
     foliage.plants.forEach((p, i) => {
       const s = p.scale;
       out.push(
-        target(
+        propTapTarget(
           "reed",
           i,
           { x: p.position.x, y: p.position.y + (plantPart.yOffset + ext.topY / 2) * s, z: p.position.z },
@@ -141,7 +142,7 @@ export function buildPropTapTargets(
   const rockGeometry = parts.rock.geometry;
   const rockRadius = "radius" in rockGeometry ? rockGeometry.radius : 0;
   layout.rocks.forEach((r, i) => {
-    out.push(target("rock", i, { x: r.position.x, y: r.position.y + parts.rock.yOffset * r.scale, z: r.position.z }, rockRadius * r.scale));
+    out.push(propTapTarget("rock", i, { x: r.position.x, y: r.position.y + parts.rock.yOffset * r.scale, z: r.position.z }, rockRadius * r.scale));
   });
   return Object.freeze(out);
 }

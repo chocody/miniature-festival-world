@@ -15,6 +15,7 @@ import {
 } from "three";
 import {
   CHIMNEY_SMOKE_LOOK,
+  CONFETTI_PIECE_GEOMETRY,
   FALLING_LEAF_LOOK,
   FIREWORK_LOOK,
   FIREWORK_SPARK_GEOMETRY,
@@ -29,7 +30,7 @@ import {
 import { LIGHT_PRESET_IDS, type LightPresetId } from "@/config/look.config";
 import type { MatteMaterialSpec, PartGeometrySpec, ScenePartSpec } from "@/config/scene.config";
 import type { WorldVec3 } from "@/core/coordinates";
-import { buildLeafShellMeshData } from "@/core/customization/krathongMeshData";
+import { buildLeafShellMeshData } from "@/core/customization/leafShellMeshData";
 import {
   chimneySmokeDurationMs,
   createFallingLeafFrame,
@@ -67,6 +68,14 @@ import {
   type SkyLanternState,
   type SparkFrame,
   type WindowGlowState,
+  confettiDurationMs,
+  confettiSeedsInto,
+  createConfettiPieceFrame,
+  writeConfettiPieceAt,
+  CONFETTI_SEED_STRIDE,
+  type ConfettiLook,
+  type ConfettiPieceFrame,
+  type ConfettiState,
 } from "@/core/effects";
 import { stretchOffsetInto, type EndlessRiverFrame, type MutableXZ } from "@/core/coordinates/endlessRiverFrame";
 import type { InstanceTransform } from "@/core/world";
@@ -74,7 +83,7 @@ import { createBlobShadowGeometry, createBlobShadowInstances, createFanMaterial 
 import { createInstancedPartMaterial, createPartGeometry } from "../geometry";
 import { composeInstanceMatrix } from "../instancing";
 import { SCENE_OBJECT_NAMES } from "../sceneObjectNames";
-import { TREE_LEAF_PATH_STRIDE, type TreeLeafAnchor } from "./sceneEffectAnchors";
+import { TREE_LEAF_PATH_STRIDE, type TreeLeafAnchor } from "./effectAnchors";
 
 /** One pooled effect kind = one InstancedMesh sized to the pool cap + its colour at intensity 1. */
 export interface EffectMesh {
@@ -96,6 +105,7 @@ export interface EffectFrameScratch {
   readonly lantern: LanternFrame;
   readonly smoke: SmokePuffFrame; // MFW-72
   readonly leaf: FallingLeafFrame;
+  readonly confetti: ConfettiPieceFrame; // MFW-149
   readonly position: Vector3;
   readonly quaternion: Quaternion;
   readonly euler: Euler;
@@ -115,6 +125,7 @@ export function createEffectFrameScratch(): EffectFrameScratch {
     lantern: createLanternFrame(),
     smoke: createSmokePuffFrame(),
     leaf: createFallingLeafFrame(),
+    confetti: createConfettiPieceFrame(),
     position: new Vector3(),
     quaternion: new Quaternion(),
     euler: new Euler(),
@@ -122,11 +133,17 @@ export function createEffectFrameScratch(): EffectFrameScratch {
   };
 }
 
+/**
+ * MFW-114: the only part of a stretch frame the effect writers read (the period T). Null / absent = every stretch at offset 0, so a
+ * scene without an endless river (the Christmas plaza, New Year) passes nothing.
+ */
+export type EffectStretchFrame = Pick<EndlessRiverFrame, "periodX" | "periodZ">;
+
 /** MFW-58 stretch offset scratch of the glow writers (never escapes). */
 const scratchOffset: MutableXZ = { x: 0, z: 0 };
 
 /** s·T of an entry's stretch into scratchOffset; (0, 0) without a frame or for stretch 0. False for a non-safe-integer stretch. */
-function writeStretchOffset(frame: EndlessRiverFrame | null, stretchIndex: number): boolean {
+function writeStretchOffset(frame: EffectStretchFrame | null, stretchIndex: number): boolean {
   if (!Number.isSafeInteger(stretchIndex)) return false;
   if (frame === null || stretchIndex === 0) {
     scratchOffset.x = 0;
@@ -280,7 +297,7 @@ export function writeLampLightInstances(
   nowMs: number,
   reducedMotion: boolean,
   scratch: EffectFrameScratch,
-  frame: EndlessRiverFrame | null = null,
+  frame: EffectStretchFrame | null = null,
 ): number {
   let n = 0;
   let animating = 0;
@@ -340,7 +357,7 @@ export function writeWindowGlowInstances(
   nowMs: number,
   reducedMotion: boolean,
   scratch: EffectFrameScratch,
-  frame: EndlessRiverFrame | null = null,
+  frame: EffectStretchFrame | null = null,
 ): number {
   let n = 0;
   if (pool.activeCount > 0) {
@@ -572,7 +589,7 @@ export function writeChimneySmokeInstances(
   reducedMotion: boolean,
   lightPreset: LightPresetId,
   scratch: EffectFrameScratch,
-  frame: EndlessRiverFrame | null = null,
+  frame: EffectStretchFrame | null = null,
 ): number {
   if (reducedMotion) {
     if (pool.activeCount > 0) pool.releaseAll();
@@ -656,7 +673,7 @@ export function writeFallingLeafInstances(
   nowMs: number,
   reducedMotion: boolean,
   scratch: EffectFrameScratch,
-  frame: EndlessRiverFrame | null = null,
+  frame: EffectStretchFrame | null = null,
 ): number {
   if (reducedMotion) {
     if (pool.activeCount > 0) pool.releaseAll();
@@ -699,6 +716,79 @@ export function writeFallingLeafInstances(
   }
   finishWrite(target, n);
   return falls;
+}
+
+/**
+ * MFW-149: confetti, `piecesPerBurst` flat cards per burst (CONFETTI_PIECE_GEOMETRY, uniform scale = the piece size). The firework's
+ * program (unlit, NormalBlending: it fades by shrinking), so no new shader program. Seeds and palette colours are made here, once.
+ */
+export interface ConfettiMesh extends EffectMesh {
+  readonly piecesPerBurst: number;
+  readonly seeds: Float32Array;
+  readonly palette: readonly Color[];
+}
+
+export function createConfettiMesh(burstCapacity: number, piecesPerBurst: number, palette: readonly string[]): ConfettiMesh {
+  assertCapacity(burstCapacity);
+  assertCapacity(piecesPerBurst);
+  if (palette.length === 0) throw new RangeError("confetti palette must not be empty");
+  const base = setupEffectMesh(
+    createPartGeometry(CONFETTI_PIECE_GEOMETRY),
+    palette[0],
+    burstCapacity * piecesPerBurst,
+    SCENE_OBJECT_NAMES.confetti,
+    "normal",
+  );
+  return {
+    ...base,
+    piecesPerBurst,
+    seeds: confettiSeedsInto(piecesPerBurst, new Float32Array(CONFETTI_SEED_STRIDE * piecesPerBurst)),
+    palette: Object.freeze(palette.map((hex) => new Color(hex))),
+  };
+}
+
+/**
+ * Releases bursts older than confettiDurationMs. Per active burst and piece p with a size > 0 (while instances remain): position =
+ * origin + (dx, dy, dz), rotation Euler(spinRad, yawRad, 0), uniform scale = size, colour palette[(paletteIndex + p) mod len].
+ * Returns the number of active bursts. Allocation-free.
+ */
+export function writeConfettiInstances(
+  target: ConfettiMesh,
+  pool: ObjectPool<ConfettiState>,
+  nowMs: number,
+  reducedMotion: boolean,
+  look: ConfettiLook,
+  scratch: EffectFrameScratch,
+): number {
+  let n = 0;
+  let bursts = 0;
+  const len = target.palette.length;
+  const life = confettiDurationMs(look, reducedMotion);
+  for (let s = 0; s < pool.capacity; s++) {
+    const e = pool.entryAt(s);
+    if (!e.active) continue;
+    const age = nowMs - e.startedAtMs;
+    if (age >= life) {
+      pool.release(e);
+      continue;
+    }
+    bursts++;
+    const st = e.state;
+    const p0 = ((st.paletteIndex % len) + len) % len;
+    for (let p = 0; p < target.piecesPerBurst && n < target.capacity; p++) {
+      const f = writeConfettiPieceAt(age, reducedMotion, look, target.seeds, p, scratch.confetti);
+      if (f.done || f.size <= 0) continue;
+      scratch.position.set(st.x + f.dx, st.y + f.dy, st.z + f.dz);
+      scratch.quaternion.setFromEuler(scratch.euler.set(f.spinRad, f.yawRad, 0, "XYZ")); // explicit order: the shared scratch may hold "YXZ"
+      scratch.scale.set(f.size, f.size, f.size);
+      scratch.matrix.compose(scratch.position, scratch.quaternion, scratch.scale);
+      target.mesh.setMatrixAt(n, scratch.matrix);
+      target.mesh.setColorAt(n, target.palette[(p0 + p) % len]);
+      n++;
+    }
+  }
+  finishWrite(target, n);
+  return bursts;
 }
 
 /** Disposes geometry, material and the mesh (instance buffers). R3F never disposes a <primitive>. */

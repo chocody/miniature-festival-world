@@ -68,6 +68,26 @@ export interface FallingLeavesState {
   stretchIndex: number;
 }
 
+/**
+ * MFW-108: an arrival sparkle at a hung ornament's slot point, in the tree rise group's local space. Render-time only — NEVER
+ * persisted or sent (invariant A).
+ */
+export interface SparkleState {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/**
+ * MFW-149: a confetti burst's origin in scene space + its palette start. Render-time only — NEVER persisted or sent (invariant A).
+ */
+export interface ConfettiState {
+  x: number;
+  y: number;
+  z: number;
+  paletteIndex: number;
+}
+
 export interface ObjectPoolManager {
   readonly ripple: ObjectPool<RippleState>;
   readonly glow: ObjectPool<LampGlowState>;
@@ -77,6 +97,8 @@ export interface ObjectPoolManager {
   readonly skyLantern: ObjectPool<SkyLanternState>;
   readonly chimneySmoke: ObjectPool<ChimneySmokeState>;
   readonly fallingLeaves: ObjectPool<FallingLeavesState>;
+  readonly sparkle: ObjectPool<SparkleState>;
+  readonly confetti: ObjectPool<ConfettiState>;
   activeCount(kind: EffectKind): number;
   releaseAll(): void;
 }
@@ -91,6 +113,8 @@ export function createObjectPoolManager(caps: EffectPoolCaps): ObjectPoolManager
   const skyLantern = createObjectPool<SkyLanternState>(caps.skyLantern, () => ({ x: 0, y: 0, z: 0 }));
   const chimneySmoke = createObjectPool<ChimneySmokeState>(caps.chimneySmoke, () => ({ houseIndex: 0, stretchIndex: 0, driftX: 1, driftZ: 0 }));
   const fallingLeaves = createObjectPool<FallingLeavesState>(caps.fallingLeaves, () => ({ treeIndex: 0, stretchIndex: 0 }));
+  const sparkle = createObjectPool<SparkleState>(caps.sparkle, () => ({ x: 0, y: 0, z: 0 }));
+  const confetti = createObjectPool<ConfettiState>(caps.confetti, () => ({ x: 0, y: 0, z: 0, paletteIndex: 0 }));
   return {
     ripple,
     glow,
@@ -100,6 +124,8 @@ export function createObjectPoolManager(caps: EffectPoolCaps): ObjectPoolManager
     skyLantern,
     chimneySmoke,
     fallingLeaves,
+    sparkle,
+    confetti,
     activeCount(kind) {
       switch (kind) {
         case "ripple":
@@ -118,6 +144,10 @@ export function createObjectPoolManager(caps: EffectPoolCaps): ObjectPoolManager
           return chimneySmoke.activeCount;
         case "fallingLeaves":
           return fallingLeaves.activeCount;
+        case "sparkle":
+          return sparkle.activeCount;
+        case "confetti":
+          return confetti.activeCount;
       }
     },
     releaseAll() {
@@ -129,6 +159,8 @@ export function createObjectPoolManager(caps: EffectPoolCaps): ObjectPoolManager
       skyLantern.releaseAll();
       chimneySmoke.releaseAll();
       fallingLeaves.releaseAll();
+      sparkle.releaseAll();
+      confetti.releaseAll();
     },
   };
 }

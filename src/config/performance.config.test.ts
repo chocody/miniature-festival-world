@@ -7,6 +7,15 @@ import {
   FALLING_LEAF_SLOTS,
   FALLING_LEAVES_PER_TAP,
   FIREWORK_SPARKS_PER_BURST,
+  SPARKLE_PARTICLES_PER_BURST,
+  CHRISTMAS_SNOW_TIERS,
+  CONFETTI_PIECES_PER_BURST,
+  NEW_YEAR_PLAZA_FX_RENDER_BUDGETS,
+  NEW_YEAR_STAR_RENDER_BUDGETS,
+  NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS,
+  NEW_YEAR_ENVIRONMENT_TIERS,
+  NEW_YEAR_VILLAGE_RENDER_BUDGETS,
+  NEW_YEAR_VILLAGE_TIERS,
   ENVIRONMENT_RENDER_BUDGETS,
   KRATHONG_RIPPLE_MAX_TRIANGLES,
   LIVING_WORLD_RENDER_BUDGETS,
@@ -31,6 +40,7 @@ import {
 } from "./performance.config";
 import { ZONE_ITEM_CAP } from "./world.config";
 import { LOY_KRATHONG_VILLAGERS } from "./events/loyKrathong.life.config";
+import { STAR_DESIGN_IDS } from "./starDesigns.config";
 
 describe("performance.config (owner numbers, open question #5)", () => {
   it("T1: the tiers are HIGH, MEDIUM, LOW and the floor is LOW", () => {
@@ -135,6 +145,21 @@ describe("performance.config (owner numbers, open question #5)", () => {
   });
 });
 
+describe("arrival sparkle (MFW-108 DRAFT)", () => {
+  it("PC108: EFFECT_KINDS has sparkle; SPARKLE_PARTICLES_PER_BURST frozen positive integers, HIGH ≥ MEDIUM ≥ LOW; LOW cap > 0", () => {
+    expect(EFFECT_KINDS).toContain("sparkle");
+    expect(Object.isFrozen(SPARKLE_PARTICLES_PER_BURST)).toBe(true);
+    expect(Object.keys(SPARKLE_PARTICLES_PER_BURST).sort()).toEqual(["HIGH", "LOW", "MEDIUM"]);
+    for (const tier of ["HIGH", "MEDIUM", "LOW"] as const) {
+      const n = SPARKLE_PARTICLES_PER_BURST[tier];
+      expect(Number.isInteger(n) && n > 0).toBe(true);
+    }
+    expect(SPARKLE_PARTICLES_PER_BURST.HIGH).toBeGreaterThanOrEqual(SPARKLE_PARTICLES_PER_BURST.MEDIUM);
+    expect(SPARKLE_PARTICLES_PER_BURST.MEDIUM).toBeGreaterThanOrEqual(SPARKLE_PARTICLES_PER_BURST.LOW);
+    expect(EFFECT_POOL_CAPS.LOW.sparkle).toBeGreaterThan(0);
+  });
+});
+
 describe("water effects and environment budgets (lead decision, MFW-49)", () => {
   const ORDER = ["HIGH", "MEDIUM", "LOW"] as const;
   it("LOW is the cheap water variant: no glints, no ripples, static swells (MFW-79)", () => {
@@ -214,6 +239,97 @@ describe("living world per tier (lead decision, MFW-50)", () => {
       expect(Object.isFrozen(LIVING_WORLD_RENDER_BUDGETS[tier])).toBe(true);
       expect(LIVING_WORLD_RENDER_BUDGETS[tier].maxDrawCalls).toBeGreaterThan(0);
       expect(LIVING_WORLD_RENDER_BUDGETS[tier].maxTriangles).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("christmas snow tiers (MFW-123)", () => {
+  it("PC-SNOW none on LOW, counts positive and descending, intervals from the living world", () => {
+    expect(CHRISTMAS_SNOW_TIERS.LOW).toEqual({ flakeCount: 0, idleRedrawIntervalMs: null });
+    expect(CHRISTMAS_SNOW_TIERS.HIGH.flakeCount).toBeGreaterThanOrEqual(CHRISTMAS_SNOW_TIERS.MEDIUM.flakeCount);
+    expect(CHRISTMAS_SNOW_TIERS.MEDIUM.flakeCount).toBeGreaterThan(0);
+    for (const tier of QUALITY_TIERS) expect(Number.isInteger(CHRISTMAS_SNOW_TIERS[tier].flakeCount)).toBe(true);
+    for (const tier of ["HIGH", "MEDIUM"] as const) {
+      expect(CHRISTMAS_SNOW_TIERS[tier].idleRedrawIntervalMs).toBe(LIVING_WORLD_TIERS[tier].idleRedrawIntervalMs);
+    }
+    expect(Object.isFrozen(CHRISTMAS_SNOW_TIERS)).toBe(true);
+    for (const tier of QUALITY_TIERS) expect(Object.isFrozen(CHRISTMAS_SNOW_TIERS[tier])).toBe(true);
+  });
+});
+
+describe("new year environment (MFW-135)", () => {
+  it("PNY1 frozen; star counts are integers with 0 < LOW <= MEDIUM <= HIGH; segments >= 1; maxDrawCalls equal on every tier", () => {
+    expect(Object.isFrozen(NEW_YEAR_ENVIRONMENT_TIERS)).toBe(true);
+    expect(Object.isFrozen(NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS)).toBe(true);
+    for (const tier of QUALITY_TIERS) {
+      expect(Object.isFrozen(NEW_YEAR_ENVIRONMENT_TIERS[tier])).toBe(true);
+      expect(Object.isFrozen(NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS[tier])).toBe(true);
+      expect(Number.isInteger(NEW_YEAR_ENVIRONMENT_TIERS[tier].backgroundStarsPerZone)).toBe(true);
+      expect(Number.isInteger(NEW_YEAR_ENVIRONMENT_TIERS[tier].roundedSegments)).toBe(true);
+      expect(NEW_YEAR_ENVIRONMENT_TIERS[tier].roundedSegments).toBeGreaterThanOrEqual(1);
+      expect(NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS[tier].maxDrawCalls).toBe(NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS.LOW.maxDrawCalls);
+    }
+    const stars = (tier: (typeof QUALITY_TIERS)[number]) => NEW_YEAR_ENVIRONMENT_TIERS[tier].backgroundStarsPerZone;
+    expect(stars("LOW")).toBeGreaterThan(0);
+    expect(stars("LOW")).toBeLessThanOrEqual(stars("MEDIUM"));
+    expect(stars("MEDIUM")).toBeLessThanOrEqual(stars("HIGH"));
+  });
+});
+
+describe("new year village (MFW-136)", () => {
+  it("PNY2 tiers and budgets equal the spec table; deep-frozen; villager counts are integers with LOW <= MEDIUM <= HIGH", () => {
+    expect(NEW_YEAR_VILLAGE_TIERS).toEqual({ HIGH: { villagerCount: 6 }, MEDIUM: { villagerCount: 4 }, LOW: { villagerCount: 0 } });
+    expect(NEW_YEAR_VILLAGE_RENDER_BUDGETS).toEqual({
+      HIGH: { maxDrawCalls: 10, maxTriangles: 7_400 },
+      MEDIUM: { maxDrawCalls: 10, maxTriangles: 7_300 },
+      LOW: { maxDrawCalls: 7, maxTriangles: 4_200 },
+    });
+    expect(Object.isFrozen(NEW_YEAR_VILLAGE_TIERS)).toBe(true);
+    expect(Object.isFrozen(NEW_YEAR_VILLAGE_RENDER_BUDGETS)).toBe(true);
+    for (const tier of QUALITY_TIERS) {
+      expect(Object.isFrozen(NEW_YEAR_VILLAGE_TIERS[tier])).toBe(true);
+      expect(Object.isFrozen(NEW_YEAR_VILLAGE_RENDER_BUDGETS[tier])).toBe(true);
+      expect(Number.isInteger(NEW_YEAR_VILLAGE_TIERS[tier].villagerCount)).toBe(true);
+    }
+    expect(NEW_YEAR_VILLAGE_TIERS.LOW.villagerCount).toBeLessThanOrEqual(NEW_YEAR_VILLAGE_TIERS.MEDIUM.villagerCount);
+    expect(NEW_YEAR_VILLAGE_TIERS.MEDIUM.villagerCount).toBeLessThanOrEqual(NEW_YEAR_VILLAGE_TIERS.HIGH.villagerCount);
+  });
+});
+
+describe("new year plaza effects (MFW-149)", () => {
+  it("PC149 confetti caps 2/2/1, pieces 48/32/16 (DRAFT); plaza fx budgets frozen per tier (lead guard)", () => {
+    expect(EFFECT_KINDS).toContain("confetti");
+    expect([EFFECT_POOL_CAPS.HIGH.confetti, EFFECT_POOL_CAPS.MEDIUM.confetti, EFFECT_POOL_CAPS.LOW.confetti]).toEqual([2, 2, 1]);
+    expect(Object.isFrozen(CONFETTI_PIECES_PER_BURST)).toBe(true);
+    expect(Object.keys(CONFETTI_PIECES_PER_BURST).sort()).toEqual(["HIGH", "LOW", "MEDIUM"]);
+    for (const tier of QUALITY_TIERS) {
+      const n = CONFETTI_PIECES_PER_BURST[tier];
+      expect(Number.isInteger(n) && n > 0).toBe(true);
+    }
+    expect(CONFETTI_PIECES_PER_BURST.HIGH).toBeGreaterThanOrEqual(CONFETTI_PIECES_PER_BURST.MEDIUM);
+    expect(CONFETTI_PIECES_PER_BURST.MEDIUM).toBeGreaterThanOrEqual(CONFETTI_PIECES_PER_BURST.LOW);
+    expect(CONFETTI_PIECES_PER_BURST).toEqual({ HIGH: 48, MEDIUM: 32, LOW: 16 });
+    expect(NEW_YEAR_PLAZA_FX_RENDER_BUDGETS).toEqual({
+      HIGH: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 5_200 },
+      MEDIUM: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 2_900 },
+      LOW: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 800 },
+    });
+    expect(Object.isFrozen(NEW_YEAR_PLAZA_FX_RENDER_BUDGETS)).toBe(true);
+    for (const tier of QUALITY_TIERS) expect(Object.isFrozen(NEW_YEAR_PLAZA_FX_RENDER_BUDGETS[tier])).toBe(true);
+  });
+});
+
+describe("new year wish stars (MFW-138)", () => {
+  it("PC-NYSTAR star budgets equal the lead literals, frozen; one draw call per star design", () => {
+    expect(NEW_YEAR_STAR_RENDER_BUDGETS).toEqual({
+      HIGH: { maxDrawCalls: 3, maxTriangles: 160_000 },
+      MEDIUM: { maxDrawCalls: 3, maxTriangles: 160_000 },
+      LOW: { maxDrawCalls: 3, maxTriangles: 8_000 },
+    });
+    expect(Object.isFrozen(NEW_YEAR_STAR_RENDER_BUDGETS)).toBe(true);
+    for (const tier of QUALITY_TIERS) {
+      expect(Object.isFrozen(NEW_YEAR_STAR_RENDER_BUDGETS[tier])).toBe(true);
+      expect(NEW_YEAR_STAR_RENDER_BUDGETS[tier].maxDrawCalls).toBe(STAR_DESIGN_IDS.length);
     }
   });
 });

@@ -117,6 +117,10 @@ export const EFFECT_KINDS = [
   "skyLantern",
   "chimneySmoke",
   "fallingLeaves",
+  // MFW-108: the arrival sparkle of a hung ornament (17.17 reuses it).
+  "sparkle",
+  // MFW-149: the 2027 sculpture's confetti.
+  "confetti",
 ] as const;
 export type EffectKind = (typeof EFFECT_KINDS)[number];
 export type EffectPoolCaps = Readonly<Record<EffectKind, number>>;
@@ -125,12 +129,46 @@ export type EffectPoolCaps = Readonly<Record<EffectKind, number>>;
  * Max concurrent pooled effects per 3D tier (invariant E: fixed cap; a new tap recycles the oldest). ripple / glow: PLACEHOLDER
  * (spec silent, MFW-28). nudge / windowGlow / firework / skyLantern: DRAFT (MFW-60 loop decision, not yet reviewed by the owner).
  * chimneySmoke / fallingLeaves (concurrent smokes / leaf falls, = the windowGlow column): DRAFT (MFW-72 loop decision, not yet
- * reviewed by the owner).
+ * reviewed by the owner). sparkle (bursts at once): DRAFT (MFW-108 loop decision, not yet reviewed by the owner). confetti (concurrent
+ * bursts): DRAFT (MFW-149 loop decision, not yet reviewed by the owner).
  */
 export const EFFECT_POOL_CAPS: Readonly<Record<RenderTier, EffectPoolCaps>> = Object.freeze({
-  HIGH: Object.freeze({ ripple: 8, glow: 6, nudge: 8, windowGlow: 3, firework: 3, skyLantern: 4, chimneySmoke: 3, fallingLeaves: 3 }),
-  MEDIUM: Object.freeze({ ripple: 6, glow: 4, nudge: 6, windowGlow: 2, firework: 2, skyLantern: 3, chimneySmoke: 2, fallingLeaves: 2 }),
-  LOW: Object.freeze({ ripple: 3, glow: 2, nudge: 4, windowGlow: 1, firework: 1, skyLantern: 1, chimneySmoke: 1, fallingLeaves: 1 }),
+  HIGH: Object.freeze({
+    ripple: 8,
+    glow: 6,
+    nudge: 8,
+    windowGlow: 3,
+    firework: 3,
+    skyLantern: 4,
+    chimneySmoke: 3,
+    fallingLeaves: 3,
+    sparkle: 2,
+    confetti: 2,
+  }),
+  MEDIUM: Object.freeze({
+    ripple: 6,
+    glow: 4,
+    nudge: 6,
+    windowGlow: 2,
+    firework: 2,
+    skyLantern: 3,
+    chimneySmoke: 2,
+    fallingLeaves: 2,
+    sparkle: 2,
+    confetti: 2,
+  }),
+  LOW: Object.freeze({
+    ripple: 3,
+    glow: 2,
+    nudge: 4,
+    windowGlow: 1,
+    firework: 1,
+    skyLantern: 1,
+    chimneySmoke: 1,
+    fallingLeaves: 1,
+    sparkle: 1,
+    confetti: 1,
+  }),
 });
 
 /**
@@ -139,6 +177,12 @@ export const EFFECT_POOL_CAPS: Readonly<Record<RenderTier, EffectPoolCaps>> = Ob
  * yet reviewed by the owner).
  */
 export const FIREWORK_SPARKS_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 32, MEDIUM: 24, LOW: 12 });
+
+/** Confetti pieces per sculpture burst per 3D tier (MFW-149). DRAFT (MFW-149 loop decision, not yet reviewed by the owner). */
+export const CONFETTI_PIECES_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 48, MEDIUM: 32, LOW: 16 });
+
+/** Particles per arrival sparkle burst per 3D tier (MFW-108). DRAFT (MFW-108 loop decision, not yet reviewed by the owner). */
+export const SPARKLE_PARTICLES_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 12, MEDIUM: 8, LOW: 4 });
 
 /**
  * Smoke puffs per house tap per 3D tier (LOW = the cheap variant: fewer puffs). MFW-84: 6/5/3 → 4/3/2 (owner, 2026-11-27: "จางๆไม่เยอะมาก",
@@ -265,4 +309,162 @@ export const LIVING_WORLD_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{
     HIGH: Object.freeze({ maxDrawCalls: 5, maxTriangles: 1_250 }),
     MEDIUM: Object.freeze({ maxDrawCalls: 5, maxTriangles: 750 }),
     LOW: Object.freeze({ maxDrawCalls: 4, maxTriangles: 200 }),
+  });
+
+// Technical numbers (lead decision, MFW-100). Christmas scene.
+/** MFW-124's Christmas prop model ids, as literals (its config is not imported here). */
+export const CHRISTMAS_PROP_IDS = Object.freeze(["gift_pile_01", "snowman_01"] as const);
+export type ChristmasPropId = (typeof CHRISTMAS_PROP_IDS)[number];
+
+export interface ChristmasPropBudgetLine {
+  readonly instances: number;
+  readonly drawCalls: number;
+  readonly trianglesPerInstance: Readonly<Record<RenderTier, number>>;
+}
+
+/**
+ * Budget lines of the Christmas props placed by 16.19: the 16.38 DRAFT triangle guards (medium model on HIGH / MEDIUM, low model
+ * on LOW) and row 52's 2 snowmen. One draw call per prop kind.
+ */
+export const CHRISTMAS_PROP_BUDGET_LINES: Readonly<Record<ChristmasPropId, ChristmasPropBudgetLine>> = Object.freeze({
+  gift_pile_01: Object.freeze({
+    instances: 1,
+    drawCalls: 1,
+    trianglesPerInstance: Object.freeze({ HIGH: 1_500, MEDIUM: 1_500, LOW: 600 }),
+  }),
+  snowman_01: Object.freeze({
+    instances: 2,
+    drawCalls: 1,
+    trianglesPerInstance: Object.freeze({ HIGH: 1_500, MEDIUM: 1_500, LOW: 600 }),
+  }),
+});
+
+/**
+ * Christmas environment render budget per tier, main pass: the worst mounted tree window (trunk, crown, one skirt InstancedMesh,
+ * star, snow ground, plaza ring path) plus the prop lines above. Measured without snow 5 520 / 5 520 / 2 820 triangles, rounded up to 100
+ * (MFW-102 adds the ring path: +1 draw call, +96 triangles); checked by christmasEnvironmentBudget.test.ts.
+ * MFW-123 adds the snowfall when the base band is mounted: +1 draw call, +flakeCount × 24 triangles (HIGH 2 304, MEDIUM 1 152,
+ * none on LOW); measured 7 824 / 6 672 / 2 820. Lead regression guards: each is the measured worst case rounded up to the next 100.
+ */
+export const CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS: Readonly<
+  Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>
+> = Object.freeze({
+  HIGH: Object.freeze({ maxDrawCalls: 9, maxTriangles: 7_900 }),
+  MEDIUM: Object.freeze({ maxDrawCalls: 9, maxTriangles: 6_700 }),
+  LOW: Object.freeze({ maxDrawCalls: 8, maxTriangles: 2_900 }),
+});
+
+export interface ChristmasSnowTier {
+  readonly flakeCount: number;
+  readonly idleRedrawIntervalMs: number | null;
+}
+/** MFW-123 falling snow per tier (row 68 / D14: none on LOW). flakeCount DRAFT (loop decision; owner reviews from the screenshots). */
+export const CHRISTMAS_SNOW_TIERS: Readonly<Record<RenderTier, Readonly<ChristmasSnowTier>>> = Object.freeze({
+  HIGH: Object.freeze({ flakeCount: 96, idleRedrawIntervalMs: LIVING_WORLD_TIERS.HIGH.idleRedrawIntervalMs }),
+  MEDIUM: Object.freeze({ flakeCount: 48, idleRedrawIntervalMs: LIVING_WORLD_TIERS.MEDIUM.idleRedrawIntervalMs }),
+  LOW: Object.freeze({ flakeCount: 0, idleRedrawIntervalMs: null }),
+});
+
+/**
+ * Christmas winter village render budget per tier (MFW-105, backlog 16.19), main pass, the heavier NIGHT preset, props excluded (they
+ * are counted in CHRISTMAS_PROP_BUDGET_LINES / CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS). Measured 9 896 / 9 776 / 5 552 triangles and
+ * 11 / 11 / 8 draw calls, rounded up to 100. Per instance: house shell 612 (LOW lite 308) + roof 200 + 5 window boxes × 12; pine
+ * trunk 28 (LOW 14) + 3 clumps × 80 (LOW 20); lamp 32 + 20; villager 32 + 20, + 16 with a hat. The HIGH shadow pass adds 6 720
+ * caster triangles (8 shells + 8 roofs + 8 trunks) plus the props. Lead regression guard (not an owner number); checked by
+ * christmasVillageBudget.test.ts.
+ */
+export const CHRISTMAS_VILLAGE_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>> =
+  Object.freeze({
+    // MFW-158 outer rings (36 houses, 44 pines): measured 43 960 / 43 840 / 24 120 triangles, same draw calls.
+    HIGH: Object.freeze({ maxDrawCalls: 11, maxTriangles: 44_000 }),
+    MEDIUM: Object.freeze({ maxDrawCalls: 11, maxTriangles: 43_900 }),
+    LOW: Object.freeze({ maxDrawCalls: 8, maxTriangles: 24_200 }),
+  });
+
+/** New Year environment detail per tier (MFW-135): rounded-box segments of the plinth and the "2027" bars, background stars per sky zone. */
+export interface NewYearEnvironmentTier {
+  readonly roundedSegments: number;
+  readonly backgroundStarsPerZone: number;
+}
+/** roundedSegments technical (LOW = the 108-triangle house-body box); backgroundStarsPerZone DRAFT art (owner reviews from the screenshots). */
+export const NEW_YEAR_ENVIRONMENT_TIERS: Readonly<Record<RenderTier, Readonly<NewYearEnvironmentTier>>> = Object.freeze({
+  HIGH: Object.freeze({ roundedSegments: 2, backgroundStarsPerZone: 36 }),
+  MEDIUM: Object.freeze({ roundedSegments: 2, backgroundStarsPerZone: 24 }),
+  LOW: Object.freeze({ roundedSegments: 1, backgroundStarsPerZone: 12 }),
+});
+
+/**
+ * New Year environment render budget per tier (MFW-135): plaza ground, ring path, plinth, the "2027" InstancedMesh, sky gradient
+ * and the background-star InstancedMesh. Main pass; lead guard; measured 5-zone worst case 7 588 / 7 108 / 2 788, rounded up to 100.
+ * Draw calls do not depend on the zone count; checked by newYearEnvironmentBudget.test.ts.
+ */
+export const NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS: Readonly<
+  Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>
+> = Object.freeze({
+  HIGH: Object.freeze({ maxDrawCalls: 6, maxTriangles: 7_600 }),
+  MEDIUM: Object.freeze({ maxDrawCalls: 6, maxTriangles: 7_200 }),
+  LOW: Object.freeze({ maxDrawCalls: 6, maxTriangles: 2_800 }),
+});
+
+/** New Year village detail per tier (MFW-136): the silhouette villagers drawn (the first N of the ring). DRAFT: the 16.19 counts; the AC allows 0 on LOW. */
+export interface NewYearVillageTier {
+  readonly villagerCount: number;
+}
+export const NEW_YEAR_VILLAGE_TIERS: Readonly<Record<RenderTier, Readonly<NewYearVillageTier>>> = Object.freeze({
+  HIGH: Object.freeze({ villagerCount: 6 }),
+  MEDIUM: Object.freeze({ villagerCount: 4 }),
+  LOW: Object.freeze({ villagerCount: 0 }),
+});
+
+/**
+ * New Year village render budget per tier (MFW-136), main pass: the measured draw calls and triangles rounded up to the next 100.
+ * Lead regression guard (not an owner number); checked by newYearVillageBudget.test.ts. Per instance (as in the
+ * CHRISTMAS_VILLAGE_RENDER_BUDGETS comment): house shell 612 (LOW lite 308) + roof 200 + 5 window boxes x 12; pine trunk 28 (LOW 14) +
+ * 3 clumps x 80 (LOW 20); lamp 32 + 20; villager 32 + 20, + 16 with a hat. The HIGH shadow pass adds 5 012 caster triangles
+ * (6 shells + 6 roofs + 5 trunks).
+ */
+export const NEW_YEAR_VILLAGE_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>> =
+  Object.freeze({
+    HIGH: Object.freeze({ maxDrawCalls: 10, maxTriangles: 7_400 }),
+    MEDIUM: Object.freeze({ maxDrawCalls: 10, maxTriangles: 7_300 }),
+    LOW: Object.freeze({ maxDrawCalls: 7, maxTriangles: 4_200 }),
+  });
+
+/**
+ * New Year plaza effects render budget per tier (MFW-149), main pass. Lead regression guard (not an owner number), measured and
+ * rounded up to the next 100; checked by newYearPlazaFxBudget.test.ts. Idle = the launchpad InstancedMesh (4 pads x 48 triangles,
+ * 1 draw call; the effect meshes are invisible while idle). Peak = the firework and confetti meshes at full capacity (capacity x
+ * triangles): HIGH 3 x 67 x 20 + 2 x 48 x 12 = 5 172, MEDIUM 2 x 51 x 20 + 2 x 32 x 12 = 2 808, LOW 1 x 27 x 20 + 1 x 16 x 12 = 732;
+ * 2 draw calls on every tier.
+ */
+export const NEW_YEAR_PLAZA_FX_RENDER_BUDGETS: Readonly<
+  Record<RenderTier, Readonly<{ idleDrawCalls: number; idleTriangles: number; peakDrawCalls: number; peakTriangles: number }>>
+> = Object.freeze({
+  HIGH: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 5_200 }),
+  MEDIUM: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 2_900 }),
+  LOW: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 800 }),
+});
+
+/**
+ * New Year wish stars render budget per tier (MFW-138), main pass, no star shadows. Lead regression guard (not an owner number),
+ * checked by newYearStarBudget.test.ts. One draw call per star design (3). Triangles = renderedZoneMax x ZONE_ITEM_CAP x
+ * STAR_MAX_TRIANGLES_BY_LOD[lod]: HIGH / MEDIUM 5 x 80 x 400 = 160 000 (medium LOD), LOW 1 x 80 x 100 = 8 000 (low LOD).
+ */
+export const NEW_YEAR_STAR_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>> =
+  Object.freeze({
+    HIGH: Object.freeze({ maxDrawCalls: 3, maxTriangles: 160_000 }),
+    MEDIUM: Object.freeze({ maxDrawCalls: 3, maxTriangles: 160_000 }),
+    LOW: Object.freeze({ maxDrawCalls: 3, maxTriangles: 8_000 }),
+  });
+
+/**
+ * MFW-150 (17-25): main pass, constellation lines only (0 triangles). Lead regression guard: draw calls = renderedZoneMax when
+ * lines are on, else 0; segments = that x CONSTELLATION_LINE_SEGMENT_CAPACITY (79). Literals here (this file must not import the
+ * event configs); checked by newYearConstellationBudget.test.ts.
+ */
+export const NEW_YEAR_CONSTELLATION_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{ maxDrawCalls: number; maxSegments: number }>>> =
+  Object.freeze({
+    HIGH: Object.freeze({ maxDrawCalls: 5, maxSegments: 395 }),
+    MEDIUM: Object.freeze({ maxDrawCalls: 5, maxSegments: 395 }),
+    LOW: Object.freeze({ maxDrawCalls: 0, maxSegments: 0 }),
   });

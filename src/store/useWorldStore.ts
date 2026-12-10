@@ -27,6 +27,8 @@ export interface WorldState {
    * entry), ≤ ZONE_ITEM_CAP each, at most the zones of the load window. Public fields only (invariant C).
    */
   streamedZoneItems: Readonly<Record<number, readonly PublicCreation[]>>;
+  /** MFW-110: while true the vertical navigator's ▲ ▼ are disabled (16.21 hang mode sets it; render-time only, never persisted). Reset by leaveWorld through INITIAL_WORLD_STATE. */
+  verticalTravelLocked: boolean;
 }
 
 export const NO_ZONE_ITEMS: readonly PublicCreation[] = Object.freeze([]);
@@ -44,6 +46,7 @@ export const INITIAL_WORLD_STATE: Readonly<WorldState> = Object.freeze({
   currentStretchIndex: 0,
   stretchAnchor: null,
   streamedZoneItems: NO_STREAMED_ZONES,
+  verticalTravelLocked: false,
 });
 
 export const useWorldStore = create<WorldState>()(() => ({ ...INITIAL_WORLD_STATE }));

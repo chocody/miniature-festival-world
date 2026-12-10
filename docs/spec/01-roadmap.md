@@ -45,6 +45,8 @@
 - Interactive Gimmicks: แตะจุดยิงพลุ (Firework Launchpads) เพื่อยิงพลุแบบ Stylized พร้อมตัวเลือกสีและรูปแบบ (จำกัดจำนวนพลุพร้อมกันด้วย Object Pool), แตะตัวเลข 2027 ให้เรืองแสงและโปรย Confetti
 - A Growing World: ท้องฟ้าค่อยๆ สว่างไสวด้วยกลุ่มดาวของผู้เล่น โดยแบ่งเป็นโซนกลุ่มดาว (Constellation Zones)
 
+> **สถานะ — owner 2026-11-27 (MFW-126):** New Year กำลังสร้างตาม epic L17 ใน `docs/backlog.json` (แผน `docs/plans/L17-new-year.md`; คำตัดสินของ owner: `open-questions.md` ข้อ 77–99) บนเอนจิน L16 เดิม — ส่งดาวคำอวยพรขึ้นโซนกลุ่มดาว (PlanarZoneCoord, zone n = แถวท้องฟ้า n, โซนใหม่สุดอยู่เหนือประติมากรรม 2027, ≤ 80 ต่อโซน) พร้อม countdown ถึง 2027-01-01 00:00 +07 และพลุเที่ยงคืน; หน้าต่างกิจกรรม 28 ธ.ค. 2026 – 5 ม.ค. 2027 (Asia/Bangkok) แทน 31 ธ.ค. 2026 – 1 ม.ค. 2027 ในตารางข้อ 1; ค่าเริ่มต้น N1–N16 เป็น DRAFT (ข้อ 84–99)
+
 ### 1.1.4 Chinese New Year 2027 — Lucky Lantern & Mandarin Tree (4–6 ก.พ. 2027) [Expansion]
 
 - จุดเด่นทางเทคนิค: นำระบบ NormalizedCylindricalCoord ของต้นคริสต์มาสมาใช้ซ้ำได้ 100% เพียงเปลี่ยนโมเดลต้นคริสต์มาสเป็น “ต้นส้มมงคลยักษ์”

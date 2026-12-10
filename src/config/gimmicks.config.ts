@@ -245,6 +245,11 @@ export const FIREWORK_LOOK = Object.freeze({
 export const FIREWORK_MIN_LAUNCH_INTERVAL_MS = MS_PER_SECOND / WCAG_MAX_FLASHES_PER_SECOND;
 /** Unit icosahedron for sparks and the shell (scaled per instance). Technical. */
 export const FIREWORK_SPARK_GEOMETRY = Object.freeze({ kind: "icosahedron", radius: 1, detail: 0 } as const);
+/**
+ * MFW-149: one confetti piece, a unit flat card scaled per instance (uniform scale = the piece size). The height and depth ratios are
+ * DRAFT art (owner reviews from the screenshots).
+ */
+export const CONFETTI_PIECE_GEOMETRY = Object.freeze({ kind: "box", width: 1, height: 0.6, depth: 0.08 } as const);
 
 /**
  * Sky lantern (โคมลอย): MFW-75 — it now rises from a tapped land point (the empty-ground "sky" tap), not from a lamp head. A warm paper lantern with a small bright flame under its opening rises,

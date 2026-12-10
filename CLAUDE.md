@@ -8,10 +8,10 @@ was removed — owner, 2026-11-26).
   Every other festival (Christmas, New Year, CNY, Valentine's, Songkran, Mid-Autumn, Halloween)
   is a **config stub** that shows "Coming Soon". Do not build their scenes/gimmicks.
 - **Launch plan (owner, 2026-11-23; updated 2026-11-27):** Loy Krathong 2026 is a private test only; the first public
-  launch is Christmas (20–26 Dec 2026). Christmas is no longer a stub (this overrides the Phase 1 line above for
-  Christmas only): build epic L16 in `docs/backlog.json` as its stories' AC say — one shared tree that keeps growing
+  launch is Christmas (20–26 Dec 2026). Christmas and New Year are no longer stubs (this overrides the Phase 1 line above for
+  those two only): build epic L16 in `docs/backlog.json` as its stories' AC say — one shared tree that keeps growing
   (zone n = band n), the owner's six ornament models, on the same Supabase project with test and live rows kept apart
-  by `data_scope`. Owner decisions: open questions 48–76; plan `docs/plans/L16-christmas.md`. See `docs/spec/01-roadmap.md`.
+  by `data_scope`. Owner decisions: open questions 48–76; plan `docs/plans/L16-christmas.md`. New Year 2027 (28 Dec 2026 – 5 Jan 2027, Asia/Bangkok) is built the same way: epic L17 — wish stars flicked into constellation zones plus a midnight countdown, on the L16 engine; owner decisions: open questions 77–99; plan `docs/plans/L17-new-year.md`. See `docs/spec/01-roadmap.md`.
 - **Source of truth:** `docs/spec/` (start at `docs/spec/README.md`; mostly Thai). Unresolved gaps are tracked in `docs/spec/open-questions.md` — check it before implementing a ticket.
   Most-cited: `04-coordinates.md` (coord model), `05-privacy-db.md` (tables).
 - **Scope:** `docs/backlog.json` (stories + acceptance criteria), keys in `docs/backlog-keys.json`.

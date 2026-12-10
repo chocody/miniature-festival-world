@@ -29,6 +29,7 @@ export interface MockCreateOptions {
   readonly abort?: boolean; // simulate a network failure
   readonly moveLateralBy?: number; // 201 with the coord's lateralOffset moved (server collision), clamped to ±0.5
   readonly zoneId?: number; // zone of the created krathong, default 1
+  readonly headers?: Record<string, string>; // headers on a non-201 response (MFW-121: Retry-After)
 }
 
 /** Intercepts POST /api/creations only (GET falls through to the real server or an earlier route). */
@@ -46,7 +47,7 @@ export async function mockCreateCreation(
       requests.push({ url: request.url(), body });
       if (options.abort) return route.abort("failed");
       const status = options.status ?? HTTP_CREATED;
-      if (status !== HTTP_CREATED) return route.fulfill({ status, json: options.errorBody ?? {} });
+      if (status !== HTTP_CREATED) return route.fulfill({ status, json: options.errorBody ?? {}, headers: options.headers });
       const sent = body.coord as Record<string, unknown>;
       const lateral = Math.min(
         E2E_LATERAL_LIMIT,

@@ -1,3 +1,4 @@
+import type { EventSceneKind } from "@/config/events/eventWorld.config";
 import type { FlowState } from "@/core/flow";
 import {
   CUSTOMIZE_ROTATE_STEP_RADIANS,
@@ -77,8 +78,16 @@ export function capturesOnPointerDown(mode: InteractionMode): boolean {
   return mode !== "WORLD_EXPLORE";
 }
 
-export function isCameraLocked(mode: InteractionMode): boolean {
-  return mode === "RITUAL_RELEASE";
+/** MFW-103: the modes that lock the camera, per scene kind. The tree locks none (open question row 70). Frozen. */
+const CAMERA_LOCKED_MODES: Readonly<Record<EventSceneKind, readonly InteractionMode[]>> = Object.freeze({
+  RIVER: Object.freeze(["RITUAL_RELEASE"] as const),
+  TREE: Object.freeze([] as const),
+  // MFW-140: the New Year sky has no camera lock yet (its camera arrives with 17.10 / 17.12); the viewport does not call this.
+  SKY: Object.freeze([] as const),
+});
+
+export function isCameraLocked(mode: InteractionMode, scene: EventSceneKind = "RIVER"): boolean {
+  return CAMERA_LOCKED_MODES[scene].includes(mode);
 }
 
 export function getPinchZoomFactor(current: number, scale: number): number {

@@ -5,7 +5,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "rea
 import { InstancedMesh } from "three";
 import type { ScenePartSpec } from "@/config/scene.config";
 import type { InstanceTransform } from "@/core/world";
-import { applyEmissiveIntensity, createInstancedPartGeometry, createInstancedPartMaterial } from "./geometry";
+import {
+  applyEmissiveIntensity,
+  createInstancedPartGeometry,
+  createInstancedPartLambertMaterial,
+  createInstancedPartMaterial,
+  type InstancedPartMaterialKind,
+} from "./geometry";
 import { applyInstanceTransforms, partShadowProps } from "./instancing";
 
 export interface InstancedPartProps {
@@ -18,15 +24,20 @@ export interface InstancedPartProps {
   readonly emissiveIntensity?: number;
   /** The drawn mesh (MFW-70 sway writer; MFW-50 lantern flicker on the lamp heads). */
   readonly meshRef?: RefObject<InstancedMesh | null>;
+  /** MFW-105: the program of the part (default "standard"; "lambert" = the LOW ornament body program). */
+  readonly materialKind?: InstancedPartMaterialKind;
 }
 
 /** One draw call for every instance of a part; owns (and disposes) one geometry and one material. */
 export function InstancedPart(props: InstancedPartProps) {
-  const { name, part, transforms, shadows, onClick, emissiveIntensity } = props;
+  const { name, part, transforms, shadows, onClick, emissiveIntensity, materialKind = "standard" } = props;
   // Flatness is baked into the normals so every instanced part shares one shader program (MFW-47 perf).
   const flat = part.material.flatShading;
   const geometry = useMemo(() => createInstancedPartGeometry(part.geometry, flat), [part.geometry, flat]);
-  const material = useMemo(() => createInstancedPartMaterial(part.material), [part.material]);
+  const material = useMemo(
+    () => (materialKind === "lambert" ? createInstancedPartLambertMaterial(part.material) : createInstancedPartMaterial(part.material)),
+    [part.material, materialKind],
+  );
   const ownRef = useRef<InstancedMesh | null>(null);
   const meshRef = props.meshRef ?? ownRef;
   const invalidate = useThree((state) => state.invalidate);

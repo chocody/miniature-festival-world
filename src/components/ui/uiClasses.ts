@@ -38,4 +38,4 @@ export const UI_CLASSES = Object.freeze({
 export const PRIMARY_ACTION_PROPS = Object.freeze({ "data-ui-emphasis": "primary" } as const);
 
 /** Icon glyphs; always wrapped in <span aria-hidden="true"> with the copy as the button's aria-label. */
-export const UI_GLYPHS = Object.freeze({ close: "×", previous: "‹", next: "›" });
+export const UI_GLYPHS = Object.freeze({ close: "×", previous: "‹", next: "›", up: "▲", down: "▼" });

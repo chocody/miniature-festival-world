@@ -1,21 +1,22 @@
 import { io } from "next/cache";
 import { Suspense } from "react";
 import { ActiveEventView } from "@/components/ui/ActiveEventView";
-import { resolveServerActiveEvent } from "@/services/api/activeEvent";
+import { resolvePageActiveEvent, type PageSearchParams } from "@/services/api/activeEvent";
 
-const resolveNow = () => resolveServerActiveEvent(Date.now());
+const resolveNow = (query: Promise<PageSearchParams>) => resolvePageActiveEvent(Date.now(), query);
 
-/** Resolved per request on the server clock, never at build time (MFW-53). */
-async function ActiveEventEntry() {
+/** Resolved per request on the server clock, never at build time (MFW-53). The query is read only here (MFW-155). */
+async function ActiveEventEntry({ query }: { readonly query: Promise<PageSearchParams> }) {
   await io();
-  return <ActiveEventView resolution={resolveNow()} />;
+  const { resolution, chooser } = await resolveNow(query);
+  return <ActiveEventView resolution={resolution} chooser={chooser} />;
 }
 
-export default function Home() {
+export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="flex w-full flex-1 flex-col">
       <Suspense fallback={null}>
-        <ActiveEventEntry />
+        <ActiveEventEntry query={searchParams} />
       </Suspense>
     </main>
   );

@@ -9,6 +9,7 @@ export const SCENE_OBJECT_NAMES = Object.freeze({
   krathongPose: "scene-krathong-pose",
   krathongMarkCue: "scene-krathong-mark-cue",
   pierFocus: "scene-pier-focus",
+  customizeFocus: "scene-customize-focus", // MFW-154: the customizer hero framing (stretch origin)
   houseBodies: "scene-house-bodies",
   houseRoofs: "scene-house-roofs",
   treeTrunks: "scene-tree-trunks",
@@ -55,4 +56,9 @@ export const SCENE_OBJECT_NAMES = Object.freeze({
   // MFW-101 Christmas ornament models
   ornamentDesignBody: "ornament-design-body",
   ornamentFallback: "ornament-fallback",
+  // MFW-140 New Year star models
+  starDesignBody: "star-design-body",
+  starFallback: "star-fallback",
+  // MFW-149 New Year sculpture confetti (a generic pooled effect kind)
+  confetti: "scene-confetti",
 });

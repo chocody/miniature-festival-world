@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, MeshStandardMaterial, SphereGeometry } from "three";
+import { type BufferGeometry, MeshStandardMaterial, SphereGeometry } from "three";
 import { KRATHONG_MATTE_SURFACE } from "@/config/krathongModel.config";
 import { ORNAMENT_DESIGN_IDS, type OrnamentDesignId } from "@/config/ornamentDesigns.config";
 import {
@@ -9,7 +9,8 @@ import {
   ornamentFallbackColor,
   type OrnamentLod,
 } from "@/config/ornamentModels.config";
-import type { OrnamentDesignMeshData, OrnamentHookAnchor } from "@/core/customization/ornamentDesignGlb";
+import type { OrnamentHookAnchor } from "@/core/customization/ornamentDesignGlb";
+import { buildDesignGeometry } from "../designGeometry";
 import { loadOrnamentDesign, type OrnamentDesignLoad } from "./ornamentDesignLoader";
 
 /** A loaded owner-made ornament design at one LOD (MFW-101): GPU geometry owned by the assets, hook anchor from the GLB. */
@@ -44,21 +45,6 @@ export interface OrnamentAssets {
 export interface CreateOrnamentAssetsOptions {
   /** Default: the session-cached fetch loader (ornamentDesignLoader). Tests inject their own. */
   readonly loadDesign?: OrnamentDesignLoad;
-}
-
-const POSITION_ITEM_SIZE = 3;
-const COLOR_ITEM_SIZE = 4;
-const INDEX_ITEM_SIZE = 1;
-
-/** Design geometry from the parsed GLB (positions, normals, RGBA vertex colours, index); views, no copy. */
-function buildDesignGeometry(data: OrnamentDesignMeshData): BufferGeometry {
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(data.positions, POSITION_ITEM_SIZE));
-  geometry.setAttribute("normal", new BufferAttribute(data.normals, POSITION_ITEM_SIZE));
-  geometry.setAttribute("color", new BufferAttribute(data.colors, COLOR_ITEM_SIZE, true));
-  geometry.setIndex(new BufferAttribute(data.indices, INDEX_ITEM_SIZE));
-  geometry.computeBoundingSphere();
-  return geometry;
 }
 
 const lodKey = (design: string, lod: string) => `${design}@${lod}`;

@@ -1,15 +1,19 @@
 "use client";
 
 import type { FestivalEventId } from "@/config/events";
-import type { FlowEvent, FlowState } from "@/core/flow";
+import { ORNAMENT_DEFAULT_DESIGN } from "@/config/ornamentDesigns.config";
+import { EVENT_WORLDS } from "@/config/events/eventWorld.config";
+import { STAR_DEFAULT_DESIGN } from "@/config/starDesigns.config";
 import { getInteractionMode, type CustomizeViewControl } from "@/core/interaction";
+import { useBuilderStore } from "@/store/useBuilderStore";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
-import { isRitualBumped } from "@/core/ritual";
+import { isRitualBumped, type SkySlot, type TreeSlot } from "@/core/ritual";
 import { getReleaseCreation } from "@/services/api/releaseCreation";
 import { getZonePagination } from "@/services/api/zonePagination";
 import { installMyCreationsRecorder } from "@/services/auth/myCreationsVault";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { ChristmasOrnamentInspectOverlay, useChristmasOrnamentInspect } from "./ChristmasOrnamentInspect";
 import { CustomizerPanel } from "./CustomizerPanel";
 import { EventCopyProvider } from "./EventCopyContext";
 import { DayNightSwitch } from "./DayNightSwitch";
@@ -20,6 +24,7 @@ import { RitualReleasePanel } from "./RitualReleasePanel";
 import { OverlaySlot, STAGE_LAYOUT_CLASSES } from "./StageLayout";
 import { WishModal } from "./WishModal";
 import { SkyLaunchSwitch } from "./SkyLaunchSwitch";
+import { StartCreateButton } from "./StartCreateButton";
 import { WorldRotateButton } from "./WorldRotateButton";
 import { ZoneNavigator } from "./ZoneNavigator";
 
@@ -27,18 +32,23 @@ import { ZoneNavigator } from "./ZoneNavigator";
 const SceneViewport = lazy(() =>
   import("@/components/canvas3d").then((m) => ({ default: m.SceneViewport })),
 );
-
-/** Event that advances each placeholder step; the terminal step has none. */
-const NEXT_EVENT: Partial<Record<FlowState, FlowEvent>> = {
-  CUSTOMIZE_OBJECT: { type: "FINISH_CUSTOMIZE" },
-};
+/** MFW-100: the Christmas tree scene is its own async chunk; it never fetches the river chunk above. */
+const ChristmasSceneViewport = lazy(() =>
+  import("@/components/canvas3d/christmas/ChristmasSceneViewport").then((m) => ({ default: m.ChristmasSceneViewport })),
+);
+/** MFW-140: the New Year night stage (a hero-only shell until 17.10) is its own async chunk; it never fetches the river or tree chunks. */
+const NewYearSceneViewport = lazy(() =>
+  import("@/components/canvas3d/newYear/NewYearSceneViewport").then((m) => ({ default: m.NewYearSceneViewport })),
+);
 
 /** Renders the current step of the user flow from useUIStore. */
 export interface FlowRootProps {
   readonly eventId: FestivalEventId;
+  /** Server-rendered owner-only preview chooser (MFW-155), shown in the HUD corner column; absent on production. */
+  readonly chooser?: ReactNode;
 }
 
-export function FlowRoot({ eventId }: FlowRootProps) {
+export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
   const flowState = useUIStore((s) => s.flowState);
   const dispatch = useUIStore((s) => s.dispatch);
   const qualityTier = useDeviceStore((s) => s.qualityTier);
@@ -50,11 +60,22 @@ export function FlowRoot({ eventId }: FlowRootProps) {
   const ritual = useUIStore((s) => s.ritual);
   const ritualPhase = ritual.phase;
   const viewControlRef = useRef<CustomizeViewControl | null>(null);
+  /** MFW-107: the Christmas hang ghost (written by the tree scene, read by the hang button); never stored or persisted. */
+  const hangGhostRef = useRef<TreeSlot | null>(null);
+  const [hangGhostReady, setHangGhostReady] = useState(false);
+  /** MFW-141: the New Year send ghost (written by the sky scene, read by the ส่งดาว button); never stored or persisted. */
+  const sendGhostRef = useRef<SkySlot | null>(null);
+  const [sendGhostReady, setSendGhostReady] = useState(false);
+  const ornamentDesign = useBuilderStore((s) => s.ornamentAppearance?.design ?? ORNAMENT_DEFAULT_DESIGN);
+  const starDesign = useBuilderStore((s) => s.starAppearance?.design ?? STAR_DEFAULT_DESIGN);
+  const world = EVENT_WORLDS[eventId];
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
   const show3D = profiled && webglAvailable;
-  const noScene = profiled && !webglAvailable; // MFW-71: the stage shows a notice and the overlays stay away
-  const nextEvent = NEXT_EVENT[flowState];
+  // MFW-71: the stage shows a notice; MFW-154: the flow overlays (start button, customizer, wish, ritual) still work over it.
+  const noScene = profiled && !webglAvailable;
   const interactionMode = getInteractionMode(flowState);
+  // MFW-112: ornament taps inspect only in WORLD_EXPLORE; in CUSTOMIZE / RITUAL_RELEASE (hang mode, 16.21) the scene prop is undefined.
+  const ornamentInspect = useChristmasOrnamentInspect(EVENT_WORLDS[eventId].scene === "TREE" && interactionMode === "WORLD_EXPLORE");
 
   // Binds the server-resolved event to the session (MFW-53); declared first so later effects see it.
   useEffect(() => enterActiveEvent(eventId), [enterActiveEvent, eventId]);
@@ -67,8 +88,10 @@ export function FlowRoot({ eventId }: FlowRootProps) {
     if (flowState === "RITUAL_RELEASE" && ritualPhase === "RELEASED") dispatch({ type: "FINISH_RITUAL" });
   }, [flowState, ritualPhase, dispatch]);
 
-  // The world loads once when the ritual starts and is not re-entered on FINISH_RITUAL.
-  const inWorld = flowState === "RITUAL_RELEASE" || flowState === "SHARED_WORLD_EXPLORE";
+  // MFW-154: the world loads on landing and stays loaded while customizing (the hero view keeps the stretch the visitor
+  // was on); it is left in WRITE_WISH (the scene is unmounted there) so the ritual enters a fresh world exactly as before,
+  // and it is not re-entered on FINISH_RITUAL.
+  const inWorld = flowState !== "WRITE_WISH";
   useEffect(() => {
     if (!inWorld) return;
     const pagination = getZonePagination();
@@ -76,15 +99,39 @@ export function FlowRoot({ eventId }: FlowRootProps) {
     return () => pagination.leaveWorld();
   }, [inWorld, eventId]);
 
-  const overlays = (
+  // MFW-154 focus management: the customizer panel takes focus after START_CREATE, the start button after CANCEL_CREATE / VISIT_WORLD (MFW-113).
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const pendingFocusRef = useRef<"customizer" | "start" | null>(null);
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (target === null) return;
+    pendingFocusRef.current = null;
+    const selector = target === "customizer" ? '[data-testid="customizer-panel"]' : '[data-testid="start-create"]';
+    overlayRef.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  }, [flowState]);
+  const startCreate = () => {
+    pendingFocusRef.current = "customizer";
+    dispatch({ type: "START_CREATE" });
+  };
+  const cancelCreate = () => {
+    pendingFocusRef.current = "start";
+    dispatch({ type: "CANCEL_CREATE" });
+  };
+  const visitWorld = () => {
+    pendingFocusRef.current = "start";
+    dispatch({ type: "VISIT_WORLD" });
+  };
+
+  const hud = (
     <>
       {/* HUD column top-left (MFW-74): Find My, day/night toggle, rotate, sky launch switch (3D world view only). */}
       {interactionMode !== null && (
         <OverlaySlot slot="corner">
           {flowState === "SHARED_WORLD_EXPLORE" && <MyCreationsDrawer />}
-          <DayNightSwitch />
-          {flowState === "SHARED_WORLD_EXPLORE" && show3D && <WorldRotateButton onRotate={requestViewRotate} />}
+          {!world.nightOnly && <DayNightSwitch />}
+          {flowState === "SHARED_WORLD_EXPLORE" && show3D && world.cameraOrbit && <WorldRotateButton onRotate={requestViewRotate} />}
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && <SkyLaunchSwitch />}
+          {chooser}
         </OverlaySlot>
       )}
       {flowState === "SHARED_WORLD_EXPLORE" && (
@@ -92,27 +139,42 @@ export function FlowRoot({ eventId }: FlowRootProps) {
           <ZoneNavigator />
         </OverlaySlot>
       )}
-      {flowState === "CUSTOMIZE_OBJECT" ? (
-        <CustomizerPanel
-          eventId={eventId}
-          onDone={() => dispatch({ type: "FINISH_CUSTOMIZE" })}
-          viewControlRef={show3D ? viewControlRef : null}
-        />
-      ) : flowState === "WRITE_WISH" ? (
-        <OverlaySlot slot="dialog">
-          <WishModal onSubmitted={() => dispatch({ type: "SUBMIT_WISH" })} />
-        </OverlaySlot>
-      ) : flowState === "RITUAL_RELEASE" ? (
-        <OverlaySlot slot="panel">
-          <RitualReleasePanel animateInScene={show3D} />
-        </OverlaySlot>
-      ) : (
-        <OverlaySlot slot="panel">
-          <FlowStepPlaceholder step={flowState} onNext={nextEvent ? () => dispatch(nextEvent) : undefined} />
-        </OverlaySlot>
-      )}
     </>
   );
+
+  const flowOverlays =
+    flowState === "CUSTOMIZE_OBJECT" ? (
+      <CustomizerPanel
+        eventId={eventId}
+        onDone={() => dispatch({ type: "FINISH_CUSTOMIZE" })}
+        onCancel={cancelCreate}
+        onVisit={visitWorld}
+        viewControlRef={show3D ? viewControlRef : null}
+      />
+    ) : flowState === "WRITE_WISH" ? (
+      <OverlaySlot slot="dialog">
+        <WishModal onSubmitted={() => dispatch({ type: "SUBMIT_WISH" })} />
+      </OverlaySlot>
+    ) : flowState === "RITUAL_RELEASE" ? (
+      <OverlaySlot slot="panel">
+        <RitualReleasePanel
+          animateInScene={show3D}
+          getHangCandidate={EVENT_WORLDS[eventId].scene === "TREE" && show3D ? () => hangGhostRef.current : undefined}
+          hangCandidateReady={hangGhostReady}
+          getSendCandidate={world.scene === "SKY" && show3D ? () => sendGhostRef.current : undefined}
+          sendCandidateReady={sendGhostReady}
+        />
+      </OverlaySlot>
+    ) : (
+      <OverlaySlot slot="panel">
+        {/* MFW-154 landing: the world hint would be wrong without a scene, so no WebGL shows only the button. */}
+        {noScene ? (
+          <StartCreateButton onPress={startCreate} />
+        ) : (
+          <FlowStepPlaceholder step={flowState} action={<StartCreateButton onPress={startCreate} />} />
+        )}
+      </OverlaySlot>
+    );
 
   return (
     <EventCopyProvider eventId={eventId}>
@@ -132,21 +194,61 @@ export function FlowRoot({ eventId }: FlowRootProps) {
         <div data-testid="stage-layer" className={STAGE_LAYOUT_CLASSES.stage}>
           {show3D && interactionMode !== null && (
             <Suspense fallback={null}>
-              <SceneViewport
-                mode={interactionMode}
-                viewControlRef={viewControlRef}
-                onReleaseDrop={
-                  interactionMode === "RITUAL_RELEASE"
-                    ? (candidate) => void getReleaseCreation().release({ kind: "drop", candidate })
-                    : undefined
-                }
-              />
+              {world.scene === "TREE" ? (
+                <ChristmasSceneViewport
+                  mode={interactionMode}
+                  viewControlRef={viewControlRef}
+                  heroDesign={ornamentDesign}
+                  hangGhostRef={hangGhostRef}
+                  onHangGhostReady={setHangGhostReady}
+                  onHang={
+                    interactionMode === "RITUAL_RELEASE"
+                      ? (slot) => void getReleaseCreation().release({ kind: "hang", candidate: slot })
+                      : undefined
+                  }
+                  ornamentInspect={ornamentInspect.scene}
+                />
+              ) : world.scene === "SKY" ? (
+                <NewYearSceneViewport
+                  mode={interactionMode}
+                  viewControlRef={viewControlRef}
+                  heroDesign={starDesign}
+                  sendGhostRef={sendGhostRef}
+                  onSendGhostReady={setSendGhostReady}
+                  onSend={
+                    interactionMode === "RITUAL_RELEASE"
+                      ? (slot) => void getReleaseCreation().release({ kind: "send", candidate: slot })
+                      : undefined
+                  }
+                />
+              ) : (
+                <SceneViewport
+                  mode={interactionMode}
+                  startFramedOnPier={flowState === "SHARED_WORLD_EXPLORE"}
+                  viewControlRef={viewControlRef}
+                  onReleaseDrop={
+                    interactionMode === "RITUAL_RELEASE"
+                      ? (candidate) => void getReleaseCreation().release({ kind: "drop", candidate })
+                      : undefined
+                  }
+                />
+              )}
             </Suspense>
           )}
           {noScene && <NoWebglNotice />}
         </div>
-        <div data-testid="overlay-layer" className={STAGE_LAYOUT_CLASSES.overlay}>
-          {profiled && !noScene && overlays}
+        <div ref={overlayRef} data-testid="overlay-layer" className={STAGE_LAYOUT_CLASSES.overlay}>
+          {/* Without WebGL the flow works over the notice; the HUD stays hidden (nothing to navigate). */}
+          {profiled && (noScene ? flowOverlays : <>{hud}{flowOverlays}</>)}
+          {show3D && ornamentInspect.tapped !== null && (
+            <ChristmasOrnamentInspectOverlay
+              eventId={eventId}
+              tapped={ornamentInspect.tapped}
+              bubbleRef={ornamentInspect.bubbleRef}
+              onClose={ornamentInspect.close}
+              onBubbleChange={ornamentInspect.reportBubble}
+            />
+          )}
         </div>
       </div>
     </EventCopyProvider>

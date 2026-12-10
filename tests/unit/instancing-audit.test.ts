@@ -202,6 +202,9 @@ describe("instancing audit (backlog 8.2)", () => {
       ["src/components/canvas3d/foliageSway.ts", ["writeFoliageSwayAndShake", "writeFoliageSway"]],
       ["src/core/effects/sceneNudges.ts", ["findNudgeEntry", "releaseExpiredNudges", "startNudge", "nudgeDurationMs", "retriggerGlow"]],
       ["src/components/canvas3d/villagerMeshes.ts", ["writeVillagerInstances"]],
+      // MFW-114: the effect frame step (SceneEffects' frame callback body, also the plaza tick) and the plaza pine shake.
+      ["src/components/canvas3d/effects/SceneEffects.tsx", ["stepSceneEffects"]],
+      ["src/components/canvas3d/christmas/plazaTaps.ts", ["writePineShake"]],
     ];
     const curves = read("src/core/effects/reactionCurves.ts");
     const curveNames = [...curves.matchAll(/export function (\w+)\(/g)].map((m) => m[1]).filter((n) => n !== "fireworkDirectionsInto" && !n.startsWith("create"));
@@ -233,6 +236,14 @@ describe("instancing audit (backlog 8.2)", () => {
       expect(source, file).not.toMatch(TEXTURE_API);
       expect(source, file).not.toMatch(CONSOLE);
     }
+    // MFW-114: the plaza taps ride TreeCameraRig's frame (no frame callback of their own) and create no three resource.
+    for (const file of ["src/components/canvas3d/christmas/ChristmasVillageTaps.tsx", "src/components/canvas3d/christmas/plazaTaps.ts"]) {
+      const source = read(file);
+      expect(source, file).not.toMatch(/useFrame/);
+      expect(source, file).not.toMatch(NEW_RESOURCE);
+      expect(source, file).not.toMatch(TEXTURE_API);
+      expect(source, file).not.toMatch(CONSOLE);
+    }
   });
 
   it("IA3: the MFW-72 smoke and falling-leaf writers allocate nothing", () => {
@@ -246,5 +257,33 @@ describe("instancing audit (backlog 8.2)", () => {
       expect(functionSource(curves, name), name).not.toMatch(ALLOCATION);
     }
     expect(curves).not.toMatch(/buildHouseSmokeOrigins|buildTreeLeafAnchors/); // anchors are built once, outside the curves
+  });
+
+  it("IA-SNOW: the MFW-123 snow writers allocate nothing and the component has no useFrame", () => {
+    const frame = functionSource(read("src/core/world/snowfall.ts"), "snowFlakeFrameInto");
+    const writer = functionSource(read("src/components/canvas3d/christmas/christmasSnowMeshes.ts"), "writeSnowInstances");
+    for (const body of [frame, writer]) {
+      expect(body).not.toMatch(ALLOCATION);
+      expect(body).not.toMatch(RANGE_ALLOCATION);
+    }
+    expect(read("src/components/canvas3d/christmas/ChristmasSnow.tsx")).not.toContain("useFrame(");
+  });
+
+  it("IA-NY: the MFW-149 plaza fx writers allocate nothing; NewYearPlazaFx has no frame callback and creates no three resource", () => {
+    const writers: [string, string][] = [
+      ["src/components/canvas3d/effects/effectMeshes.ts", "writeConfettiInstances"],
+      ["src/core/effects/confettiCurves.ts", "writeConfettiPieceAt"],
+      ["src/components/canvas3d/newYear/newYearPlazaFx.ts", "writeSculptureGlow"],
+    ];
+    for (const [file, name] of writers) {
+      const body = functionSource(read(file), name);
+      expect(body, name).not.toMatch(ALLOCATION);
+      expect(body, name).not.toMatch(RANGE_ALLOCATION);
+    }
+    const source = read("src/components/canvas3d/newYear/NewYearPlazaFx.tsx");
+    expect(source).not.toMatch(/useFrame/);
+    expect(source).not.toMatch(NEW_RESOURCE);
+    expect(source).not.toMatch(TEXTURE_API);
+    expect(source).not.toMatch(CONSOLE);
   });
 });

@@ -1838,6 +1838,75 @@
           "blockedBy": [
             "16.15"
           ]
+        },
+        {
+          "id": "16.39",
+          "summary": "Festival chooser on preview and staging deployments",
+          "goal": "Owner (2026-11-28): see the Christmas work before launch on preview links — \"ตอนนี้มี option ให้เลือกเทศกาลได้แต่ตอนเปิดใช้งานจริง ต้องเซ็ตเป็นแค่คริสมาส\"; chooser only outside production (owner choice: เฉพาะ preview/staging).",
+          "ac": [
+            "Outside production (VERCEL_ENV is not production, incl. local dev and e2e) the server resolves `?event=<id>` per request in page.tsx (precedence: query > MFW_ACTIVE_EVENT_OVERRIDE > date rules; unknown or disabled ids fail closed to the calm no-event screen) and the page shows a small DRAFT festival chooser listing the events that have a scene (Loy Krathong, Christmas; New Year joins when 17.2 enables it) which reloads with `?event=`; in production the query is ignored, no chooser is rendered or shipped in the production client bundle path, and production keeps the date rules (Christmas only 20–26 Dec 2026 after 16.30); never NEXT_PUBLIC",
+            "Unit and boundary tests in the active-event-boundary pattern: production ignores the query and renders no chooser; preview honours it; unknown ids fail closed; the chooser is keyboard-accessible with ≥ 44 px targets and does not overlap the HUD at 360×640 / 390×844 / 1440×900; e2e in the Loy project opens `?event=christmas` and sees data-active-event=\"christmas\"; docs/ci.md or docs/cloud.md says how the owner opens a preview link per festival"
+          ],
+          "labels": [
+            "christmas",
+            "infra",
+            "ui"
+          ],
+          "blockedBy": [
+            "16.2"
+          ]
+        },
+        {
+          "id": "16.40",
+          "summary": "Preview chooser: hanging works for the chosen festival off production",
+          "goal": "Owner (2026-12-10, screen recording): on a preview link with ?event=christmas every hang fails with \"ช่วงเวลาแขวนของประดับของเทศกาลนี้ปิดแล้ว\" because POST /api/creations still resolves the active event without the chooser (Loy Krathong).",
+          "ac": [
+            "Outside production POST /api/creations accepts any event the preview chooser offers (enabled after resolving the flags for non-production) in addition to the server's active event; production is unchanged (only the server's active event, the query and env override ignored); unknown or disabled events still get 409 event_closed",
+            "Unit tests: preview accepts christmas and new_year while the code constant is loy_krathong; production still rejects them; a disabled event is rejected on preview; e2e in the christmas project hangs an ornament successfully"
+          ],
+          "labels": [
+            "christmas",
+            "infra",
+            "bug"
+          ],
+          "blockedBy": [
+            "16.39"
+          ]
+        },
+        {
+          "id": "16.41",
+          "summary": "Snow keeps falling while hanging an ornament",
+          "goal": "Owner (2026-12-10): the snow freezes and only moves while the ornament ghost is dragged — the snowfall's idle redraw runs only in the world view.",
+          "ac": [
+            "The snowfall's idle redraw runs in hang mode (RITUAL_RELEASE) as well as the world view, still none in CUSTOMIZE, on LOW or under reduced motion",
+            "Unit test for the hang-mode branch; the existing gates stay covered"
+          ],
+          "labels": [
+            "christmas",
+            "3d",
+            "perf",
+            "bug"
+          ],
+          "blockedBy": [
+            "16.37"
+          ]
+        },
+        {
+          "id": "16.42",
+          "summary": "A busier winter village: more houses around the plaza",
+          "goal": "Owner feedback (2026-12-10): \"มันโล่งๆไปหน่อย หมู่บ้านก็น้อยอยากให้มีบ้านรอบๆเยอะกว่านี้\".",
+          "ac": [
+            "An outer ring of houses and pines is added around the existing village (reused parts, instanced, no new draw call per house); no footprint overlaps, nothing covers the tree in the default views, within updated CHRISTMAS_VILLAGE_RENDER_BUDGETS",
+            "Layout and budget tests updated; screenshots phone and desktop"
+          ],
+          "labels": [
+            "christmas",
+            "3d",
+            "owner-review"
+          ],
+          "blockedBy": [
+            "16.19"
+          ]
         }
       ]
     },
@@ -2350,6 +2419,34 @@
             "16.30",
             "16.36",
             "17.26"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "L18",
+      "summary": "Loop 18 — Owner Review 5: Land in the World, Create on Demand",
+      "description": "Owner request 2026-11-28: the default page should be the village and the river, as it looks after a release; the krathong picker appears only when the visitor presses the ลอยกระทง button. Today the app opens straight on the customize screen (flow state CUSTOMIZE_OBJECT). The same flow serves Christmas and New Year later (the button copy comes from the per-event copy table), so 16.27 (visit the tree without hanging) is covered by this card's landing for every event.",
+      "labels": [
+        "loop-18",
+        "loy-krathong",
+        "owner-review",
+        "phase1"
+      ],
+      "stories": [
+        {
+          "id": "18.1",
+          "summary": "Land in the world; the ลอยกระทง button opens the customizer",
+          "goal": "Owner (2026-11-28): \"กดปุ่มลอยกระทงถึงจะให้เลือกกระทง หน้า default ควรเป็นหมู่บ้านและแม่น้ำเหมือนตอนเราปล่อยแล้ว\".",
+          "ac": [
+            "The flow starts in the shared world: INITIAL_FLOW is SHARED_WORLD_EXPLORE, the world loads on entry (the newest zone, as after a release) and the village and river are the first thing a visitor sees; a new event START_CREATE (SHARED_WORLD_EXPLORE → CUSTOMIZE_OBJECT) is fired by a primary button whose label comes from the per-event copy table (Loy: ลอยกระทง; other events get their own label there); customize → wish → release behave exactly as today and the release ends back in the shared world; the krathong picker, the hero krathong and the design bar are not shown on the landing view; a DRAFT way back from the customizer to the world without releasing (CANCEL_CREATE, a close control) so a visitor who pressed the button is never stuck",
+            "The landing view keeps the HUD (Find My, day/night, rotate, sky launch switch, zone navigator) and the empty-ground tap; the camera on landing is the same framing as after a release (no customizer hero zoom) and the customizer's camera hand-over is smooth (instant under reduced motion); the button is at least 44 px, does not overlap the HUD or the river's tap area at 360×640, 390×844 and 1440×900; with no WebGL the stage shows the Thai notice and the button still opens the flow; a world with no creations (no Supabase env) still renders the village and river",
+            "Unit tests for the flow state machine (initial state, START_CREATE, CANCEL_CREATE, release back to the world), FlowRoot (the picker only after the button) and the e2e specs that assumed the customizer first (customizer, flow, ritual, find-my and others) are updated to press the button first — no assertion weakened beyond the starting step; screenshots of the landing and of the customizer after the button, DAY and NIGHT, phone and desktop"
+          ],
+          "labels": [
+            "loy-krathong",
+            "ui",
+            "flow"
           ]
         }
       ]

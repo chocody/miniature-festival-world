@@ -43,6 +43,7 @@ function harness(overrides: ReleaseCreationDeps = {}, patch: (b: CreateCreationR
     getOwnerToken: () => OWNER_TOKEN_FIXTURE,
     now: () => clock.shift() ?? 9_999,
     loadZone: vi.fn(async () => "loaded"),
+    noteOwnSave: vi.fn(),
     ...overrides,
   };
   return { releaser: createReleaseCreation(deps), submit, bodies, deps };
@@ -266,5 +267,28 @@ describe("release", () => {
 
     useUIStore.setState({ flowState: "WRITE_WISH" });
     expect(await harness().releaser.release(PIER)).toBe("ignored");
+  });
+});
+
+describe("rate limit (MFW-121)", () => {
+  it("RL-S1..S3 keeps the wish, waits out Retry-After, then saves", async () => {
+    let t = 10_000;
+    const { releaser, submit, deps } = harness({ now: () => t });
+    submit.mockResolvedValueOnce({ ok: false, reason: "rate_limited", moderationBody: null, retryAfterSeconds: 4 });
+    expect(await releaser.release(PIER)).toBe("failed");
+    const r = useUIStore.getState().ritual;
+    expect(r.error).toEqual({ kind: "rate_limited" });
+    expect(r.retryAtMs).toBe(14_000);
+    expect(useBuilderStore.getState().wish).not.toBeNull();
+
+    t = 13_999;
+    expect(await releaser.release(PIER)).toBe("ignored");
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(useUIStore.getState().ritual.phase).toBe("IDLE");
+
+    t = 14_000;
+    expect(await releaser.release(PIER)).toBe("saved");
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(deps.submit).toBe(submit);
   });
 });

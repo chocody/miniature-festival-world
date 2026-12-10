@@ -1,5 +1,6 @@
 import type { FestivalEventId } from "@/config/events/types";
 import { FESTIVAL_EVENT_IDS } from "@/config/events/types";
+import { eventZoneTopology } from "@/config/events/eventWorld.config";
 import { WORLD_INITIAL_ZONE_POLICY, ZONE_ID_MIN, type InitialZonePolicy } from "@/config/world.config";
 import {
   LINEAR_ZONE_ANCHOR,
@@ -27,8 +28,11 @@ export interface ZonePaginationOptions {
   readonly fetch?: typeof fetch;
   readonly store?: WorldStoreLike; // default useWorldStore
   readonly initialZonePolicy?: InitialZonePolicy; // default WORLD_INITIAL_ZONE_POLICY
-  /** MFW-99: default "ring" (Loy endless river). "linear": tree bands, band = zone id, no wrap. */
-  readonly topology?: ZoneTopology;
+  /**
+   * MFW-99: default "ring" (Loy endless river). "linear": tree bands, band = zone id, no wrap. MFW-100: a function resolves the
+   * topology per world session in enterWorld (an unknown result → "invalid", store untouched).
+   */
+  readonly topology?: ZoneTopology | ((eventId: FestivalEventId) => ZoneTopology);
 }
 
 export type TravelDirection = -1 | 1;
@@ -51,9 +55,19 @@ export interface ZonePagination {
   registerTravelDriver(driver: (delta: TravelDirection) => void): () => void;
   /** MFW-58: stretches on each side whose zones stay loaded (ZONE_STREAM_LOAD_RADIUS while the scene is mounted, else 0). Safe integer ≥ 0, else ignored. */
   setStreamRadius(radius: number): void;
+  /**
+   * MFW-109: this device's save landed on `zoneId` of `eventId`. "linear" only: zoneCount rises to at least zoneId now, and no
+   * directory reply of this world session lowers it below that band (enterWorld / leaveWorld end the session). The stream is synced.
+   * A no-op for "ring", for another event than the store's, before enterWorld, or for an invalid zone id.
+   */
+  noteOwnSave(eventId: FestivalEventId, zoneId: number): void;
 }
 
 type StreamedZones = Readonly<Record<number, readonly PublicCreation[]>>;
+
+function isZoneTopology(value: unknown): value is ZoneTopology {
+  return typeof value === "string" && (ZONE_TOPOLOGIES as readonly string[]).includes(value);
+}
 
 function withoutZone(map: StreamedZones, zoneId: number): StreamedZones {
   if (!(zoneId in map)) return map;
@@ -69,9 +83,11 @@ function withZone(map: StreamedZones, zoneId: number, items: readonly PublicCrea
 export function createZonePagination(options: ZonePaginationOptions = {}): ZonePagination {
   const store: WorldStoreLike = options.store ?? useWorldStore;
   const policy = options.initialZonePolicy ?? WORLD_INITIAL_ZONE_POLICY;
-  const topology: ZoneTopology = options.topology ?? "ring";
-  if (!(ZONE_TOPOLOGIES as readonly string[]).includes(topology)) throw new RangeError("unknown zone topology");
-  const linear = topology === "linear";
+  const topologyOption = options.topology ?? "ring";
+  const resolveTopology = typeof topologyOption === "function" ? topologyOption : null;
+  if (resolveTopology === null && !isZoneTopology(topologyOption)) throw new RangeError("unknown zone topology");
+  /** The topology of the current world session (fixed for a string option; resolved per enterWorld for a function). */
+  let linear = topologyOption === "linear";
   const fetchImpl = options.fetch;
   let generation = 0;
   let controller: AbortController | null = null;
@@ -82,6 +98,12 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
   let streamRadius = 0;
   let travelDriver: ((delta: TravelDirection) => void) | null = null;
   let directoryController: AbortController | null = null;
+  /** MFW-109: the highest band this device saved in the current world session ("linear" only). */
+  let ownZoneFloor = ZONE_ID_MIN;
+
+  function withOwnFloor(count: number): number {
+    return linear ? Math.max(count, ownZoneFloor) : count;
+  }
 
   function abortStreams(): void {
     for (const c of streams.values()) c.abort();
@@ -190,7 +212,7 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
       store.setState({ zoneStatus: "error" });
       return "failed";
     }
-    const knownCount = dir !== null && dir.ok ? dir.zoneCount : (s.zoneCount ?? ZONE_ID_MIN);
+    const knownCount = withOwnFloor(dir !== null && dir.ok ? dir.zoneCount : (s.zoneCount ?? ZONE_ID_MIN));
     const zoneCount = Math.max(knownCount, zone.items.length > 0 ? zoneId : ZONE_ID_MIN);
     store.setState({
       zoneItems: zone.items,
@@ -204,9 +226,15 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
 
   async function enterWorld(eventId: FestivalEventId): Promise<ZoneLoadOutcome> {
     if (!(FESTIVAL_EVENT_IDS as readonly string[]).includes(eventId)) return "invalid";
+    if (resolveTopology !== null) {
+      const resolved: unknown = resolveTopology(eventId);
+      if (!isZoneTopology(resolved)) return "invalid";
+      linear = resolved === "linear";
+    }
     const { gen, signal } = begin();
     abortStreams();
     mainZoneInFlight = null;
+    ownZoneFloor = ZONE_ID_MIN;
     store.setState({
       eventId,
       zoneCount: null,
@@ -224,7 +252,7 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
       store.setState({ zoneStatus: "error" });
       return "failed";
     }
-    store.setState({ zoneCount: dir.zoneCount });
+    store.setState({ zoneCount: withOwnFloor(dir.zoneCount) });
     return loadZoneInternal(pickInitialZoneId(dir.zoneCount, policy), false);
   }
 
@@ -237,15 +265,17 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
       if (directoryController !== c) return;
       directoryController = null;
       const s = store.getState();
-      if (!dir.ok || s.eventId !== eventId || s.currentZoneId === null || dir.zoneCount === s.zoneCount) return;
+      if (!dir.ok || s.eventId !== eventId || s.currentZoneId === null) return;
+      const next = withOwnFloor(dir.zoneCount);
+      if (next === s.zoneCount) return;
       if (linear) {
-        store.setState({ zoneCount: dir.zoneCount }); // the band and its identity anchor never move
+        store.setState({ zoneCount: next }); // the band and its identity anchor never move
         syncStream();
         return;
       }
       // The zone under the camera never changes: the anchor moves to the current stretch with the new count.
       store.setState({
-        zoneCount: dir.zoneCount,
+        zoneCount: next,
         stretchAnchor: Object.freeze({ stretchIndex: s.currentStretchIndex, zoneId: s.currentZoneId }),
       });
       syncStream();
@@ -287,6 +317,7 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
       controller = null;
       abortStreams();
       mainZoneInFlight = null;
+      ownZoneFloor = ZONE_ID_MIN;
       generation += 1;
       store.setState({ ...INITIAL_WORLD_STATE });
     },
@@ -316,6 +347,15 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
       streamRadius = radius;
       syncStream();
     },
+    noteOwnSave(eventId, zoneId) {
+      if (!linear || !isClientZoneId(zoneId) || store.getState().eventId !== eventId) return;
+      ownZoneFloor = Math.max(ownZoneFloor, zoneId);
+      const s = store.getState();
+      if (s.zoneCount !== null && ownZoneFloor > s.zoneCount) {
+        store.setState({ zoneCount: ownZoneFloor });
+        syncStream();
+      }
+    },
   };
 }
 
@@ -323,7 +363,7 @@ let singleton: ZonePagination | null = null;
 
 /** App singleton (useWorldStore + global fetch), created on first call. */
 export function getZonePagination(): ZonePagination {
-  singleton ??= createZonePagination();
+  singleton ??= createZonePagination({ topology: eventZoneTopology }); // MFW-100: per-event topology (EVENT_WORLDS)
   return singleton;
 }
 
