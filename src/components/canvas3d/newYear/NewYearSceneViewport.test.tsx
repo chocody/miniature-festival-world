@@ -81,7 +81,7 @@ vi.mock("./newYearEnvironmentMeshes", async (importOriginal) => {
     createNewYearEnvironmentAssets: (...args: Parameters<typeof actual.createNewYearEnvironmentAssets>) => {
       const a = actual.createNewYearEnvironmentAssets(...args);
       // The jsdom markup writes `<primitive object>` as String(object): name each mesh so a test can find its primitive.
-      for (const o of [a.ground, a.ringPath, a.plinth, a.sculpture, a.skyGradient, a.backgroundStars]) o.toString = () => o.name;
+      for (const o of [a.ground, a.ringPath, a.sculpture, a.skyGradient, a.backgroundStars]) o.toString = () => o.name;
       env.assets.push(a);
       return a;
     },
@@ -194,13 +194,13 @@ describe("NewYearSceneViewport (MFW-140)", () => {
     for (const spy of envSpies) expect(spy).toHaveBeenCalledTimes(1);
   });
 
-  it("NV6 the 6 environment primitives render in all three modes; the hero only in CUSTOMIZE", () => {
+  it("NV6 the 5 environment primitives render in all three modes; the hero only in CUSTOMIZE", () => {
     const { container, rerender } = render(<NewYearSceneViewport mode="CUSTOMIZE" />);
-    expect(envCount(container)).toBe(6);
+    expect(envCount(container)).toBe(5);
     expect(container.querySelectorAll(HERO)).toHaveLength(1);
     for (const mode of ["WORLD_EXPLORE", "RITUAL_RELEASE"] as const) {
       rerender(<NewYearSceneViewport mode={mode} />);
-      expect(envCount(container), mode).toBe(6);
+      expect(envCount(container), mode).toBe(5);
       expect(container.querySelectorAll(HERO), mode).toHaveLength(0);
     }
     expect(env.assets).toHaveLength(1);

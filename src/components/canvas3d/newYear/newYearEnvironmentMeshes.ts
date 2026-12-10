@@ -18,36 +18,34 @@ import {
   NEW_YEAR_PALETTE,
   NEW_YEAR_PLAZA,
   NEW_YEAR_PLAZA_MATERIAL,
-  NEW_YEAR_PLINTH_MATERIAL,
   NEW_YEAR_RING_PATH_MATERIAL,
   NEW_YEAR_SKY_GRADIENT_MATERIAL,
 } from "@/config/events/newYear.look.config";
-import { NEW_YEAR_SCULPTURE, NEW_YEAR_SKY_BACKDROP } from "@/config/events/newYear.scene.config";
+import { NEW_YEAR_SCULPTURE, NEW_YEAR_SCULPTURE_SKY, NEW_YEAR_SKY_BACKDROP, sculptureSkyPoint } from "@/config/events/newYear.scene.config";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { NEW_YEAR_ENVIRONMENT_TIERS, type RenderTier } from "@/config/performance.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
-import { segmentDigitLayout, segmentTextWidth } from "@/core/world/segmentDigits";
+import { segmentDigitLayout } from "@/core/world/segmentDigits";
 import { skyBackdropStarPoints, type SkyBackdropLayout } from "@/core/world/skyBackdrop";
 import { createMatteMaterial, createPartGeometry } from "../geometry";
 import { NEW_YEAR_SCENE_OBJECT_NAMES } from "./newYearSceneNames";
 
 /*
  * MFW-135: the static New Year scene shell — the snow-free plaza (ground + ring path, mirroring christmasTreeMeshes.ts), the clay
- * "2027" (one InstancedMesh of seven-segment bars) on a plinth, and the sky backdrop (a vertex-coloured gradient strip and one
- * background-star InstancedMesh over the streamed zone window). 6 draw calls for any zone count. Every material is the shared lit
+ * "2027" (one InstancedMesh of seven-segment bars, hung in the sky since MFW-163, no plinth), and the sky backdrop (a vertex-coloured
+ * gradient strip and one background-star InstancedMesh over the streamed zone window). 5 draw calls for any zone count. Every material is the shared lit
  * matte program (the gradient: its design-body vertex-colour variant; the bars and stars: its instanced variant).
  */
 
 export interface NewYearEnvironmentAssets {
   readonly ground: Mesh;
   readonly ringPath: Mesh;
-  readonly plinth: Mesh;
   readonly sculpture: InstancedMesh;
   readonly skyGradient: Mesh;
   readonly backgroundStars: InstancedMesh;
-  /** ground, ringPath, plinth, segment, skyGradient, star (6). */
+  /** ground, ringPath, segment, skyGradient, star (5). */
   readonly geometries: readonly BufferGeometry[];
-  /** plaza, ringPath, plinth, clay, skyGradient, backgroundStar (6). */
+  /** plaza, ringPath, clay, skyGradient, backgroundStar (5). */
   readonly materials: readonly MeshStandardMaterial[];
   /** Background-star instances the mesh holds: the full stream window × the tier's stars per zone. */
   readonly starCapacity: number;
@@ -115,7 +113,6 @@ export function createNewYearEnvironmentAssets(tier: RenderTier): NewYearEnviron
 
   const plazaMaterial = createMatteMaterial(NEW_YEAR_PLAZA_MATERIAL);
   const ringPathMaterial = createMatteMaterial(NEW_YEAR_RING_PATH_MATERIAL);
-  const plinthMaterial = createMatteMaterial(NEW_YEAR_PLINTH_MATERIAL);
   const clayMaterial = createMatteMaterial(NEW_YEAR_CLAY_MATERIAL);
   const skyGradientMaterial = createMatteMaterial(NEW_YEAR_SKY_GRADIENT_MATERIAL);
   const backgroundStarMaterial = createMatteMaterial(NEW_YEAR_BACKGROUND_STAR_MATERIAL);
@@ -127,14 +124,6 @@ export function createNewYearEnvironmentAssets(tier: RenderTier): NewYearEnviron
     plaza.ringPath.segments,
     RING_PHI_SEGMENTS,
   ).rotateX(-Math.PI / 2);
-  const plinthGeometry = createPartGeometry({
-    kind: "roundedBox",
-    width: segmentTextWidth(s.text, s) + 2 * s.plinth.margin,
-    height: s.plinth.height,
-    depth: s.plinth.depth,
-    radius: s.plinth.cornerRadius,
-    segments: detail.roundedSegments,
-  });
   const segmentGeometry = createPartGeometry({
     kind: "roundedBox",
     width: s.segmentLength,
@@ -152,9 +141,6 @@ export function createNewYearEnvironmentAssets(tier: RenderTier): NewYearEnviron
   const ringPath = new Mesh(ringPathGeometry, ringPathMaterial);
   ringPath.name = NEW_YEAR_SCENE_OBJECT_NAMES.ringPath;
   ringPath.position.y = plaza.groundY + plaza.ringPath.liftY;
-  const plinth = new Mesh(plinthGeometry, plinthMaterial);
-  plinth.name = NEW_YEAR_SCENE_OBJECT_NAMES.plinth;
-  plinth.position.set(0, plaza.groundY + s.plinth.height / 2, 0);
 
   const bars = segmentDigitLayout(s.text, s);
   const sculpture = new InstancedMesh(segmentGeometry, clayMaterial, bars.length);
@@ -166,6 +152,10 @@ export function createNewYearEnvironmentAssets(tier: RenderTier): NewYearEnviron
     sculpture.setMatrixAt(i, SCRATCH_MATRIX.compose(SCRATCH_POSITION, SCRATCH_QUATERNION, SCRATCH_SCALE));
   });
   sculpture.instanceMatrix.needsUpdate = true;
+  // MFW-163: the bars keep the plaza layout; the mesh transform hangs the whole "2027" in the sky (sculptureSkyPoint).
+  const origin = sculptureSkyPoint({ x: 0, y: 0, z: 0 });
+  sculpture.position.set(origin.x, origin.y, origin.z);
+  sculpture.scale.setScalar(NEW_YEAR_SCULPTURE_SKY.scale);
   sculpture.computeBoundingSphere();
 
   const skyGradient = new Mesh(skyGradientGeometry, skyGradientMaterial);
@@ -176,12 +166,11 @@ export function createNewYearEnvironmentAssets(tier: RenderTier): NewYearEnviron
   backgroundStars.name = NEW_YEAR_SCENE_OBJECT_NAMES.backgroundStars;
   backgroundStars.count = 0;
 
-  const geometries = Object.freeze([groundGeometry, ringPathGeometry, plinthGeometry, segmentGeometry, skyGradientGeometry, starGeometry]);
-  const materials = Object.freeze([plazaMaterial, ringPathMaterial, plinthMaterial, clayMaterial, skyGradientMaterial, backgroundStarMaterial]);
+  const geometries = Object.freeze([groundGeometry, ringPathGeometry, segmentGeometry, skyGradientGeometry, starGeometry]);
+  const materials = Object.freeze([plazaMaterial, ringPathMaterial, clayMaterial, skyGradientMaterial, backgroundStarMaterial]);
   return {
     ground,
     ringPath,
-    plinth,
     sculpture,
     skyGradient,
     backgroundStars,
@@ -228,15 +217,14 @@ export function applyNewYearSkyBackdrop(assets: NewYearEnvironmentAssets, layout
   stars.computeBoundingSphere();
 }
 
-/** Shadow flags of the tier: the plinth and the "2027" cast; the ground and the ring path receive. Set on the objects (R3F does not own primitives). */
+/** Shadow flags of the tier: the "2027" casts; the ground and the ring path receive. Set on the objects (R3F does not own primitives). */
 export function applyNewYearEnvironmentShadows(assets: NewYearEnvironmentAssets, shadows: boolean): void {
-  assets.plinth.castShadow = shadows;
   assets.sculpture.castShadow = shadows;
   assets.ground.receiveShadow = shadows;
   assets.ringPath.receiveShadow = shadows;
 }
 
-/** Main-pass draw calls of the environment: ground, ring path, plinth, sculpture, gradient, stars — for any zone count. */
+/** Main-pass draw calls of the environment: ground, ring path, sculpture, gradient, stars — for any zone count. */
 export function newYearEnvironmentDrawCalls(): number {
-  return 6;
+  return 5;
 }
