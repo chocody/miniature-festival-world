@@ -12,7 +12,7 @@ export const NEW_YEAR_E2E_ZONE_LIMIT = 80;
 export const NEW_YEAR_E2E_ZONES_PATH = "/api/zones";
 /** = CREATIONS_API_PATH */
 export const NEW_YEAR_E2E_CREATIONS_PATH = "/api/creations";
-/** The server clock route; no app constant until 17.21 (MFW-146). */
+/** = TIME_API_PATH */
 export const NEW_YEAR_E2E_TIME_PATH = "/api/time";
 /** = SKY_SLOT_UV_DENOMINATOR */
 export const NEW_YEAR_E2E_SLOT_UV_DENOMINATOR = 4096;

@@ -16,7 +16,7 @@ const dist = (f: Footprint) => Math.hypot(f.x, f.z);
 describe("christmas village layout (MFW-105)", () => {
   it("VL1 houses, pines, lamps and snowmen lie outside the plaza; villagers on the ring path; all on the snow ground", () => {
     const outside = ALL.filter((f) => ["house", "pine", "lamp", "snowman_01"].includes(f.kind));
-    expect(outside).toHaveLength(8 + 8 + 8 + 2);
+    expect(outside).toHaveLength(CHRISTMAS_VILLAGE.houses.length + CHRISTMAS_VILLAGE.pines.length + 8 + 2); // 36 + 44 + 8 + 2 (MFW-158)
     for (const f of outside) {
       expect(dist(f) - f.footprintRadius, `${f.kind} inner edge`).toBeGreaterThan(CHRISTMAS_PLAZA.radius);
     }

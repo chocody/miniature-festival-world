@@ -3,7 +3,7 @@ import { CREATE_CREATION_MAX_ATTEMPTS, CREATE_CREATION_REQUEST_MAX_BYTES } from 
 import { parseEventAppearance } from "@/core/customization/appearanceRegistry";
 import { hashOwnerToken } from "@/services/auth";
 import { toModerationBlockedBody } from "@/services/moderation";
-import { isServerActiveEvent } from "./activeEvent";
+import { isServerWritableEvent } from "./activeEvent";
 import type { CreateCreationErrorBody, CreateCreationField, CreateCreationResponseBody } from "./createCreationTypes";
 import { parseCreateCreationRequest } from "./createCreationRequest";
 import { getCreationPlacementStrategy, type CreationPlacementStrategy, type PlacementSource } from "./creationPlacement";
@@ -22,7 +22,7 @@ export interface CreateCreationDeps {
   readonly isProduction: boolean;
   readonly now?: () => number; // default Date.now
   readonly getPlacementStrategy?: (eventId: FestivalEventId) => CreationPlacementStrategy | null;
-  readonly isEventActive?: (eventId: FestivalEventId, nowMs: number) => boolean; // default isServerActiveEvent (MFW-53)
+  readonly isEventActive?: (eventId: FestivalEventId, nowMs: number) => boolean; // default isServerWritableEvent (MFW-53, MFW-156)
 }
 
 const HTTP_CREATED = 201;
@@ -51,7 +51,7 @@ function unavailable(): Response {
 export async function handleCreateCreation(request: Request, deps: CreateCreationDeps): Promise<Response> {
   const now = deps.now ?? (() => Date.now());
   const placementFor = deps.getPlacementStrategy ?? getCreationPlacementStrategy;
-  const isActive = deps.isEventActive ?? isServerActiveEvent;
+  const isActive = deps.isEventActive ?? isServerWritableEvent;
 
   if (!JSON_CONTENT_TYPE.test(request.headers.get("content-type") ?? "")) {
     return respond(HTTP_UNSUPPORTED_MEDIA_TYPE, { error: "unsupported_media_type" });
@@ -165,6 +165,6 @@ export function getDefaultCreateCreationDeps(): CreateCreationDeps {
     isProduction: isProductionDeployment(process.env),
     now: () => Date.now(),
     getPlacementStrategy: getCreationPlacementStrategy,
-    isEventActive: isServerActiveEvent,
+    isEventActive: isServerWritableEvent,
   };
 }

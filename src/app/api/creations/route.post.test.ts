@@ -32,15 +32,20 @@ describe("POST /api/creations (real route, no Supabase env)", () => {
     expect(body.items.map((i) => i.id)).toContain(creation.id);
   });
 
-  it("private-test override: Loy Krathong is accepted outside its date window, other events are rejected, reads keep working", async () => {
+  it("private-test override: Loy Krathong is accepted outside its date window, disabled events are rejected, reads keep working", async () => {
     vi.setSystemTime(Date.parse("2026-12-01T12:00:00+07:00"));
     const { GET, POST } = await import("./route");
     const ok = await POST(makeCreateRequest(makeCreateBody()));
     expect(ok.status).toBe(201);
     const { creation } = (await ok.json()) as { creation: { id: string; zoneId: number } };
-    const other = await POST(makeCreateRequest(makeCreateBody({ eventId: "christmas" })));
+    // MFW-156: off production every preview-chooser event is writable; a disabled event still gets event_closed.
+    const other = await POST(makeCreateRequest(makeCreateBody({ eventId: "halloween" })));
     expect(other.status).toBe(409);
     expect(await other.json()).toEqual({ error: "event_closed" });
+    const chosen = await POST(
+      makeCreateRequest(makeCreateBody({ eventId: "christmas", appearance: { design: "ball_01" }, coord: S_TOP })),
+    );
+    expect(chosen.status).toBe(201);
     const list = await GET(new Request(`http://localhost/api/creations?event=loy_krathong&zone=${creation.zoneId}`));
     expect(list.status).toBe(200);
     const body = (await list.json()) as { items: { id: string }[] };
@@ -80,9 +85,12 @@ describe("POST /api/creations (real route, no Supabase env)", () => {
     expect(list.status).toBe(200);
     const items = ((await list.json()) as { items: { id: string }[] }).items.map((i) => i.id);
     expect(items).toEqual(expect.arrayContaining([a.id, b.creation.id]));
+    // MFW-156: off production Loy Krathong stays writable (a chooser event); a disabled event does not.
     const loy = await POST(makeCreateRequest(makeCreateBody()));
-    expect(loy.status).toBe(409);
-    expect(await loy.json()).toEqual({ error: "event_closed" });
+    expect(loy.status).toBe(201);
+    const disabled = await POST(makeCreateRequest(makeCreateBody({ eventId: "halloween" })));
+    expect(disabled.status).toBe(409);
+    expect(await disabled.json()).toEqual({ error: "event_closed" });
   });
 
   it("refuses the in-memory backend on a production deployment", async () => {
