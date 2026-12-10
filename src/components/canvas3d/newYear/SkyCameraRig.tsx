@@ -1,10 +1,11 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useLayoutEffect, useRef } from "react";
-import { NEW_YEAR_SKY_FLIGHT, NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
+import { useLayoutEffect, useRef, type RefObject } from "react";
+import type { Group } from "three";
+import { NEW_YEAR_SKY_FLIGHT, NEW_YEAR_SKY_RIG, NEW_YEAR_SKY_RISE } from "@/config/events/newYear.camera.config";
 import { stepSkyFlight } from "@/core/camera/skyRig";
-import { cutTreeRise, type TreeRiseState } from "@/core/camera/treeGrowth";
+import { cutTreeRise, stepTreeRise, treeRiseCameraTopY, type TreeRiseState } from "@/core/camera/treeGrowth";
 import { applyTreeRigPose, stepTreeRig, treeBandWithHysteresis, treeTopY, type TreeRigBounds, type TreeRigState } from "@/core/camera/treeRig";
 import { MS_PER_SECOND } from "@/core/coordinates/splineConstants";
 import { NEW_YEAR_SKY_RIG_METRICS } from "./newYearCamera";
@@ -29,6 +30,10 @@ export interface SkyCameraRigProps {
    * CUSTOMIZE); true = an effect still runs (the frame requests another).
    */
   readonly onFrame?: () => boolean;
+  /** MFW-143: the sky rise (stable; stepped by this frame loop). Without it the sky never rises. */
+  readonly getRise?: () => TreeRiseState;
+  /** MFW-143: the zone-anchored group whose Y is the rise offset. */
+  readonly riseGroupRef?: RefObject<Group | null>;
 }
 
 const M = NEW_YEAR_SKY_RIG_METRICS;
@@ -38,6 +43,7 @@ const CFG = NEW_YEAR_SKY_RIG;
  * MFW-137: the one writer of the New Year sky camera pose and the canvas's only useFrame. The flight (the tree-rise integrator as clock) and
  * the COAST step per frame; every frame applies the rig to the camera and reports the zone under the focus. No allocation per frame.
  * MFW-149: every frame first runs `onFrame` (the plaza effects tick), also while inactive.
+ * MFW-143: then the sky rise (a growth of the zone count) steps, also while inactive, and moves the rise group; the camera top includes the rise.
  */
 export function SkyCameraRig({
   getRig,
@@ -50,6 +56,8 @@ export function SkyCameraRig({
   onZoneChange,
   reducedMotion,
   onFrame,
+  getRise,
+  riseGroupRef,
 }: SkyCameraRigProps): null {
   /** Last zone reported to onZoneChange (no repeat while the store catches up). */
   const firedZone = useRef<number | null>(null);
@@ -58,12 +66,23 @@ export function SkyCameraRig({
     firedZone.current = null;
   }, [zone, zoneCount]);
 
+  /** The last offset written to the rise group (the frame never reads group.position). */
+  const appliedRiseY = useRef(0);
+
   useFrame((state, deltaSeconds) => {
     if (onFrame?.()) state.invalidate();
+    const dtMs = deltaSeconds * MS_PER_SECOND;
+    const rise = getRise?.();
+    if (rise !== undefined && stepTreeRise(rise, dtMs, reducedMotion, NEW_YEAR_SKY_RISE)) state.invalidate();
+    const offset = rise?.offset ?? 0;
+    const group = riseGroupRef?.current;
+    if (group && offset !== appliedRiseY.current) {
+      group.position.setY(offset);
+      appliedRiseY.current = offset;
+    }
     if (!active) return;
     const rig = getRig();
     const flight = getFlight();
-    const dtMs = deltaSeconds * MS_PER_SECOND;
     if (rig.stopFlightRequested) {
       rig.stopFlightRequested = false;
       cutTreeRise(flight);
@@ -71,7 +90,7 @@ export function SkyCameraRig({
     let moving = false;
     if (rig.phase === "FLIGHT") moving = stepSkyFlight(rig, flight, dtMs, reducedMotion, NEW_YEAR_SKY_FLIGHT);
     else if (rig.phase === "COAST") moving = stepTreeRig(rig, dtMs, bounds, CFG);
-    applyTreeRigPose(rig, CFG, treeTopY(M, zoneCount), state.camera);
+    applyTreeRigPose(rig, CFG, rise === undefined ? treeTopY(M, zoneCount) : treeRiseCameraTopY(M, zoneCount, rise), state.camera);
 
     if (reportZones && rig.phase !== "FLIGHT") {
       const s = treeBandWithHysteresis(M, zoneCount, rig.depth, zone, CFG.bandSwitchHysteresis);
