@@ -8,14 +8,16 @@ export interface ActiveEventViewProps {
   readonly resolution: ActiveEventResolution;
   /** Non-null only off production (MFW-155). */
   readonly chooser?: PreviewChooserModel | null;
+  /** Countdown target, epoch ms, resolved per request on the server (MFW-146). Forwarded when an event is active. */
+  readonly countdownTargetAtMs?: number;
 }
 
 /** Opens straight into the active event, or the calm screen when none is on (MFW-53). */
-export function ActiveEventView({ resolution, chooser = null }: ActiveEventViewProps) {
+export function ActiveEventView({ resolution, chooser = null, countdownTargetAtMs }: ActiveEventViewProps) {
   const picker = chooser === null ? null : <PreviewEventChooser chooser={chooser} />;
   // Active: the chooser is rendered inside FlowRoot's HUD corner column (shares the overlay stacking context, so
   // panels and dialogs cover it). It is a server-rendered node passed as a prop, so no client file imports it.
-  if (resolution.kind === "active") return <FlowRoot eventId={resolution.eventId} chooser={picker} />;
+  if (resolution.kind === "active") return <FlowRoot eventId={resolution.eventId} chooser={picker} countdownTargetAtMs={countdownTargetAtMs} />;
   return (
     <>
       <NoActiveEventScreen
