@@ -349,7 +349,7 @@ export function ChristmasSceneViewport({
         {/* MFW-114: at the Canvas root (tap points are in the ground's parent space, the scene), not in the rise group. */}
         <ChristmasVillageTaps control={villageTaps} baseMounted={layout.baseMounted} />
         {/* MFW-123: the snowfall at the Canvas root, not in the rise group (the ground never moves). */}
-        <ChristmasSnow mode={mode} visible={layout.baseMounted} lightPreset={lightPreset} tickRef={snowTickRef} sectionRef={sectionRef} />
+        <ChristmasSnow visible={layout.baseMounted} lightPreset={lightPreset} tickRef={snowTickRef} sectionRef={sectionRef} />
         {mode === "CUSTOMIZE" && <ChristmasHeroOrnament design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} focusY={focusY} control={hero.control} />}
       </Canvas>
     </section>

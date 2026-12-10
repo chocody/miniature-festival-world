@@ -5,12 +5,11 @@ import type { InstancedMesh } from "three";
 import { CHRISTMAS_SNOWFALL, CHRISTMAS_SNOWFALL_LOOK } from "@/config/events/christmas.snow.config";
 import { CHRISTMAS_SNOW_TIERS, type QualityTier } from "@/config/performance.config";
 import type { LightPresetId } from "@/config/look.config";
-import type { InteractionMode } from "@/core/interaction";
 import { createMoteFrameOut } from "@/core/world/moteFan";
 import { prepareSnowFlakeAnchors, snowFlakeFrameInto } from "@/core/world/snowfall";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useIdleRedraw } from "../idleRedraw";
-import { ChristmasSnow, snowRedrawMode, type SnowFrameTick } from "./ChristmasSnow";
+import { ChristmasSnow, type SnowFrameTick } from "./ChristmasSnow";
 
 const r3f = vi.hoisted(() => ({ invalidate: vi.fn() }));
 vi.mock("@react-three/fiber", () => ({
@@ -38,7 +37,6 @@ const y0 = (m: InstancedMesh) => m.instanceMatrix.array[13];
 interface Props {
   tier: QualityTier;
   reducedMotion: boolean;
-  mode?: InteractionMode | null;
   visible?: boolean;
   preset?: LightPresetId;
 }
@@ -50,7 +48,6 @@ function mount(initial: Props) {
     return (
       <section ref={sectionRef}>
         <ChristmasSnow
-          mode={p.mode === undefined ? "WORLD_EXPLORE" : p.mode}
           visible={p.visible ?? true}
           lightPreset={p.preset ?? "NIGHT"}
           tickRef={tickRef}
@@ -157,37 +154,26 @@ describe("ChristmasSnow (MFW-123)", () => {
     tickAt(hidden.tickRef, 5000);
     expect(Array.from(mesh.instanceMatrix.array)).toEqual(copy);
     cleanup();
-
-    vi.mocked(useIdleRedraw).mockClear();
-    const custom = mount({ tier: "HIGH", reducedMotion: false, mode: "CUSTOMIZE" });
-    const mesh2 = created.meshes.at(-1)!;
-    expect(lastIdle()).toBeNull();
-    const a = y0(mesh2);
-    tickAt(custom.tickRef, 5000);
-    expect(y0(mesh2)).not.toBe(a);
   });
-  it("SN7 (MFW-157) hang mode keeps the snow falling; CUSTOMIZE, LOW and reduced motion stay off", () => {
-    mount({ tier: "HIGH", reducedMotion: false, mode: "RITUAL_RELEASE" });
-    expect(lastIdle()).toBe(CHRISTMAS_SNOW_TIERS.HIGH.idleRedrawIntervalMs);
-    cleanup();
-    vi.mocked(useIdleRedraw).mockClear();
-    mount({ tier: "MEDIUM", reducedMotion: false, mode: "RITUAL_RELEASE" });
-    expect(lastIdle()).toBe(CHRISTMAS_SNOW_TIERS.MEDIUM.idleRedrawIntervalMs);
-    cleanup();
+  it("SN7 (MFW-157, MFW-160) the snow falls in every flow state on HIGH and MEDIUM; LOW and reduced motion stay off", () => {
+    for (const tier of ["HIGH", "MEDIUM"] as const) {
+      vi.mocked(useIdleRedraw).mockClear();
+      const shown = mount({ tier, reducedMotion: false });
+      expect(lastIdle()).toBe(CHRISTMAS_SNOW_TIERS[tier].idleRedrawIntervalMs);
+      const mesh = created.meshes.at(-1)!;
+      const a = y0(mesh);
+      tickAt(shown.tickRef, 5000);
+      expect(y0(mesh)).not.toBe(a);
+      cleanup();
+    }
     for (const p of [
-      { tier: "HIGH", reducedMotion: false, mode: "CUSTOMIZE" },
-      { tier: "LOW", reducedMotion: false, mode: "RITUAL_RELEASE" },
-      { tier: "HIGH", reducedMotion: true, mode: "RITUAL_RELEASE" },
-      { tier: "HIGH", reducedMotion: false, mode: null },
+      { tier: "LOW", reducedMotion: false },
+      { tier: "HIGH", reducedMotion: true },
     ] as const) {
       vi.mocked(useIdleRedraw).mockClear();
       mount(p);
       expect(lastIdle()).toBeNull();
       cleanup();
     }
-    expect(snowRedrawMode("WORLD_EXPLORE")).toBe(true);
-    expect(snowRedrawMode("RITUAL_RELEASE")).toBe(true);
-    expect(snowRedrawMode("CUSTOMIZE")).toBe(false);
-    expect(snowRedrawMode(null)).toBe(false);
   });
 });
