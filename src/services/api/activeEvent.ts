@@ -90,3 +90,16 @@ export function isServerActiveEvent(eventId: FestivalEventId, nowMs: number, dep
   const r = resolveServerActiveEvent(nowMs, deps);
   return r.kind === "active" && r.eventId === eventId;
 }
+
+/**
+ * The write gate of POST /api/creations (MFW-156). Production: exactly `isServerActiveEvent` (no request choice, the env
+ * override ignored). Off production: also every event the preview chooser offers (enabled once the flags are resolved for a
+ * non-production deployment), so a preview opened with `?event=<id>` can save what it shows. The request body's event id is
+ * the only input; the page's query is never read here.
+ */
+export function isServerWritableEvent(eventId: FestivalEventId, nowMs: number, deps: ServerActiveEventDeps = {}): boolean {
+  if (isServerActiveEvent(eventId, nowMs, deps)) return true;
+  const env = deps.env ?? process.env;
+  if (isProductionDeployment(env)) return false;
+  return listPreviewChooserOptions(null, undefined, resolveEventFeatureFlags(false, deps.flags)).some((o) => o.eventId === eventId);
+}
