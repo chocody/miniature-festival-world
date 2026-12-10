@@ -3,6 +3,7 @@ import { CHRISTMAS_E2E_LIGHT_PRESET_STORAGE_KEY } from "./fixtures/christmasFixt
 import { CHRISTMAS_E2E_DAY_NIGHT_TOGGLE_TEST_ID } from "./fixtures/christmasLookFixtures";
 import { CHRISTMAS_E2E_SNOWFALL_NAME } from "./fixtures/christmasSnowFixtures";
 import { openChristmasTree } from "./helpers/christmas";
+import { openChristmasCustomizer } from "./helpers/christmasCustomizer";
 import { installSceneProbe, readRenderInfo, sceneHasObject, sceneObjectVisible } from "./helpers/sceneProbe";
 import { forceTier } from "./helpers/stage";
 
@@ -68,6 +69,15 @@ test("CS2 LOW has no snow", async ({ page }) => {
 
 test("CS3 HIGH snow falls (the idle redraw moves it)", async ({ page }) => {
   await openAt(page, PHONE, "HIGH", "DAY");
+  await expect.poll(() => readFlakeY(page)).not.toBeNull();
+  const y0 = await readFlakeY(page);
+  await expect.poll(() => readFlakeY(page)).not.toBe(y0);
+});
+
+test("CS5 (MFW-160) the snow keeps falling while an ornament is picked, without touching it", async ({ page }) => {
+  await page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+  await openChristmasCustomizer(page);
+  await expect(page.locator(SCENE)).toHaveAttribute("data-snowfall", "falling");
   await expect.poll(() => readFlakeY(page)).not.toBeNull();
   const y0 = await readFlakeY(page);
   await expect.poll(() => readFlakeY(page)).not.toBe(y0);
