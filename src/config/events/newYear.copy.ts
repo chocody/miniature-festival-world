@@ -121,4 +121,13 @@ export const NEW_YEAR_COPY: EventCopy = Object.freeze({
     thaiTimeNote: "เวลาประเทศไทย",
     greeting: "สวัสดีปีใหม่ 2027",
   }),
+  // DRAFT copy (MFW-162): the loading screen's status line and greetings.
+  loading: Object.freeze({
+    status: "กำลังจุดดาวบนท้องฟ้า…",
+    greetings: Object.freeze([
+      "สวัสดีปีใหม่ 2027",
+      "ขอให้ปีใหม่นี้เต็มไปด้วยความสุขและสุขภาพแข็งแรง",
+      "ขอให้ทุกคำอธิษฐานที่ส่งขึ้นฟ้าเป็นจริง",
+    ] as const),
+  }),
 });

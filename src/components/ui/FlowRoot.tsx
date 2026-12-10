@@ -13,12 +13,13 @@ import { isRitualBumped, type SkySlot, type TreeSlot } from "@/core/ritual";
 import { getReleaseCreation } from "@/services/api/releaseCreation";
 import { getZonePagination } from "@/services/api/zonePagination";
 import { installMyCreationsRecorder } from "@/services/auth/myCreationsVault";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChristmasOrnamentInspectOverlay, useChristmasOrnamentInspect } from "./ChristmasOrnamentInspect";
 import { CustomizerPanel } from "./CustomizerPanel";
 import { EventCopyProvider } from "./EventCopyContext";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { FlowStepPlaceholder } from "./FlowStepPlaceholder";
+import { LoadingScreen } from "./LoadingScreen";
 import { findInspectedStar } from "./inspectedCreation";
 import { MyCreationsDrawer } from "./MyCreationsDrawer";
 import { NoWebglNotice } from "./NoWebglNotice";
@@ -43,6 +44,12 @@ const ChristmasSceneViewport = lazy(() =>
 const NewYearSceneViewport = lazy(() =>
   import("@/components/canvas3d/newYear/NewYearSceneViewport").then((m) => ({ default: m.NewYearSceneViewport })),
 );
+
+/** Mounts with the lazy scene (same Suspense boundary) and reports it once (MFW-162). */
+function SceneMountedMarker({ onMounted }: { readonly onMounted: () => void }): null {
+  useEffect(() => onMounted(), [onMounted]);
+  return null;
+}
 
 /** Renders the current step of the user flow from useUIStore. */
 export interface FlowRootProps {
@@ -85,6 +92,10 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
   );
   // MFW-145: the New Year star taps reuse that hook (the New Year chunk gets its own prop type).
   const starInspect = useStarInspectProps(ornamentInspect.scene, EVENT_WORLDS[eventId].scene === "SKY");
+
+  // MFW-162: the loading screen waits for the lazy scene chunk (the marker mounts with it, inside the same Suspense boundary).
+  const [sceneMounted, setSceneMounted] = useState(false);
+  const markSceneMounted = useCallback(() => setSceneMounted(true), []);
 
   // MFW-161: the ornament models start downloading now, not once the lazy Christmas canvas chunk has mounted.
   useOrnamentModelPrefetch(EVENT_WORLDS[eventId].scene === "TREE" && webglAvailable);
@@ -206,6 +217,7 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
         <div data-testid="stage-layer" className={STAGE_LAYOUT_CLASSES.stage}>
           {show3D && interactionMode !== null && (
             <Suspense fallback={null}>
+              <SceneMountedMarker onMounted={markSceneMounted} />
               {world.scene === "TREE" ? (
                 <ChristmasSceneViewport
                   mode={interactionMode}
@@ -264,6 +276,7 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
             />
           )}
         </div>
+        <LoadingScreen profiled={profiled} webglAvailable={webglAvailable} sceneMounted={sceneMounted} />
       </div>
     </EventCopyProvider>
   );

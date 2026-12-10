@@ -1959,6 +1959,26 @@
           "blockedBy": [
             "16.6"
           ]
+        },
+        {
+          "id": "16.46",
+          "summary": "Loading screen with festival greetings until the scene's assets are ready (every event)",
+          "goal": "Owner (2026-12-10): \"เพิ่มหน้า loading ให้หน่อยก็ได้ตอนที่ asset ยังโหลดไม่เสร็จทั้งหมดทุก event โดยหน้าโหลดอาจจะมีคำพูดข้างล่างที่อวยพรวันคริสมาส ปีใหม่ และ ลอยกระทงหน่อย\".",
+          "ac": [
+            "From the first paint, every event (Loy Krathong, Christmas, New Year) shows a full-screen loading screen: the event's icon, a short Thai status line and, below, a festival greeting that rotates through the event's greetings; it blocks taps underneath",
+            "It hides once the device tier is known, the 3D scene chunk has mounted and no model file is downloading for a short quiet window, or after a hard time cap, whichever comes first; it never shows again in the session; without WebGL it hides at once (the no-WebGL notice shows)",
+            "Reduced motion: no pulse, no fade (an instant cut); timings live in config; the copy lives in each event's copy (DRAFT for the owner)",
+            "Unit tests cover the gate (tier, mount, quiet window, cap, no WebGL, latch) and the copy; e2e checks it shows and then hides on each event"
+          ],
+          "labels": [
+            "christmas",
+            "new-year",
+            "loy-krathong",
+            "owner-review"
+          ],
+          "blockedBy": [
+            "16.45"
+          ]
         }
       ]
     },

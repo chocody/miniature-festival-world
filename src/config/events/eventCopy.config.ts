@@ -102,6 +102,11 @@ export interface EventCountdownCopy {
   readonly thaiTimeNote: string;
   readonly greeting: string;
 }
+/** The loading screen (MFW-162, DRAFT copy): a status line and the greetings that rotate below it (at least one). */
+export interface EventLoadingCopy {
+  readonly status: string;
+  readonly greetings: readonly [string, ...string[]];
+}
 export interface EventCopy {
   readonly flowSteps: Readonly<Record<FlowState, FlowStepCopy>>;
   readonly customizer: EventCustomizerCopy;
@@ -117,6 +122,7 @@ export interface EventCopy {
   readonly create: EventCreateCopy;
   /** `null` = the event has no countdown. */
   readonly countdown: EventCountdownCopy | null;
+  readonly loading: EventLoadingCopy;
 }
 
 /**

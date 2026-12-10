@@ -170,3 +170,21 @@ describe("rate-limited copy (MFW-121)", () => {
     expect(cd.greeting).toBe("สวัสดีปีใหม่ 2027");
   });
 });
+
+describe("loading screen copy (MFW-162)", () => {
+  it("EC-L1 each built event has a Thai status line and festival greetings naming its festival", () => {
+    const named: Record<"loy_krathong" | "christmas" | "new_year", string> = {
+      loy_krathong: "ลอยกระทง",
+      christmas: "คริสต์มาส",
+      new_year: "ปีใหม่",
+    };
+    for (const [id, name] of Object.entries(named) as [keyof typeof named, string][]) {
+      const { status, greetings } = EVENT_COPY[id]!.loading;
+      expect(status).toMatch(/[฀-๿]/);
+      expect(greetings.length).toBeGreaterThanOrEqual(1);
+      for (const g of greetings) expect(g.trim().length).toBeGreaterThan(0);
+      expect(greetings[0]).toContain(name);
+      expect(new Set(greetings).size).toBe(greetings.length);
+    }
+  });
+});

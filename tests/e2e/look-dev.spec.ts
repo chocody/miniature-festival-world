@@ -8,6 +8,9 @@ const LIGHT_PRESET_STORAGE_KEY = "mfw:lightPreset:v1";
 
 // HIGH is forced below: MFW-54's SwiftShader viewport and the pinned tier keep the 3D canvas on slow runners.
 test.use({ timezoneId: "Asia/Bangkok", viewport: E2E_SWIFTSHADER_3D_VIEWPORT });
+// MFW-162: every test here loads the page twice, and each load now waits for the loading screen (up to its 15 s cap on
+// a slow SwiftShader runner), which can pass the default 30 s test timeout. Same steps and checks, triple timeout.
+test.slow();
 
 const scene = (page: Page) => page.locator('[aria-label="Toy-like night river preview"]');
 
