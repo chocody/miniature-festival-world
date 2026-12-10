@@ -8,7 +8,7 @@ import { getInteractionMode, type CustomizeViewControl } from "@/core/interactio
 import { useBuilderStore } from "@/store/useBuilderStore";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
-import { isRitualBumped, type TreeSlot } from "@/core/ritual";
+import { isRitualBumped, type SkySlot, type TreeSlot } from "@/core/ritual";
 import { getReleaseCreation } from "@/services/api/releaseCreation";
 import { getZonePagination } from "@/services/api/zonePagination";
 import { installMyCreationsRecorder } from "@/services/auth/myCreationsVault";
@@ -63,6 +63,9 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
   /** MFW-107: the Christmas hang ghost (written by the tree scene, read by the hang button); never stored or persisted. */
   const hangGhostRef = useRef<TreeSlot | null>(null);
   const [hangGhostReady, setHangGhostReady] = useState(false);
+  /** MFW-141: the New Year send ghost (written by the sky scene, read by the ส่งดาว button); never stored or persisted. */
+  const sendGhostRef = useRef<SkySlot | null>(null);
+  const [sendGhostReady, setSendGhostReady] = useState(false);
   const ornamentDesign = useBuilderStore((s) => s.ornamentAppearance?.design ?? ORNAMENT_DEFAULT_DESIGN);
   const starDesign = useBuilderStore((s) => s.starAppearance?.design ?? STAR_DEFAULT_DESIGN);
   const world = EVENT_WORLDS[eventId];
@@ -158,6 +161,8 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
           animateInScene={show3D}
           getHangCandidate={EVENT_WORLDS[eventId].scene === "TREE" && show3D ? () => hangGhostRef.current : undefined}
           hangCandidateReady={hangGhostReady}
+          getSendCandidate={world.scene === "SKY" && show3D ? () => sendGhostRef.current : undefined}
+          sendCandidateReady={sendGhostReady}
         />
       </OverlaySlot>
     ) : (
@@ -204,7 +209,18 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
                   ornamentInspect={ornamentInspect.scene}
                 />
               ) : world.scene === "SKY" ? (
-                <NewYearSceneViewport mode={interactionMode} viewControlRef={viewControlRef} heroDesign={starDesign} />
+                <NewYearSceneViewport
+                  mode={interactionMode}
+                  viewControlRef={viewControlRef}
+                  heroDesign={starDesign}
+                  sendGhostRef={sendGhostRef}
+                  onSendGhostReady={setSendGhostReady}
+                  onSend={
+                    interactionMode === "RITUAL_RELEASE"
+                      ? (slot) => void getReleaseCreation().release({ kind: "send", candidate: slot })
+                      : undefined
+                  }
+                />
               ) : (
                 <SceneViewport
                   mode={interactionMode}
