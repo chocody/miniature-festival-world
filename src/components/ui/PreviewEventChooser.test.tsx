@@ -18,7 +18,7 @@ describe("PreviewEventChooser", () => {
     const { container } = render(<PreviewEventChooser chooser={model} />);
     const details = container.querySelector('details[data-testid="preview-event-chooser"]')!;
     const summary = details.querySelector("summary")!;
-    expect(summary.textContent).toBe("DRAFT");
+    expect(summary.textContent).toBe(PREVIEW_EVENT_CHOOSER_COPY.summary);
     expect(summary.getAttribute("aria-label")).toBe(PREVIEW_EVENT_CHOOSER_COPY.summaryLabel);
     const form = details.querySelector("form")!;
     expect(form.getAttribute("action")!.endsWith("/")).toBe(true);

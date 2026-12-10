@@ -13,13 +13,18 @@ export interface FestivalWindowRef {
 }
 
 export type ActiveEventResolution =
-  | { readonly kind: "active"; readonly eventId: FestivalEventId; readonly source: "override" | "date" }
+  | { readonly kind: "active"; readonly eventId: FestivalEventId; readonly source: "override" | "date" | "nearby" }
   | { readonly kind: "none"; readonly nearest: FestivalWindowRef | null };
 
 export interface ResolveActiveEventOptions {
   readonly override?: FestivalEventId | null;
   readonly events?: readonly FestivalEventConfig[];
   readonly flags?: EventFeatureFlags;
+  /**
+   * When no enabled window holds `nowMs`, open the enabled event whose window is nearest (past or upcoming) if that
+   * distance is at most this many ms (MFW-159). Default 0: only an open window counts.
+   */
+  readonly nearbyMs?: number;
 }
 
 interface ParsedWindow {
@@ -42,6 +47,24 @@ function parseWindows(events: readonly FestivalEventConfig[]): ParsedWindow[] {
   return out;
 }
 
+interface NearestWindow {
+  readonly ref: FestivalWindowRef;
+  readonly distance: number;
+}
+
+/** Nearest of `windows` to `nowMs` (0 inside a window). Ties: upcoming beats ended/inside, then scan order. */
+function nearestOf(nowMs: number, windows: readonly ParsedWindow[]): NearestWindow | null {
+  let best: { ref: FestivalWindowRef; distance: number; upcoming: boolean } | null = null;
+  for (const w of windows) {
+    const upcoming = w.startMs > nowMs;
+    const distance = upcoming ? w.startMs - nowMs : nowMs >= w.endMs ? nowMs - w.endMs : 0;
+    if (best === null || distance < best.distance || (distance === best.distance && upcoming && !best.upcoming)) {
+      best = { ref: w.ref, distance, upcoming };
+    }
+  }
+  return best;
+}
+
 /**
  * Nearest window in time, past or upcoming (flags ignored). Ties: an upcoming window beats an
  * ended/inside one, then scan order. Null for a non-finite time or no valid window.
@@ -51,15 +74,7 @@ export function findNearestWindow(
   events: readonly FestivalEventConfig[] = FESTIVAL_EVENTS,
 ): FestivalWindowRef | null {
   if (!Number.isFinite(nowMs)) return null;
-  let best: { ref: FestivalWindowRef; distance: number; upcoming: boolean } | null = null;
-  for (const w of parseWindows(events)) {
-    const upcoming = w.startMs > nowMs;
-    const distance = upcoming ? w.startMs - nowMs : nowMs >= w.endMs ? nowMs - w.endMs : 0;
-    if (best === null || distance < best.distance || (distance === best.distance && upcoming && !best.upcoming)) {
-      best = { ref: w.ref, distance, upcoming };
-    }
-  }
-  return best === null ? null : best.ref;
+  return nearestOf(nowMs, parseWindows(events))?.ref ?? null;
 }
 
 /** Pure: never reads the clock; the caller passes `nowMs`. The date windows are Asia/Bangkok (MFW-53). */
@@ -80,6 +95,12 @@ export function resolveActiveEvent(nowMs: number, options: ResolveActiveEventOpt
     if (w.startMs <= nowMs && nowMs < w.endMs && isEventEnabled(w.ref.eventId, flags)) {
       return { kind: "active", eventId: w.ref.eventId, source: "date" };
     }
+  }
+  const nearbyMs = options.nearbyMs ?? 0;
+  if (nearbyMs > 0) {
+    const enabled = parseWindows(events).filter((w) => isEventEnabled(w.ref.eventId, flags));
+    const near = nearestOf(nowMs, enabled);
+    if (near !== null && near.distance <= nearbyMs) return { kind: "active", eventId: near.ref.eventId, source: "nearby" };
   }
   return { kind: "none", nearest: findNearestWindow(nowMs, events) };
 }

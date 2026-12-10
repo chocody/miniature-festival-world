@@ -3,8 +3,8 @@ import { ACTIVE_EVENT_OVERRIDE } from "./activeEvent.config";
 import { isEventEnabled } from "./featureFlags.config";
 
 describe("active event override", () => {
-  it("the private-test override is Loy Krathong", () => {
-    expect(ACTIVE_EVENT_OVERRIDE).toBe("loy_krathong");
+  it("no code override since MFW-159: the date and nearby rule pick the default", () => {
+    expect(ACTIVE_EVENT_OVERRIDE).toBeNull();
   });
 
   it("the override is null or a built (flag-enabled) event", () => {

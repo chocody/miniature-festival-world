@@ -6,7 +6,7 @@ import { PreviewEventChooser } from "./PreviewEventChooser";
 
 export interface ActiveEventViewProps {
   readonly resolution: ActiveEventResolution;
-  /** Non-null only off production (MFW-155). */
+  /** The festival chooser (MFW-155), on every deployment since MFW-159; null renders none. */
   readonly chooser?: PreviewChooserModel | null;
   /** Countdown target, epoch ms, resolved per request on the server (MFW-146). Forwarded when an event is active. */
   readonly countdownTargetAtMs?: number;
