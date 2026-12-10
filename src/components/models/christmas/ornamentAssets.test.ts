@@ -129,4 +129,41 @@ describe("ornament assets (MFW-101)", () => {
     expect(variants.size).toBeLessThanOrEqual(2);
     assets.dispose();
   });
+
+  it("OA7 (MFW-161): pending until the design loads or fails; a failure notifies; no glb source is never pending", async () => {
+    const { load, pending } = deferredLoader();
+    const assets = createOrnamentAssets({ loadDesign: load });
+    const listener = vi.fn();
+    assets.subscribeDesigns(listener);
+    expect(assets.designPending("ball_01", "medium")).toBe(true); // not requested yet: still nothing to draw
+    assets.requestDesign("ball_01", "medium");
+    assets.requestDesign("bell_01", "medium");
+    expect(assets.designPending("ball_01", "medium")).toBe(true);
+    pending[0].resolve(designData());
+    await flush();
+    expect(assets.designPending("ball_01", "medium")).toBe(false);
+    expect(assets.designPending("ball_01", "low")).toBe(true); // per LOD
+    const before = assets.getDesignVersion();
+    listener.mockClear();
+    pending[1].reject(new Error("HTTP 404"));
+    await flush();
+    expect(assets.design("bell_01", "medium")).toBeNull();
+    expect(assets.designPending("bell_01", "medium")).toBe(false);
+    expect(assets.getDesignVersion()).toBe(before + 1);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(assets.designPending(NO_SOURCE, "medium")).toBe(false);
+    assets.dispose();
+  });
+
+  it("OA8 (MFW-161): a failure after dispose notifies nobody", async () => {
+    const { load, pending } = deferredLoader();
+    const assets = createOrnamentAssets({ loadDesign: load });
+    const listener = vi.fn();
+    assets.subscribeDesigns(listener);
+    assets.requestDesign("ball_01", "medium");
+    assets.dispose();
+    pending[0].reject(new Error("late"));
+    await flush();
+    expect(listener).not.toHaveBeenCalled();
+  });
 });

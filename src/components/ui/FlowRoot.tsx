@@ -2,6 +2,7 @@
 
 import type { FestivalEventId } from "@/config/events";
 import { ORNAMENT_DEFAULT_DESIGN } from "@/config/ornamentDesigns.config";
+import { useOrnamentModelPrefetch } from "@/components/models/christmas/ornamentPrefetch";
 import { EVENT_WORLDS } from "@/config/events/eventWorld.config";
 import { STAR_DEFAULT_DESIGN } from "@/config/starDesigns.config";
 import { getInteractionMode, type CustomizeViewControl } from "@/core/interaction";
@@ -84,6 +85,9 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
   );
   // MFW-145: the New Year star taps reuse that hook (the New Year chunk gets its own prop type).
   const starInspect = useStarInspectProps(ornamentInspect.scene, EVENT_WORLDS[eventId].scene === "SKY");
+
+  // MFW-161: the ornament models start downloading now, not once the lazy Christmas canvas chunk has mounted.
+  useOrnamentModelPrefetch(EVENT_WORLDS[eventId].scene === "TREE" && webglAvailable);
 
   // Binds the server-resolved event to the session (MFW-53); declared first so later effects see it.
   useEffect(() => enterActiveEvent(eventId), [enterActiveEvent, eventId]);

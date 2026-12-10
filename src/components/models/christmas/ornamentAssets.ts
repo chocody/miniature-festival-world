@@ -26,12 +26,17 @@ export interface OrnamentAssets {
   requestDesign(design: OrnamentDesignId, lod: OrnamentLod): void;
   /** The loaded design (same object every call), or null while loading / after a failed load. */
   design(design: OrnamentDesignId, lod: OrnamentLod): OrnamentDesignAsset | null;
-  /** +1 for every design that becomes available. */
+  /**
+   * True while a design with a glb source has neither loaded nor failed (requested or not yet): callers draw nothing for it
+   * then, instead of the fallback sphere (MFW-161). False once loaded, after a failed load, or for a design without a glb.
+   */
+  designPending(design: OrnamentDesignId, lod: OrnamentLod): boolean;
+  /** +1 for every design that becomes available or fails. */
   getDesignVersion(): number;
   subscribeDesigns(listener: () => void): () => void;
   /** The one vertex-colour material of every design body (ORNAMENT_DESIGN_BODY_MATERIAL). */
   readonly designMaterial: MeshStandardMaterial;
-  /** The shared low-poly sphere shown while a design loads, after a failure, or for a design without a source. */
+  /** The shared low-poly sphere shown after a failed load or for a design without a source (MFW-161: not while loading). */
   readonly fallbackGeometry: BufferGeometry;
   /** Matte, tinted with ornamentFallbackColor(design); one material per distinct colour. */
   fallbackMaterial(design: OrnamentDesignId): MeshStandardMaterial;
@@ -70,6 +75,7 @@ export function createOrnamentAssets(options: CreateOrnamentAssetsOptions = {}):
   }
   const requested = new Set<string>();
   const designs = new Map<string, OrnamentDesignAsset>();
+  const failed = new Set<string>();
   const listeners = new Set<() => void>();
   let designVersion = 0;
   let disposed = false;
@@ -85,10 +91,20 @@ export function createOrnamentAssets(options: CreateOrnamentAssetsOptions = {}):
           designVersion += 1;
           for (const listener of [...listeners]) listener();
         },
-        () => {}, // the loader records the failure; the fallback sphere stays
+        () => {
+          // The loader records the failure; from now on the fallback sphere shows for it.
+          if (disposed) return;
+          failed.add(key);
+          designVersion += 1;
+          for (const listener of [...listeners]) listener();
+        },
       );
     },
     design: (design, lod) => designs.get(lodKey(design, lod)) ?? null,
+    designPending(design, lod) {
+      const key = lodKey(design, lod);
+      return ornamentDesignSource(design)?.kind === "glb" && !designs.has(key) && !failed.has(key);
+    },
     getDesignVersion: () => designVersion,
     subscribeDesigns(listener) {
       listeners.add(listener);

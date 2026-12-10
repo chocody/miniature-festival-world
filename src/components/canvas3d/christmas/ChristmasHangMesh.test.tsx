@@ -120,6 +120,32 @@ describe("ChristmasHangMesh (MFW-107)", () => {
     expect(mesh().userData[HANG_SLOT_USERDATA_KEY]).toBeUndefined();
   });
 
+  it("HM1b (MFW-161) shown while the design loads: hidden (no fallback sphere); loaded: visible; failed: the fallback shows", async () => {
+    let settle: { resolve: () => void; reject: () => void } | null = null;
+    loader = vi.fn<OrnamentDesignLoad>(
+      (design, lod) =>
+        new Promise((resolve, reject) => {
+          settle = { resolve: () => void loadOrnamentGlbFromDisk(design, lod).then(resolve), reject: () => reject(new Error("404")) };
+        }),
+    );
+    const { ref } = await mount(3);
+    act(() => ref.current!.show(slotsOfBand(TREE, 3)[4]));
+    expect(mesh().count).toBe(1);
+    expect(mesh().visible).toBe(false);
+    settle!.resolve();
+    await flushLoads();
+    await flushLoads();
+    expect(mesh().visible).toBe(true);
+    cleanup();
+
+    loader = vi.fn<OrnamentDesignLoad>(() => Promise.reject(new Error("404")));
+    const failed = await mount(3);
+    act(() => failed.ref.current!.show(slotsOfBand(TREE, 3)[4]));
+    await flushLoads();
+    expect(mesh().geometry).toBe(created.assets[created.assets.length - 1].fallbackGeometry);
+    expect(mesh().visible).toBe(true);
+  });
+
   it("HM2 N 3 → 4 with the same slot moves only Y, by one skirt band", async () => {
     const { ref, rerender } = await mount(3);
     const slot = slotsOfBand(TREE, 3)[10];

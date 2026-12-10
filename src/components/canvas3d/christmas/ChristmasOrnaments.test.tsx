@@ -195,14 +195,44 @@ describe("ChristmasOrnaments (MFW-104)", () => {
     expect(loader.mock.calls.some(([, l]) => l === "full")).toBe(false);
   });
 
-  it("CO4b before profiling nothing loads (the fallback spheres show)", async () => {
+  it("CO4b before profiling nothing loads and nothing is drawn (MFW-161: no fallback spheres meanwhile)", async () => {
     useDeviceStore.setState({ profiled: false });
     setStreamed(stream([10, 11, 12]));
     const { container } = render(<ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={loader} />);
     await flushLoads();
     expect(loader).not.toHaveBeenCalled();
     expect(primitives(container)).toBe(6);
-    for (const d of ORNAMENT_DESIGN_IDS) expect(lastBatches().meshes[d].userData[ORNAMENT_SOURCE_USERDATA_KEY]).toBe("fallback");
+    for (const d of ORNAMENT_DESIGN_IDS) {
+      expect(lastBatches().meshes[d].userData[ORNAMENT_SOURCE_USERDATA_KEY]).toBe("fallback");
+      expect(lastBatches().meshes[d].visible).toBe(false);
+    }
+  });
+
+  it("CO4c (MFW-161) loading: hidden; loaded: the model; failed: the fallback sphere shows", async () => {
+    setStreamed(stream([10, 11, 12]));
+    const settle = new Map<string, { resolve: () => void; reject: () => void }>();
+    const deferred = vi.fn<OrnamentDesignLoad>(
+      (design, lod) =>
+        new Promise((resolve, reject) => {
+          settle.set(design, {
+            resolve: () => void loadOrnamentGlbFromDisk(design, lod).then(resolve),
+            reject: () => reject(new Error("HTTP 404")),
+          });
+        }),
+    );
+    render(<ChristmasOrnaments layout={layoutOf(12, 12)} loadDesign={deferred} />);
+    await flushLoads();
+    const meshes = lastBatches().meshes;
+    for (const d of ORNAMENT_DESIGN_IDS) expect(meshes[d].visible).toBe(false);
+    settle.get("ball_01")!.resolve();
+    settle.get("bell_01")!.reject();
+    await flushLoads();
+    await flushLoads();
+    expect(meshes.ball_01.userData[ORNAMENT_SOURCE_USERDATA_KEY]).toBe("glb");
+    expect(meshes.ball_01.visible).toBe(true);
+    expect(meshes.bell_01.userData[ORNAMENT_SOURCE_USERDATA_KEY]).toBe("fallback");
+    expect(meshes.bell_01.visible).toBe(true);
+    for (const d of ORNAMENT_DESIGN_IDS.filter((x) => x !== "ball_01" && x !== "bell_01")) expect(meshes[d].visible).toBe(false);
   });
 
   it("CO5 LOW hangs the current band only with the Lambert body; HIGH keeps the standard body; no ornament shadows", async () => {
