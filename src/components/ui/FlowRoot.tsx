@@ -17,6 +17,9 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNod
 import { ChristmasOrnamentInspectOverlay, useChristmasOrnamentInspect } from "./ChristmasOrnamentInspect";
 import { CustomizerPanel } from "./CustomizerPanel";
 import { EventCopyProvider } from "./EventCopyContext";
+import { NewYearCountdown } from "./NewYearCountdown";
+import { getEventCopy } from "@/config/events/eventCopy.config";
+import { newYearCountdownConfig } from "@/config/events/newYear.config";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { FlowStepPlaceholder } from "./FlowStepPlaceholder";
 import { LoadingScreen } from "./LoadingScreen";
@@ -60,7 +63,7 @@ export interface FlowRootProps {
   readonly countdownTargetAtMs?: number;
 }
 
-export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
+export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowRootProps) {
   const flowState = useUIStore((s) => s.flowState);
   const dispatch = useUIStore((s) => s.dispatch);
   const qualityTier = useDeviceStore((s) => s.qualityTier);
@@ -81,6 +84,7 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
   const ornamentDesign = useBuilderStore((s) => s.ornamentAppearance?.design ?? ORNAMENT_DEFAULT_DESIGN);
   const starDesign = useBuilderStore((s) => s.starAppearance?.design ?? STAR_DEFAULT_DESIGN);
   const world = EVENT_WORLDS[eventId];
+  const countdownCopy = getEventCopy(eventId).countdown;
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
   const show3D = profiled && webglAvailable;
   // MFW-71: the stage shows a notice; MFW-154: the flow overlays (start button, customizer, wish, ritual) still work over it.
@@ -162,6 +166,10 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
         <OverlaySlot slot="top">
           <ZoneNavigator />
         </OverlaySlot>
+      )}
+      {/* MFW-147: the New Year countdown floats in the sky in every step; the wish dialog paints over it. */}
+      {world.scene === "SKY" && countdownTargetAtMs !== undefined && countdownCopy !== null && (
+        <NewYearCountdown copy={countdownCopy} targetAtMs={countdownTargetAtMs} timings={newYearCountdownConfig} />
       )}
     </>
   );

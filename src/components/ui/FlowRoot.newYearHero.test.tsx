@@ -121,3 +121,26 @@ describe("FlowRoot New Year hero (MFW-140)", () => {
     }
   });
 });
+
+describe("FlowRoot New Year countdown (MFW-147)", () => {
+  const TARGET = Date.parse("2027-01-01T00:00:00+07:00");
+
+  it("FCD1 new_year with a target shows the sky countdown in every step; other events and no target do not", async () => {
+    const { unmount } = render(<FlowRoot eventId="new_year" countdownTargetAtMs={TARGET} />);
+    await screen.findByTestId("new-year-scene-viewport");
+    expect(screen.getByTestId("new-year-countdown")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: NEW_YEAR_COPY.create.start }));
+    expect(await screen.findByTestId("customizer-panel")).toBeInTheDocument();
+    expect(screen.getByTestId("new-year-countdown")).toBeInTheDocument();
+    unmount();
+
+    const noTarget = render(<FlowRoot eventId="new_year" />);
+    await screen.findByTestId("new-year-scene-viewport");
+    expect(screen.queryByTestId("new-year-countdown")).toBeNull();
+    noTarget.unmount();
+
+    render(<FlowRoot eventId="christmas" countdownTargetAtMs={TARGET} />);
+    await screen.findByTestId("christmas-scene-viewport");
+    expect(screen.queryByTestId("new-year-countdown")).toBeNull();
+  });
+});

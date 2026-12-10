@@ -46,6 +46,9 @@ Copied verbatim from `src/app/globals.css`:
   --color-notice: #6B4810;
   --color-notice-soft: #FAF0DA;
   --color-focus: #1E2A22;
+  --color-sky-glow: #FFF6E2;
+  --color-sky-gold: #FFD27A;
+  --color-sky-halo: rgb(255 214 140 / 0.55);
   /* Type scale */
   --text-caption: 0.8125rem;
   --text-caption--line-height: 1.25rem;
