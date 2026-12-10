@@ -40,4 +40,13 @@ export const LOY_KRATHONG_COPY: EventCopy = Object.freeze({
   findMyIcon: "krathong",
   create: CREATE_ENTRY_COPY,
   countdown: null,
+  // DRAFT copy (MFW-162): the loading screen's status line and greetings.
+  loading: Object.freeze({
+    status: "กำลังเตรียมสายน้ำ…",
+    greetings: Object.freeze([
+      "สุขสันต์วันลอยกระทง",
+      "ขอให้ความทุกข์ลอยไปกับสายน้ำ เหลือไว้แต่ความสุข",
+      "ขอให้ทุกคำอธิษฐานใต้แสงจันทร์เป็นจริง",
+    ] as const),
+  }),
 });

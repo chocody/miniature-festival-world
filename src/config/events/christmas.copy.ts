@@ -111,4 +111,13 @@ export const CHRISTMAS_COPY: EventCopy = Object.freeze({
     visit: "ดูต้นไม้", // DRAFT copy (MFW-113, D13)
   }),
   countdown: null,
+  // DRAFT copy (MFW-162): the loading screen's status line and greetings.
+  loading: Object.freeze({
+    status: "กำลังประดับต้นคริสต์มาส…",
+    greetings: Object.freeze([
+      "สุขสันต์วันคริสต์มาส",
+      "ขอให้ความอบอุ่นและรอยยิ้มอยู่กับคุณตลอดเทศกาล",
+      "ขอให้ทุกคำอธิษฐานบนต้นไม้นี้เป็นจริง",
+    ] as const),
+  }),
 });

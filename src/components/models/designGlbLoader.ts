@@ -19,6 +19,27 @@ export interface DesignGlbLoader<T> {
 
 type EntryState = "loading" | "ready" | "failed";
 
+/*
+ * MFW-162: every loader instance (krathong, ornament, Christmas prop, star) reports to one registry, so the loading screen can
+ * ask "is any model file still downloading?" without knowing which packs an event uses.
+ */
+const registry = new Set<() => ModelLoadStatus>();
+const anyListeners = new Set<() => void>();
+
+/** True while any loader instance has a file in flight. */
+export function isAnyDesignGlbLoading(): boolean {
+  for (const status of registry) if (status() === "loading") return true;
+  return false;
+}
+
+/** Called whenever any loader's aggregate status changes. */
+export function subscribeAnyDesignGlbLoads(listener: () => void): () => void {
+  anyListeners.add(listener);
+  return () => {
+    anyListeners.delete(listener);
+  };
+}
+
 export function createDesignGlbLoader<T>(parse: (buffer: ArrayBuffer) => T, label: string): DesignGlbLoader<T> {
   const cache = new Map<string, Promise<T>>();
   const states = new Map<string, EntryState>();
@@ -41,6 +62,7 @@ export function createDesignGlbLoader<T>(parse: (buffer: ArrayBuffer) => T, labe
     if (next === status) return;
     status = next;
     for (const listener of [...listeners]) listener();
+    for (const listener of [...anyListeners]) listener();
   }
 
   async function fetchDesign(url: string): Promise<T> {
@@ -49,6 +71,7 @@ export function createDesignGlbLoader<T>(parse: (buffer: ArrayBuffer) => T, labe
     return parse(await response.arrayBuffer());
   }
 
+  registry.add(() => status);
   return {
     load(url) {
       const cached = cache.get(url);
@@ -74,6 +97,7 @@ export function createDesignGlbLoader<T>(parse: (buffer: ArrayBuffer) => T, labe
       states.clear();
       listeners.clear();
       status = "idle";
+      for (const listener of [...anyListeners]) listener();
     },
   };
 }
