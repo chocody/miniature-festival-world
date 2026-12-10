@@ -126,12 +126,12 @@ describe("useSkyCamera (MFW-137)", () => {
     expect(rigB.phase).toBe("COAST");
   });
 
-  it("USC6 a growth with the same zone keeps the depth and starts no flight", () => {
-    const r = renderHook((x: UseSkyCameraArgs) => useSkyCamera(x), { initialProps: base() });
+  it("USC6 a growth keeps the depth of a viewer off the newest zone and starts no flight", () => {
+    const r = renderHook((x: UseSkyCameraArgs) => useSkyCamera(x), { initialProps: base({ zone: 4, currentZoneId: 4 }) });
     const rig = r.result.current.getRig();
-    rig.depth = 5.5 * P;
-    r.rerender(base({ zoneCount: 7 }));
-    expect(rig.depth).toBe(5.5 * P);
+    rig.depth = 3.5 * P;
+    r.rerender(base({ zoneCount: 7, zone: 4, currentZoneId: 4 }));
+    expect(rig.depth).toBe(3.5 * P);
     expect(rig.phase).toBe("MANUAL");
   });
 

@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { Group } from "three";
 import { NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
+import { applySkyGrowth } from "@/core/camera/skyGrowth";
 import { beginSkyFlight, skyRigBounds } from "@/core/camera/skyRig";
 import { createTreeRiseState, cutTreeRise, type TreeRiseState } from "@/core/camera/treeGrowth";
 import {
@@ -42,6 +44,10 @@ export interface UseSkyCameraArgs {
 export interface SkyCameraControls {
   readonly getRig: () => TreeRigState;
   readonly getFlight: () => TreeRiseState;
+  /** MFW-143: the sky rise after a zone-count growth (stepped by SkyCameraRig). */
+  readonly getRise: () => TreeRiseState;
+  /** MFW-143: the zone-anchored group the rise moves (attached by NewYearEnvironment). */
+  readonly riseGroupRef: RefObject<Group | null>;
   readonly bounds: TreeRigBounds;
   /** Stable: the input separator's callback (vertical and horizontal drags move the camera in WORLD_EXPLORE). */
   readonly onAction: (a: InteractionAction) => void;
@@ -60,8 +66,13 @@ const CFG = NEW_YEAR_SKY_RIG;
 export function useSkyCamera({ mode, sceneShown, zoneCount, zone, currentZoneId, requestFrame, getZoom }: UseSkyCameraArgs): SkyCameraControls {
   const [rig] = useState(() => createTreeRigState(bandFocusDepth(M, zoneCount, zone)));
   const [flight] = useState(createTreeRiseState);
+  const [rise] = useState(createTreeRiseState);
   const getRig = useCallback(() => rig, [rig]);
   const getFlight = useCallback(() => flight, [flight]);
+  const getRise = useCallback(() => rise, [rise]);
+  const riseGroupRef = useRef<Group | null>(null);
+  /** The display zone count of the last zone-follow run (NaN until the world is entered): the growth is measured from it. */
+  const prevZoneCountRef = useRef(Number.NaN);
   const bounds = useMemo(() => skyRigBounds(M, zoneCount, NEW_YEAR_SKY), [zoneCount]);
   const boundsRef = useRef(bounds);
   const exploring = mode === "WORLD_EXPLORE";
@@ -95,11 +106,15 @@ export function useSkyCamera({ mode, sceneShown, zoneCount, zone, currentZoneId,
     [rig, flight, requestFrame],
   );
 
-  // Zone follow: the first known zone is a cut; afterwards a growth keeps the depth (the view does not move) and a store zone
-  // outside the hysteresis band of the focus flies there.
+  // Zone follow: the first known zone is a cut; afterwards a growth applies the MFW-109 tree growth rule (applySkyGrowth: the newest viewer
+  // stays on the newest zone, anyone else keeps their place below the top) and a store zone outside the hysteresis band of the
+  // focus flies there.
   useLayoutEffect(() => {
+    const prevZoneCount = prevZoneCountRef.current;
+    prevZoneCountRef.current = currentZoneId === null ? Number.NaN : zoneCount;
     if (currentZoneId === null) {
       knownZoneRef.current = false;
+      cutTreeRise(rise);
       cutTreeRigTo(rig, { yawRad: rig.yawRad, depth: bandFocusDepth(M, zoneCount, zoneCount) });
       cutTreeRise(flight);
     } else if (!knownZoneRef.current) {
@@ -107,14 +122,17 @@ export function useSkyCamera({ mode, sceneShown, zoneCount, zone, currentZoneId,
       cutTreeRigTo(rig, { yawRad: rig.yawRad, depth: bandFocusDepth(M, zoneCount, zone) });
       cutTreeRise(flight);
     } else {
+      const growth = applySkyGrowth(rig, rise, M, prevZoneCount, zoneCount, useDeviceStore.getState().reducedMotion);
+      if (growth.flyTo) flyTo(growth.flyTo);
+      if (growth.followsNewest) getZonePagination().setCurrentStretch(zoneCount);
       clampTreeRigDepth(rig, bounds);
       const depth = rig.phase === "FLIGHT" ? rig.targetDepth : rig.depth;
-      if (treeBandWithHysteresis(M, zoneCount, depth, zone, CFG.bandSwitchHysteresis) !== zone) {
+      if (!growth.followsNewest && treeBandWithHysteresis(M, zoneCount, depth, zone, CFG.bandSwitchHysteresis) !== zone) {
         flyTo(getTreeBandPose(rig, M, zoneCount, zone));
       }
     }
     requestFrame();
-  }, [zoneCount, zone, currentZoneId, bounds, rig, flight, flyTo, requestFrame]);
+  }, [zoneCount, zone, currentZoneId, bounds, rig, flight, rise, flyTo, requestFrame]);
 
   const onAction = useCallback(
     (action: InteractionAction) => {
@@ -138,5 +156,5 @@ export function useSkyCamera({ mode, sceneShown, zoneCount, zone, currentZoneId,
 
   const onZoneChange = useCallback((z: number) => getZonePagination().setCurrentStretch(z), []);
 
-  return { getRig, getFlight, bounds, onAction, onZoneChange };
+  return { getRig, getFlight, getRise, riseGroupRef, bounds, onAction, onZoneChange };
 }

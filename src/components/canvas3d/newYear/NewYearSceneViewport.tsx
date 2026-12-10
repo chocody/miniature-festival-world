@@ -51,7 +51,8 @@ import { useNewYearFindMy } from "./useNewYearFindMy";
  * in WORLD_EXPLORE. MFW-138 (17-13): the wish stars of the streamed zones (NewYearStars, in every mode) twinkle through a second
  * tick that `onSceneFrame` runs after the plaza fx tick, both every frame (no short-circuit). MFW-141 (17-16): in RITUAL_RELEASE the
  * camera holds the open zone (sendView), a ghost star marks the slot the star will take, and a tap or an upward flick (useSkySend)
- * moves the ghost or sends at it; only the parametric slot leaves the scene (A).
+ * moves the ghost or sends at it; only the parametric slot leaves the scene (A). MFW-143 (17-18): the wish stars, the background stars and
+ * the ghost sit in the environment's rise group, which springs up by one row pitch per zone added (SkyCameraRig steps it).
  */
 
 /** Stable `<Canvas camera>` options (module level: a re-render never re-applies them). */
@@ -150,6 +151,7 @@ export function NewYearSceneViewport({
     () => ({ markedId, requestId, tickRef: starMarkTickRef, isFlying }),
     [markedId, requestId, isFlying],
   );
+  const getSkyRise = sky.getRise;
 
   const hero = useHeroView(mode, viewControlRef);
   const heroAction = hero.handleAction;
@@ -216,9 +218,9 @@ export function NewYearSceneViewport({
     const camera = cameraRef.current;
     if (!camera) return;
     if (p.id === "HERO") applyNewYearCameraPose(camera, p, zoom);
-    else applyNewYearSkyPose(camera, getSkyRig(), zoneCountRef.current, zoom);
+    else applyNewYearSkyPose(camera, getSkyRig(), zoneCountRef.current, zoom, getSkyRise());
     invalidateRef.current?.();
-  }, [getSkyRig]);
+  }, [getSkyRig, getSkyRise]);
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -308,12 +310,21 @@ export function NewYearSceneViewport({
           onZoneChange={sky.onZoneChange}
           reducedMotion={reducedMotion}
           onFrame={onSceneFrame}
+          getRise={sky.getRise}
+          riseGroupRef={sky.riseGroupRef}
         />
-        <NewYearEnvironment tier={qualityTier} shadows={settings.shadows} layout={skyLayout} sculptureRef={sculptureRef} />
-        <NewYearStars zoneCount={view.zoneCount} zone={view.zone} mode={mode} tickRef={starsTickRef} />
-        {mode === "RITUAL_RELEASE" && (
-          <NewYearSendGhost design={heroDesign ?? STAR_DEFAULT_DESIGN} ghost={send.meshGhost} zoneCount={view.zoneCount} />
-        )}
+        <NewYearEnvironment
+          tier={qualityTier}
+          shadows={settings.shadows}
+          layout={skyLayout}
+          sculptureRef={sculptureRef}
+          riseGroupRef={sky.riseGroupRef}
+        >
+          <NewYearStars zoneCount={view.zoneCount} zone={view.zone} mode={mode} tickRef={starsTickRef} />
+          {mode === "RITUAL_RELEASE" && (
+            <NewYearSendGhost design={heroDesign ?? STAR_DEFAULT_DESIGN} ghost={send.meshGhost} zoneCount={view.zoneCount} />
+          )}
+        </NewYearEnvironment>
         <NewYearVillage shadows={settings.shadows} />
         <NewYearPlazaFx
           enabled={mode === "WORLD_EXPLORE"}
