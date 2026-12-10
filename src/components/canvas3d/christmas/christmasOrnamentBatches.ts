@@ -112,6 +112,8 @@ export function applyChristmasOrnaments(b: ChristmasOrnamentBatches, assets: Orn
       mesh.material = assets.fallbackMaterial(d);
     }
     mesh.userData[ORNAMENT_SOURCE_USERDATA_KEY] = (asset ? "glb" : "fallback") satisfies OrnamentBatchSource;
+    // MFW-161: nothing (not the fallback sphere) while the design's model is still loading.
+    mesh.visible = asset !== null || !assets.designPending(d, lod);
     mesh.userData[ORNAMENT_LOD_USERDATA_KEY] = lod;
     const hook = asset?.hook ?? ORNAMENT_DEFAULT_HOOK;
     const array = mesh.instanceMatrix.array as Float32Array;

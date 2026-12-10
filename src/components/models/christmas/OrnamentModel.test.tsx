@@ -40,16 +40,35 @@ const BODY = 'primitive[name="ornament-design-body"]';
 const FALLBACK = 'primitive[name="ornament-fallback"]';
 
 describe("OrnamentModel (MFW-101)", () => {
-  it("OM1: before profiling, the fallback sphere renders and nothing loads", () => {
+  it("OM1: before profiling, nothing loads and nothing renders (MFW-161: no fallback sphere meanwhile)", () => {
     const load = vi.fn<OrnamentDesignLoad>(() => Promise.resolve(designData()));
     const { container } = render(
       <OrnamentAssetsProvider loadDesign={load}>
         <OrnamentModel design="ball_01" />
       </OrnamentAssetsProvider>,
     );
-    expect(count(container, FALLBACK)).toBe(1);
+    expect(count(container, FALLBACK)).toBe(0);
     expect(count(container, BODY)).toBe(0);
     expect(load).not.toHaveBeenCalled();
+  });
+
+  it("OM1b (MFW-161): while the model loads, nothing shows; then the body shows", async () => {
+    useDeviceStore.setState({ profiled: true });
+    let resolve: (d: OrnamentDesignMeshData) => void = () => {};
+    const load = vi.fn<OrnamentDesignLoad>(() => new Promise((r) => (resolve = r)));
+    const { container } = render(
+      <OrnamentAssetsProvider loadDesign={load}>
+        <OrnamentModel design="gift_01" />
+      </OrnamentAssetsProvider>,
+    );
+    await flush();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(count(container, FALLBACK)).toBe(0);
+    expect(count(container, BODY)).toBe(0);
+    resolve(designData());
+    await flush();
+    expect(count(container, FALLBACK)).toBe(0);
+    expect(count(container, BODY)).toBe(1);
   });
 
   it("OM2: once profiled and loaded, the design body replaces the fallback", async () => {
@@ -66,7 +85,7 @@ describe("OrnamentModel (MFW-101)", () => {
     expect(count(container, FALLBACK)).toBe(0);
   });
 
-  it("OM3: a failed load keeps the fallback", async () => {
+  it("OM3: a failed load shows the fallback", async () => {
     useDeviceStore.setState({ profiled: true });
     const load = vi.fn<OrnamentDesignLoad>(() => Promise.reject(new Error("HTTP 404")));
     const { container } = render(

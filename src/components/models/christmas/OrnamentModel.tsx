@@ -5,7 +5,7 @@ import { InstancedMesh, Matrix4, type BufferGeometry, type MeshStandardMaterial 
 import { SCENE_OBJECT_NAMES } from "@/components/canvas3d/sceneObjectNames";
 import type { OrnamentDesignId } from "@/config/ornamentDesigns.config";
 import { ORNAMENT_HERO_LOD, type OrnamentLod } from "@/config/ornamentModels.config";
-import { useOrnamentAssets, useOrnamentDesign } from "./OrnamentAssetsProvider";
+import { useOrnamentAssets, useOrnamentDesign, useOrnamentDesignPending } from "./OrnamentAssetsProvider";
 import type { OrnamentAssets, OrnamentDesignAsset } from "./ornamentAssets";
 
 const IDENTITY = new Matrix4();
@@ -46,16 +46,19 @@ export interface OrnamentModelProps {
 }
 
 /**
- * One ornament (MFW-101): the owner-made model once loaded, the tinted fallback sphere before that or after a failure.
+ * One ornament (MFW-101): the owner-made model once loaded, nothing while it loads (MFW-161), the tinted fallback sphere after a
+ * failure or for a design without a model.
  * Static: no frame callback, so reduced motion needs no branch. No shadows (plan L16, DRAFT).
  */
 export function OrnamentModel({ design, lod = ORNAMENT_HERO_LOD }: OrnamentModelProps) {
   const assets = useOrnamentAssets();
   const asset = useOrnamentDesign(design, lod);
+  const pending = useOrnamentDesignPending(design, lod);
   const source = selectOrnamentHeroSource(assets, design, asset);
   const name = source.kind === "glb" ? SCENE_OBJECT_NAMES.ornamentDesignBody : SCENE_OBJECT_NAMES.ornamentFallback;
   const { geometry, material } = source;
   const mesh = useMemo(() => createOrnamentHeroMesh(geometry, material, design, name), [geometry, material, design, name]);
   useEffect(() => () => mesh.dispose(), [mesh]);
+  if (source.kind === "fallback" && pending) return null; // MFW-161: nothing until the model arrives
   return <primitive object={mesh} name={name} castShadow={false} receiveShadow={false} />;
 }

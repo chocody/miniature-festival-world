@@ -46,3 +46,10 @@ export function useOrnamentDesign(design: OrnamentDesignId, lod: OrnamentLod): O
   const read = useCallback(() => assets.design(design, lod), [assets, design, lod]);
   return useSyncExternalStore(assets.subscribeDesigns, read, read);
 }
+
+/** Whether the design is still loading (MFW-161); re-renders when it loads or fails. Does not request it (see useOrnamentDesign). */
+export function useOrnamentDesignPending(design: OrnamentDesignId, lod: OrnamentLod): boolean {
+  const assets = useOrnamentAssets();
+  const read = useCallback(() => assets.designPending(design, lod), [assets, design, lod]);
+  return useSyncExternalStore(assets.subscribeDesigns, read, read);
+}

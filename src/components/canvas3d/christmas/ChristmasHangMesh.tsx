@@ -175,6 +175,8 @@ function applyHangMesh(
     mesh.material = assets.fallbackMaterial(design);
   }
   cache.hook = asset?.hook ?? ORNAMENT_DEFAULT_HOOK;
+  // MFW-161: nothing (not the fallback sphere) while the design's model is still loading.
+  mesh.visible = asset !== null || !assets.designPending(design, lod);
   // A slot outside the bandCount tree (a band it does not draw yet) hides the mesh instead of throwing.
   if (!drawnSlot(slot, bandCount)) {
     mesh.count = 0;
