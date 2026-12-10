@@ -153,7 +153,8 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
           {flowState === "SHARED_WORLD_EXPLORE" && <MyCreationsDrawer />}
           {!world.nightOnly && <DayNightSwitch />}
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && world.cameraOrbit && <WorldRotateButton onRotate={requestViewRotate} />}
-          {flowState === "SHARED_WORLD_EXPLORE" && show3D && <SkyLaunchSwitch />}
+          {/* MFW-164: Christmas and New Year launch fireworks only (no sky lanterns), so no switch there. */}
+          {flowState === "SHARED_WORLD_EXPLORE" && show3D && world.skyLaunchChoice && <SkyLaunchSwitch />}
           {chooser}
         </OverlaySlot>
       )}

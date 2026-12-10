@@ -19,6 +19,7 @@ import {
   NEW_YEAR_LAUNCHPAD_PART,
   NEW_YEAR_SCULPTURE_GLOW_LOOK,
 } from "@/config/events/newYear.fx.config";
+import { EVENT_WORLDS } from "@/config/events/eventWorld.config";
 import { NEW_YEAR_LIGHT_PRESET, NEW_YEAR_PLAZA } from "@/config/events/newYear.look.config";
 import { BLOB_SHADOW_TIER_GEOMETRY } from "@/config/look.config";
 import {
@@ -26,6 +27,7 @@ import {
   CONFETTI_PIECES_PER_BURST,
   EFFECT_POOL_CAPS,
   FALLING_LEAVES_PER_TAP,
+  FIREWORK_RISING_STARS_PER_LAUNCH,
   FIREWORK_SPARKS_PER_BURST,
 } from "@/config/performance.config";
 import { VILLAGE_HOUSE_WINDOW_PART, VILLAGE_HOUSE_WINDOWS, VILLAGE_LAMP_HEAD_PART } from "@/config/villageParts.config";
@@ -171,6 +173,9 @@ export function NewYearPlazaFx({
         windowsPerHouse={VILLAGE_HOUSE_WINDOWS.length}
         fireworkBaseY={NEW_YEAR_FIREWORK_BASE_Y}
         fireworkSparks={FIREWORK_SPARKS_PER_BURST[tier]}
+        fireworkStyle={EVENT_WORLDS.new_year.fireworkStyle}
+        risingStars={FIREWORK_RISING_STARS_PER_LAUNCH[tier]}
+        skyLaunchKind="firework"
         lightPreset={NEW_YEAR_LIGHT_PRESET}
         houseSmokeOrigins={NO_ORIGINS}
         smokePuffs={CHIMNEY_SMOKE_PUFFS_PER_TAP[tier]}
