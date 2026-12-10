@@ -13,10 +13,12 @@ import {
   makeNewYearTimeBody,
   makeNewYearZoneBody,
 } from "../fixtures/newYearFixtures";
+import { waitForLoadingScreenGone } from "./loadingScreen";
 
 /** Checks only the attribute (the New Year page is still the placeholder river scene). */
 export async function waitForNewYearEvent(page: Page): Promise<void> {
   await expect(page.locator("[data-flow-state]")).toHaveAttribute("data-active-event", NEW_YEAR_E2E_EVENT_ID);
+  await waitForLoadingScreenGone(page); // MFW-162
 }
 
 export interface NewYearSkyRoutes {
