@@ -13,6 +13,7 @@ import { useDeviceStore } from "@/store/useDeviceStore";
 import { useWorldStore } from "@/store/useWorldStore";
 import { SCENE_EFFECT_CLOCK } from "../effects/SceneEffects";
 import { useIdleRedraw } from "../idleRedraw";
+import { NewYearStarMark } from "./NewYearStarMark";
 import {
   applyNewYearStars,
   createNewYearStarBatches,
@@ -101,6 +102,7 @@ function NewYearStarBatchesView({
 
   return (
     <group name={NEW_YEAR_STARS_GROUP_NAME} userData={userData}>
+      <NewYearStarMark batches={batches} plan={plan} />
       {STAR_DESIGN_IDS.filter((d) => plan.byDesign[d].length > 0).map((d) => (
         <primitive key={d} object={batches.meshes[d]} />
       ))}

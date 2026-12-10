@@ -3,6 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useLayoutEffect, useRef } from "react";
 import { NEW_YEAR_SKY_FLIGHT, NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
+import { stepSkyPanFlight, type SkyPanFlightState } from "@/core/camera/skyFindMy";
 import { stepSkyFlight } from "@/core/camera/skyRig";
 import { cutTreeRise, type TreeRiseState } from "@/core/camera/treeGrowth";
 import { applyTreeRigPose, stepTreeRig, treeBandWithHysteresis, treeTopY, type TreeRigBounds, type TreeRigState } from "@/core/camera/treeRig";
@@ -13,6 +14,8 @@ export interface SkyCameraRigProps {
   /** Stable callback (the rig outlives a tier-change Canvas re-creation). */
   readonly getRig: () => TreeRigState;
   readonly getFlight: () => TreeRiseState;
+  /** MFW-144: the Find My pan flight (stepped here, in the one frame loop). */
+  readonly getPanFlight?: () => SkyPanFlightState;
   readonly bounds: TreeRigBounds;
   readonly zoneCount: number;
   /** The zone the store follows. */
@@ -42,6 +45,7 @@ const CFG = NEW_YEAR_SKY_RIG;
 export function SkyCameraRig({
   getRig,
   getFlight,
+  getPanFlight,
   bounds,
   zoneCount,
   zone,
@@ -71,6 +75,8 @@ export function SkyCameraRig({
     let moving = false;
     if (rig.phase === "FLIGHT") moving = stepSkyFlight(rig, flight, dtMs, reducedMotion, NEW_YEAR_SKY_FLIGHT);
     else if (rig.phase === "COAST") moving = stepTreeRig(rig, dtMs, bounds, CFG);
+    const panFlight = getPanFlight?.();
+    if (panFlight !== undefined && stepSkyPanFlight(rig, panFlight, dtMs, reducedMotion, NEW_YEAR_SKY_FLIGHT)) moving = true;
     applyTreeRigPose(rig, CFG, treeTopY(M, zoneCount), state.camera);
 
     if (reportZones && rig.phase !== "FLIGHT") {
