@@ -1,7 +1,7 @@
 "use client";
 
 import { RELEASE_SCENE_WATCHDOG_MS } from "@/config/ritual.config";
-import type { TreeSlot } from "@/core/ritual/ritualStateMachine";
+import type { SkySlot, TreeSlot } from "@/core/ritual/ritualStateMachine";
 import { getReleaseCreation, type ReleaseCreation } from "@/services/api/releaseCreation";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
@@ -27,6 +27,13 @@ export interface RitualReleasePanelProps {
    * HANG_GHOST_WAIT_MS without a ghost, or at once on a zone load error, the button falls back to `{ kind: "pier" }` (the server places it).
    */
   readonly hangCandidateReady?: boolean;
+  /**
+   * MFW-141: the sky's send ghost. When given, the button sends at the ghost (`{ kind: "send" }`) and waits for `sendCandidateReady`,
+   * with the same bounded wait / zone-error recovery to `{ kind: "pier" }` as the hang ghost.
+   */
+  readonly getSendCandidate?: () => SkySlot | null;
+  /** MFW-141: a send ghost exists (default false). */
+  readonly sendCandidateReady?: boolean;
 }
 
 /** The release button and status line of RITUAL_RELEASE (MFW-23). Works without any scene. */
@@ -35,6 +42,8 @@ export function RitualReleasePanel({
   releaser,
   getHangCandidate,
   hangCandidateReady = false,
+  getSendCandidate,
+  sendCandidateReady = false,
 }: RitualReleasePanelProps) {
   const COPY = useEventCopy().ritual;
   const ritual = useUIStore((s) => s.ritual);
@@ -42,7 +51,8 @@ export function RitualReleasePanel({
   const waiting = useRetryCooldown(ritual.phase === "IDLE" ? ritual.retryAtMs : null); // 429 Retry-After (MFW-121)
   const zoneStatus = useWorldStore((s) => s.zoneStatus);
   // MFW-107 recovery: the tree's button never stays dead — a bounded wait for the ghost, then the default (server-placed) release.
-  const awaitingGhost = getHangCandidate !== undefined && !hangCandidateReady;
+  const awaitingGhost =
+    (getHangCandidate !== undefined && !hangCandidateReady) || (getSendCandidate !== undefined && !sendCandidateReady); // MFW-141
   const [ghostWaitOver, setGhostWaitOver] = useState(false);
   useEffect(() => {
     if (!awaitingGhost) return;
@@ -89,6 +99,13 @@ export function RitualReleasePanel({
         disabled={ritual.phase !== "IDLE" || waiting || (awaitingGhost && !hangFallback)}
         onClick={() => {
           const r = releaser ?? getReleaseCreation();
+          if (getSendCandidate !== undefined) {
+            // MFW-141: send at the sky ghost; the same recovery as the hang ghost.
+            const sendSlot = getSendCandidate();
+            if (sendSlot !== null) void r.release({ kind: "send", candidate: sendSlot });
+            else if (hangFallback) void r.release({ kind: "pier" });
+            return;
+          }
           if (getHangCandidate === undefined) {
             void r.release({ kind: "pier" });
             return;

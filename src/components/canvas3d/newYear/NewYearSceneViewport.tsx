@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type JSX, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type JSX, type PointerEvent, type Ref, type RefObject } from "react";
 import { OrthographicCamera, type InstancedMesh } from "three";
 import { SCENE_CAMERA_FAR, SCENE_CAMERA_NEAR, SCENE_CAMERA_ZOOM } from "@/config/camera.config";
 import { NEW_YEAR_LIGHT_PRESET, NEW_YEAR_LIGHT_PRESETS } from "@/config/events/newYear.look.config";
@@ -13,8 +13,11 @@ import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
 import type { CustomizeViewControl, InteractionAction, InteractionMode } from "@/core/interaction";
 import { getCanvasDprRange } from "@/core/performance/renderPixelRatio";
 import { skyRigView } from "@/core/camera/skyRig";
+import type { SkySlot } from "@/core/ritual/ritualStateMachine";
+import { sendView, skyGhostKey } from "@/core/world/skySend";
 import { skyBackdropLayout } from "@/core/world/skyBackdrop";
 import { useDeviceStore } from "@/store/useDeviceStore";
+import { useUIStore } from "@/store/useUIStore";
 import { useWorldStore } from "@/store/useWorldStore";
 import { SceneLightRig } from "../SceneLightRig";
 import { CANVAS_GL_OPTIONS } from "../sceneLook";
@@ -24,6 +27,7 @@ import { useHeroView } from "../useHeroView";
 import { NewYearEnvironment } from "./NewYearEnvironment";
 import { NewYearHeroStar } from "./NewYearHeroStar";
 import { NewYearPlazaFx, type NewYearPlazaFxTick } from "./NewYearPlazaFx";
+import { NewYearSendGhost } from "./NewYearSendGhost";
 import { NewYearStars, type NewYearStarsTick } from "./NewYearStars";
 import type { NewYearStarInspectProps } from "./starInspect";
 import { NewYearVillage } from "./NewYearVillage";
@@ -31,6 +35,7 @@ import { applyNewYearCameraPose, applyNewYearSkyPose, newYearCameraPose, NEW_YEA
 import { NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
 import { SkyCameraRig } from "./SkyCameraRig";
 import { useSkyCamera } from "./useSkyCamera";
+import { useOpenSkyZone, useSkySend } from "./useSkySend";
 
 /*
  * The New Year 3D viewport, its own lazy chunk (FlowRoot; MFW-140). MFW-135 (story 17-10): a static night scene shell — the
@@ -42,7 +47,9 @@ import { useSkyCamera } from "./useSkyCamera";
  * New Year is night only (N6): the light preset is fixed, never read from the store. MFW-149 (17-24): the plaza effects
  * (NewYearPlazaFx: four firework launchpads, the glowing "2027" and its confetti) ride the rig's frame through `onFrame`; taps only
  * in WORLD_EXPLORE. MFW-138 (17-13): the wish stars of the streamed zones (NewYearStars, in every mode) twinkle through a second
- * tick that `onSceneFrame` runs after the plaza fx tick, both every frame (no short-circuit).
+ * tick that `onSceneFrame` runs after the plaza fx tick, both every frame (no short-circuit). MFW-141 (17-16): in RITUAL_RELEASE the
+ * camera holds the open zone (sendView), a ghost star marks the slot the star will take, and a tap or an upward flick (useSkySend)
+ * moves the ghost or sends at it; only the parametric slot leaves the scene (A).
  */
 
 /** Stable `<Canvas camera>` options (module level: a re-render never re-applies them). */
@@ -61,9 +68,23 @@ export interface NewYearSceneViewportProps {
   readonly heroDesign?: StarDesignId;
   /** MFW-145: the star tap and bubble anchor, used in WORLD_EXPLORE only (FlowRoot builds it; undefined = no tap plane). */
   readonly starInspect?: NewYearStarInspectProps;
+  /** MFW-141: the send ghost slot, read by the ส่งดาว button via FlowRoot. */
+  readonly sendGhostRef?: RefObject<SkySlot | null>;
+  /** MFW-141: an upward flick at the ghost; only the slot leaves the scene (A). */
+  readonly onSend?: (slot: SkySlot) => void;
+  /** MFW-141: fired on each change of "a send ghost exists". */
+  readonly onSendGhostReady?: (ready: boolean) => void;
 }
 
-export function NewYearSceneViewport({ mode, viewControlRef, heroDesign, starInspect }: NewYearSceneViewportProps): JSX.Element | null {
+export function NewYearSceneViewport({
+  mode,
+  viewControlRef,
+  heroDesign,
+  starInspect,
+  sendGhostRef,
+  onSend,
+  onSendGhostReady,
+}: NewYearSceneViewportProps): JSX.Element | null {
   const profiled = useDeviceStore((s) => s.profiled);
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
   const qualityTier = useDeviceStore((s) => s.qualityTier);
@@ -71,7 +92,19 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign, starIns
   const sceneShown = profiled && webglAvailable;
   const storeZoneCount = useWorldStore((s) => s.zoneCount);
   const currentZoneId = useWorldStore((s) => s.currentZoneId);
-  const view = useMemo(() => skyRigView(NEW_YEAR_SKY, storeZoneCount, currentZoneId), [storeZoneCount, currentZoneId]);
+  const streamedZoneItems = useWorldStore((s) => s.streamedZoneItems);
+  const ritualPhase = useUIStore((s) => s.ritual.phase);
+  const baseView = useMemo(() => skyRigView(NEW_YEAR_SKY, storeZoneCount, currentZoneId), [storeZoneCount, currentZoneId]);
+  // MFW-141: in RITUAL_RELEASE the camera holds the open zone (a virtual N + 1 is a display override, never stored).
+  const open = useOpenSkyZone({
+    mode,
+    sceneShown,
+    zoneCount: storeZoneCount === null ? null : baseView.zoneCount,
+    currentZoneId,
+    streamed: streamedZoneItems,
+    ritualPhase,
+  });
+  const view = useMemo(() => sendView(baseView, open), [baseView, open]);
   const skyLayout = useMemo(
     () => skyBackdropLayout(NEW_YEAR_SKY, NEW_YEAR_SKY_BACKDROP, view.zoneCount, view.zone, ZONE_STREAM_LOAD_RADIUS),
     [view],
@@ -120,6 +153,48 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign, starIns
     [heroAction, skyAction],
   );
   const pointer = useHeroPointerInput(mode, onAction);
+
+  // MFW-141: send mode (ghost, tap, flick); the world points of a tap stay in the hook (A).
+  const getCamera = useCallback(() => cameraRef.current, []);
+  const getPanX = useCallback(() => getSkyRig().panX, [getSkyRig]);
+  const send = useSkySend({
+    sectionRef,
+    mode,
+    open,
+    displayZoneCount: view.zoneCount,
+    getCamera,
+    getPanX,
+    ghostRef: sendGhostRef,
+    onSend,
+    onGhostReady: onSendGhostReady,
+  });
+  const sendDown = send.pointerDown;
+  const sendUp = send.pointerUp;
+  const sendCancel = send.pointerCancel;
+  const heroDown = pointer.onPointerDown;
+  const heroUp = pointer.onPointerUp;
+  const heroCancel = pointer.onPointerCancel;
+  const onPointerDown = useCallback(
+    (e: PointerEvent<HTMLElement>) => {
+      sendDown(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      heroDown(e);
+    },
+    [sendDown, heroDown],
+  );
+  const onPointerUp = useCallback(
+    (e: PointerEvent<HTMLElement>) => {
+      sendUp(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      heroUp(e);
+    },
+    [sendUp, heroUp],
+  );
+  const onPointerCancel = useCallback(
+    (e: PointerEvent<HTMLElement>) => {
+      sendCancel(e.pointerId);
+      heroCancel(e);
+    },
+    [sendCancel, heroCancel],
+  );
 
   // The framed zoom of the current pose for the last observed size; applied imperatively, never through React state.
   const reframe = useCallback(() => {
@@ -181,10 +256,13 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign, starIns
       data-sky-zone-count={view.zoneCount}
       data-sky-current-zone={view.zone}
       data-sky-window={`${skyLayout.firstZone}-${skyLayout.lastZone}`}
-      onPointerDown={pointer.onPointerDown}
+      data-send-zone={open?.zone}
+      data-send-zone-virtual={open ? String(open.virtual) : undefined}
+      data-send-ghost={send.ghost ? skyGhostKey(send.ghost) : undefined}
+      onPointerDown={onPointerDown}
       onPointerMove={pointer.onPointerMove}
-      onPointerUp={pointer.onPointerUp}
-      onPointerCancel={pointer.onPointerCancel}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
     >
       <Canvas
         key={settings.antialias ? "aa-on" : "aa-off"}
@@ -227,6 +305,9 @@ export function NewYearSceneViewport({ mode, viewControlRef, heroDesign, starIns
           tickRef={starsTickRef}
           inspect={mode === "WORLD_EXPLORE" ? starInspect : undefined}
         />
+        {mode === "RITUAL_RELEASE" && (
+          <NewYearSendGhost design={heroDesign ?? STAR_DEFAULT_DESIGN} ghost={send.meshGhost} zoneCount={view.zoneCount} />
+        )}
         <NewYearVillage shadows={settings.shadows} />
         <NewYearPlazaFx
           enabled={mode === "WORLD_EXPLORE"}

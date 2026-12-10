@@ -1,0 +1,113 @@
+import { expect, type Page } from "@playwright/test";
+import { mockChristmasHang } from "../fixtures/christmasHangFixtures";
+import { E2E_NEW_YEAR_START_CREATE_LABEL } from "../fixtures/newYearCustomizerFixtures";
+import {
+  E2E_NEW_YEAR_NEXT,
+  E2E_NEW_YEAR_SEND_GHOST_KEY,
+  E2E_NEW_YEAR_SEND_GHOST_NAME,
+  E2E_NEW_YEAR_WISH_TEXT_LABEL,
+} from "../fixtures/newYearSendFixtures";
+import { E2E_NEW_YEAR_STAR_SOURCE_KEY } from "../fixtures/newYearStarFixtures";
+import { CLEAN_WISH } from "../fixtures/wishCopy";
+import { routeNewYearSky, waitForNewYearEvent } from "./newYear";
+import { E2E_PINNED_TIER_URL, installSceneProbe } from "./sceneProbe";
+import { forceTier } from "./stage";
+
+/*
+ * MFW-141 send-mode e2e helpers. Never imports src/ (the literals are pinned in tests/unit/new-year-send-e2e-fixtures.test.ts). The 3D
+ * state is read from DOM attributes and the scene probe, never from the camera animation.
+ */
+
+const SCENE = "[data-new-year-scene]";
+/** The L17 6-zone sky directory (= NEW_YEAR_E2E_ZONE_COUNT). */
+const ZONE_COUNT = 6;
+/** Technical (test only): the flick travels this fraction of the canvas height upwards. */
+export const FLICK_E2E_HEIGHT_FRACTION = 0.3;
+/** Technical (test only): pointer moves between press and release (few, so SwiftShader keeps the gesture fast). */
+export const FLICK_E2E_STEPS = 2;
+
+const root = (page: Page) => page.locator("[data-flow-state]");
+const scene = (page: Page) => page.locator(SCENE);
+
+/**
+ * A HIGH tier, the scene probe, the 6-zone sky with `fullZoneIds` full of stars, then the POST mock (event-agnostic; echoes the
+ * coord in `postZoneId`); land, start, customise, wish → RITUAL_RELEASE. Call before any other goto. Returns the POST mock.
+ */
+export async function toNewYearSend(
+  page: Page,
+  options: { readonly fullZoneIds: readonly number[]; readonly postZoneId: number },
+): ReturnType<typeof mockChristmasHang> {
+  await forceTier(page, 8, 8);
+  await installSceneProbe(page);
+  await routeNewYearSky(page, { zoneCount: ZONE_COUNT, fullZoneIds: options.fullZoneIds });
+  const mock = await mockChristmasHang(page, { zoneId: options.postZoneId });
+  await page.goto(E2E_PINNED_TIER_URL);
+  await waitForNewYearEvent(page);
+  await expect(root(page)).toHaveAttribute("data-flow-state", "SHARED_WORLD_EXPLORE");
+  await page.getByRole("button", { name: E2E_NEW_YEAR_START_CREATE_LABEL, exact: true }).click();
+  await expect(root(page)).toHaveAttribute("data-flow-state", "CUSTOMIZE_OBJECT");
+  await page.getByRole("button", { name: E2E_NEW_YEAR_NEXT }).click();
+  await page.getByRole("textbox", { name: E2E_NEW_YEAR_WISH_TEXT_LABEL }).fill(CLEAN_WISH);
+  await page.getByRole("button", { name: E2E_NEW_YEAR_NEXT }).click();
+  await expect(root(page)).toHaveAttribute("data-flow-state", "RITUAL_RELEASE");
+  return mock;
+}
+
+/** Waits for send mode on `zone` and a ghost there; returns the ghost key (`zone|u|v`). */
+export async function waitForSendGhost(page: Page, zone: number): Promise<string> {
+  await expect(scene(page)).toHaveAttribute("data-send-zone", String(zone));
+  await expect(scene(page)).toHaveAttribute("data-send-ghost", new RegExp(`^${zone}\\|[\\d.e+-]+\\|[\\d.e+-]+$`));
+  return (await scene(page).getAttribute("data-send-ghost")) ?? "";
+}
+
+/** A ghost key → its zone and the PLANAR_ZONE coord it names. */
+export function parseSendGhost(key: string): { zone: number; coord: { mode: "PLANAR_ZONE"; u: number; v: number } } {
+  const [zone, u, v] = key.split("|").map(Number);
+  return { zone, coord: { mode: "PLANAR_ZONE", u, v } };
+}
+
+/** An upward flick on the canvas: press at the centre, move up FLICK_E2E_HEIGHT_FRACTION of its height, release. */
+export async function flickUp(page: Page): Promise<void> {
+  const box = (await page.locator(`${SCENE} canvas`).boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - box.height * FLICK_E2E_HEIGHT_FRACTION, { steps: FLICK_E2E_STEPS });
+  await page.mouse.up();
+}
+
+/** Browser-side structural types (three is not importable from the test runner). */
+interface ProbeObject {
+  name: string;
+  visible: boolean;
+  userData: Record<string, unknown>;
+}
+interface ProbeWindow {
+  __mfwProbe?: { scene: { traverse(visit: (o: ProbeObject) => void): void } | null };
+}
+
+export interface SendGhostMeshState {
+  readonly key: string | null;
+  readonly source: string | null;
+  readonly visible: boolean;
+}
+
+/** The send ghost mesh as last rendered (null fields when absent). */
+export async function readSendGhostMesh(page: Page): Promise<SendGhostMeshState> {
+  return page.evaluate(
+    ({ name, ghostKey, sourceKey }) => {
+      const state = { key: null as string | null, source: null as string | null, visible: false };
+      (window as unknown as ProbeWindow).__mfwProbe?.scene?.traverse((o) => {
+        if (o.name !== name) return;
+        const k = o.userData[ghostKey];
+        const s = o.userData[sourceKey];
+        state.key = typeof k === "string" ? k : null;
+        state.source = typeof s === "string" ? s : null;
+        state.visible = o.visible;
+      });
+      return state;
+    },
+    { name: E2E_NEW_YEAR_SEND_GHOST_NAME, ghostKey: E2E_NEW_YEAR_SEND_GHOST_KEY, sourceKey: E2E_NEW_YEAR_STAR_SOURCE_KEY },
+  );
+}
