@@ -35,12 +35,17 @@ const scene = (page: Page) => page.locator(SCENE);
  */
 export async function toNewYearSend(
   page: Page,
-  options: { readonly fullZoneIds: readonly number[]; readonly postZoneId: number },
+  options: {
+    readonly fullZoneIds: readonly number[];
+    readonly postZoneId: number;
+    /** MFW-142: what the mocked server stores for the sent coord (a server move); default: the echo on `postZoneId`. */
+    readonly respond?: Parameters<typeof mockChristmasHang>[1]["respond"];
+  },
 ): ReturnType<typeof mockChristmasHang> {
   await forceTier(page, 8, 8);
   await installSceneProbe(page);
   await routeNewYearSky(page, { zoneCount: ZONE_COUNT, fullZoneIds: options.fullZoneIds });
-  const mock = await mockChristmasHang(page, { zoneId: options.postZoneId });
+  const mock = await mockChristmasHang(page, { zoneId: options.postZoneId, respond: options.respond });
   await page.goto(E2E_PINNED_TIER_URL);
   await waitForNewYearEvent(page);
   await expect(root(page)).toHaveAttribute("data-flow-state", "SHARED_WORLD_EXPLORE");
@@ -110,4 +115,54 @@ export async function readSendGhostMesh(page: Page): Promise<SendGhostMeshState>
     },
     { name: E2E_NEW_YEAR_SEND_GHOST_NAME, ghostKey: E2E_NEW_YEAR_SEND_GHOST_KEY, sourceKey: E2E_NEW_YEAR_STAR_SOURCE_KEY },
   );
+}
+
+export interface StarLogEntry {
+  readonly attr: string;
+  readonly value: string | null;
+}
+interface StarLogWindow {
+  __mfwStarLog?: StarLogEntry[];
+}
+
+/** The attributes the star flight log follows (MFW-142): the four data-star-* hooks and the sky / send zone attributes. */
+const STAR_LOG_ATTRS = [
+  "data-star-motion",
+  "data-star-moves",
+  "data-star-sparkles",
+  "data-star-trail",
+  "data-send-zone",
+  "data-sky-zone-count",
+  "data-sky-current-zone",
+] as const;
+
+/**
+ * Starts a MutationObserver on the scene section that logs every change of the star flight hooks and the zone attributes (no polling:
+ * short phases are never missed); read it with readStarMotionLog.
+ */
+export async function recordStarMotion(page: Page): Promise<void> {
+  await page.evaluate(
+    ({ selector, attrs }) => {
+      const w = window as unknown as StarLogWindow;
+      const log: StarLogEntry[] = [];
+      w.__mfwStarLog = log;
+      const el = document.querySelector(selector);
+      if (!el) return;
+      for (const attr of attrs) log.push({ attr, value: el.getAttribute(attr) });
+      new MutationObserver((records) => {
+        for (const r of records) {
+          if (r.attributeName) log.push({ attr: r.attributeName, value: el.getAttribute(r.attributeName) });
+        }
+      }).observe(el, { attributes: true, attributeFilter: [...attrs] });
+    },
+    { selector: SCENE, attrs: [...STAR_LOG_ATTRS] },
+  );
+}
+
+/** The values `attr` (default data-star-motion) took since recordStarMotion (consecutive duplicates dropped). */
+export async function readStarMotionLog(page: Page, attr = "data-star-motion"): Promise<(string | null)[]> {
+  const log = await page.evaluate(() => (window as unknown as StarLogWindow).__mfwStarLog ?? []);
+  const out: (string | null)[] = [];
+  for (const e of log) if (e.attr === attr && out[out.length - 1] !== e.value) out.push(e.value);
+  return out;
 }

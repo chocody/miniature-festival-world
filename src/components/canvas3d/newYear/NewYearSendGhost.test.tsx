@@ -1,4 +1,5 @@
 import { act, cleanup, render } from "@testing-library/react";
+import { createRef } from "react";
 import { Mesh, type Material } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StarAssets } from "@/components/models/newYear/starAssets";
@@ -11,7 +12,9 @@ import { skyGhostKey, type SkyGhost } from "@/core/world/skySend";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { loadStarGlbFromDisk } from "../../../../tests/unit/fixtures/starGlbLoader";
 import { STAR_SOURCE_USERDATA_KEY } from "./newYearStarBatches";
-import { NewYearSendGhost } from "./NewYearSendGhost";
+import { NEW_YEAR_STAR_FLIGHT_ORIGIN_Y } from "@/config/events/newYear.flight.config";
+import { createHangMotionFrame } from "@/core/effects/treeHangMotion";
+import { NewYearSendGhost, type NewYearSendGhostHandle } from "./NewYearSendGhost";
 
 const r3f = vi.hoisted(() => ({ invalidate: vi.fn(), useFrame: vi.fn() }));
 vi.mock("@react-three/fiber", () => ({
@@ -133,5 +136,51 @@ describe("NewYearSendGhost (MFW-141)", () => {
     const dispose = vi.spyOn(material, "dispose");
     unmount();
     expect(dispose).toHaveBeenCalled();
+  });
+
+  it("SFL15 the handle: rise from the plaza floor, back on the slot, pointInto = the mesh position, hidden = no-op", async () => {
+    const mesh = new Mesh();
+    const handleRef = createRef<NewYearSendGhostHandle | null>() as { current: NewYearSendGhostHandle | null };
+    const ui = (ghost: SkyGhost | null) => (
+      <NewYearSendGhost design="star_classic_01" ghost={ghost} zoneCount={6} loadDesign={never} mesh={mesh} handleRef={handleRef} />
+    );
+    const { rerender, unmount } = render(ui(GHOST));
+    await flush();
+    const handle = handleRef.current!;
+    expect(handle).not.toBeNull();
+    const p = skyCoordToWorld(NEW_YEAR_SKY, S[11], 6, 6);
+    const frame = createHangMotionFrame<SkyGhost>();
+    frame.out = 1;
+    handle.setMotion(frame);
+    expect(mesh.position.y).toBeCloseTo(NEW_YEAR_STAR_FLIGHT_ORIGIN_Y, 12);
+    expect(mesh.position.x).toBeCloseTo(p.x, 12);
+    expect(mesh.position.z).toBeCloseTo(p.z, 12);
+    const out = { x: 0, y: 0, z: 0 };
+    expect(handle.pointInto(out)).toBe(true);
+    expect(out).toEqual({ x: mesh.position.x, y: mesh.position.y, z: mesh.position.z });
+    // A re-apply keeps the frame.
+    rerender(ui({ zone: 6, slot: S[12] }));
+    const p12 = skyCoordToWorld(NEW_YEAR_SKY, S[12], 6, 6);
+    expect(mesh.position.y).toBeCloseTo(NEW_YEAR_STAR_FLIGHT_ORIGIN_Y, 12);
+    expect(mesh.position.x).toBeCloseTo(p12.x, 12);
+    handle.setMotion(null);
+    expect(mesh.position.y).toBeCloseTo(p12.y, 12);
+    expect(mesh.scale.x).toBeCloseTo(SKY_STAR_WORLD_SCALE, 12);
+    // A move blend and the twinkle scale.
+    const mv = createHangMotionFrame<SkyGhost>();
+    mv.from = GHOST;
+    mv.blend = 0;
+    mv.swingRad = 0.5;
+    handle.setMotion(mv);
+    expect(mesh.position.x).toBeCloseTo(p.x, 12);
+    expect(mesh.scale.x).toBeCloseTo(SKY_STAR_WORLD_SCALE * 1.5, 12);
+    handle.setMotion(null);
+    rerender(ui(null));
+    const before = mesh.position.clone();
+    expect(handle.pointInto(out)).toBe(false);
+    handle.setMotion(frame);
+    expect(mesh.position.equals(before)).toBe(true);
+    unmount();
+    expect(handleRef.current).toBeNull();
   });
 });

@@ -184,18 +184,12 @@ describe("useSkySend (MFW-141)", () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it("US9 instant timing: LANDING_RESOLVED → TOUCHED_DOWN; SAVED → RELEASED", () => {
+  it("SFL17 useSkySend no longer dispatches: LANDING_RESOLVED leaves touchedDown false (NewYearStarFlight owns the timing)", () => {
     setup();
     dispatch({ type: "RELEASE_STARTED", attempt: 1, origin: { kind: "send", candidate: S[11] } });
     dispatch({ type: "LANDING_RESOLVED", attempt: 1, landing: S[11], collided: false });
-    expect(useUIStore.getState().ritual.touchedDown).toBe(true);
+    expect(useUIStore.getState().ritual.touchedDown).toBe(false);
     expect(useUIStore.getState().ritual.phase).toBe("RELEASING");
-    dispatch({
-      type: "SAVED",
-      attempt: 1,
-      saved: { id: "own", zoneId: 6, coord: { ...S[11] }, createdAtMs: 0, serverClockOffsetMs: 0, movedByServer: false },
-    });
-    expect(useUIStore.getState().ritual.phase).toBe("RELEASED");
   });
 
   it("US12 skyPlaneHitInto meets the sky plane at the projected pixel; a zero rect → false", () => {
@@ -218,11 +212,20 @@ describe("useOpenSkyZone (MFW-141)", () => {
     streamed: Record<number, readonly PublicCreation[]>;
     phase: RitualPhase;
     current?: number | null;
+    saved?: number | null;
   }
   const hook = (initial: P) =>
     renderHook(
-      ({ mode, streamed, phase, current }: P) =>
-        useOpenSkyZone({ mode, sceneShown: true, zoneCount: 6, currentZoneId: current === undefined ? 6 : current, streamed, ritualPhase: phase }),
+      ({ mode, streamed, phase, current, saved }: P) =>
+        useOpenSkyZone({
+          mode,
+          sceneShown: true,
+          zoneCount: 6,
+          currentZoneId: current === undefined ? 6 : current,
+          streamed,
+          ritualPhase: phase,
+          savedZoneId: saved,
+        }),
       { initialProps: initial },
     );
 
@@ -244,5 +247,25 @@ describe("useOpenSkyZone (MFW-141)", () => {
     expect(result.current).toEqual({ zone: 7, virtual: true });
     rerender({ mode: "WORLD_EXPLORE", streamed: { 6: fullZone(6) }, phase: "IDLE" });
     expect(result.current).toBeNull();
+  });
+
+  it("SFL16 a saved zone moves the held open zone (virtual past the count, stable identity); other values are ignored", () => {
+    const streamed = { 6: [] as PublicCreation[] };
+    const { result, rerender } = hook({ mode: "RITUAL_RELEASE", streamed, phase: "IDLE" });
+    const kept = result.current;
+    expect(kept).toEqual({ zone: 6, virtual: false });
+    rerender({ mode: "RITUAL_RELEASE", streamed, phase: "RELEASING", saved: 7 });
+    expect(result.current).toEqual({ zone: 7, virtual: true });
+    const moved = result.current;
+    rerender({ mode: "RITUAL_RELEASE", streamed, phase: "RELEASED", saved: 7 });
+    expect(result.current).toBe(moved);
+    rerender({ mode: "RITUAL_RELEASE", streamed, phase: "RELEASING", saved: 6 });
+    expect(result.current).toBe(kept);
+    for (const bad of [null, 0, 2.5, SKY.maxZones + 1]) {
+      rerender({ mode: "RITUAL_RELEASE", streamed, phase: "RELEASING", saved: bad });
+      expect(result.current).toBe(kept);
+    }
+    rerender({ mode: "RITUAL_RELEASE", streamed, phase: "IDLE", saved: 7 });
+    expect(result.current).toBe(kept);
   });
 });
