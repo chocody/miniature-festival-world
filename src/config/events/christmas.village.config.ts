@@ -55,15 +55,33 @@ export const CHRISTMAS_PROP_WORLD_SCALE: Readonly<Record<ChristmasPropId, number
   ),
 });
 
+/** The 16.19 inner rings: the first N houses and pines of CHRISTMAS_VILLAGE (New Year reuses these, MFW-136). Technical. */
+export const CHRISTMAS_INNER_RING_COUNTS = Object.freeze({ houses: 8, pines: 8 });
+
+/**
+ * MFW-158 (backlog 16.42, owner feedback 2026-12-10): two more rings of houses, each followed by a ring of pines, between the
+ * 16.19 village and the edge of the snow ground, offset half a step so houses look through the gaps of the ring in front.
+ * Spacing keeps every footprint apart (christmasVillageLayout.test.ts VL2). DRAFT (owner art review from the screenshots).
+ */
+const CHRISTMAS_OUTER_HOUSES: readonly RingPlacement[] = Object.freeze([
+  ...ringOf(12, 15, 6.6, VILLAGE_PART_SCALE),
+  ...ringOf(16, 11.25, 9.4, VILLAGE_PART_SCALE),
+]);
+const CHRISTMAS_OUTER_PINES: readonly RingPlacement[] = Object.freeze([
+  ...ringOf(16, 0, 7.9, VILLAGE_PART_SCALE),
+  ...ringOf(20, 4.5, 10.8, VILLAGE_PART_SCALE),
+]);
+
 /**
  * The ring village. The plaza (CHRISTMAS_PLAZA) ends at radius 3.1 and its ring path spans [2.6, 3.1]: villagers stand on the path
  * centre, lamps just outside it, houses and pines further out. Houses and villagers face the tree; pines, lamps and snowmen face
  * outward (ringVillage.ts). DRAFT.
  */
 export const CHRISTMAS_VILLAGE: RingVillageDefinition = Object.freeze({
-  houses: ringOf(8, 22.5, 4.5, VILLAGE_PART_SCALE),
+  // The 16.19 inner rings first (New Year mirrors them, MFW-136), then the MFW-158 outer rings (owner 2026-12-10: "หมู่บ้านก็น้อย").
+  houses: Object.freeze([...ringOf(8, 22.5, 4.5, VILLAGE_PART_SCALE), ...CHRISTMAS_OUTER_HOUSES]),
   houseWindows: VILLAGE_HOUSE_WINDOWS,
-  pines: ringOf(8, 0, 5.0, VILLAGE_PART_SCALE),
+  pines: Object.freeze([...ringOf(8, 0, 5.0, VILLAGE_PART_SCALE), ...CHRISTMAS_OUTER_PINES]),
   pineClumps: Object.freeze([Object.freeze({ y: 0.45, radius: 0.3 }), Object.freeze({ y: 0.7, radius: 0.22 })]),
   pineSnowCap: Object.freeze({ y: 0.88, radius: 0.15 }),
   lamps: ringOf(8, 0, 3.35, VILLAGE_PART_SCALE),
