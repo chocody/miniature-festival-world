@@ -27,10 +27,16 @@ export interface NewYearSkyRoutes {
 /** Serves the sky directory and the zone bodies; zones in `fullZoneIds` have every star slot occupied. */
 export async function routeNewYearSky(
   page: Page,
-  options: { readonly zoneCount?: number; readonly fullZoneIds?: readonly number[] } = {},
+  options: {
+    readonly zoneCount?: number;
+    readonly fullZoneIds?: readonly number[];
+    /** zone -> number of stars served (the first slots); `fullZoneIds` wins if a zone is in both. */
+    readonly partialZones?: Readonly<Record<number, number>>;
+  } = {},
 ): Promise<NewYearSkyRoutes> {
   const zoneCount = options.zoneCount ?? NEW_YEAR_E2E_ZONE_COUNT;
   const fullZoneIds = options.fullZoneIds ?? [NEW_YEAR_E2E_FULL_ZONE_ID];
+  const partialZones = options.partialZones ?? {};
   const requestedZones: number[] = [];
   await page.route(
     (url) => url.pathname === NEW_YEAR_E2E_ZONES_PATH,
@@ -48,8 +54,11 @@ export async function routeNewYearSky(
         return route.fulfill({ status: 400, json: { error: "invalid_query", field: "zone" } });
       }
       requestedZones.push(zone);
+      const partial = partialZones[zone];
       return route.fulfill({
-        json: fullZoneIds.includes(zone) ? makeNewYearFullZoneBody(zone) : makeNewYearZoneBody(zone),
+        json: fullZoneIds.includes(zone)
+          ? makeNewYearFullZoneBody(zone)
+          : makeNewYearZoneBody(zone, partial === undefined ? 0 : partial),
       });
     },
   );

@@ -24,6 +24,7 @@ import { CANVAS_GL_OPTIONS } from "../sceneLook";
 import { getSceneRenderSettings } from "../sceneRenderSettings";
 import { useHeroPointerInput } from "../useHeroPointerInput";
 import { useHeroView } from "../useHeroView";
+import { NewYearConstellations } from "./NewYearConstellations";
 import { NewYearEnvironment } from "./NewYearEnvironment";
 import { NewYearHeroStar } from "./NewYearHeroStar";
 import { NewYearPlazaFx, type NewYearPlazaFxTick } from "./NewYearPlazaFx";
@@ -328,6 +329,7 @@ export function NewYearSceneViewport({
           riseGroupRef={sky.riseGroupRef}
         >
           <NewYearStars zoneCount={view.zoneCount} zone={view.zone} mode={mode} tickRef={starsTickRef} />
+          <NewYearConstellations zoneCount={view.zoneCount} zone={view.zone} />
           {sendMeshWanted(mode, ritual, view.zoneCount, streamedZoneItems) && (
             <NewYearSendGhost
               design={heroDesign ?? STAR_DEFAULT_DESIGN}
