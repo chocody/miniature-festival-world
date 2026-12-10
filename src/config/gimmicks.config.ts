@@ -241,6 +241,35 @@ export const FIREWORK_LOOK = Object.freeze({
   reducedMotionHoldMs: 900, // static starburst, then gone
   palette: Object.freeze(["#FFC93C", "#FF5C9A", "#4FC8FF", "#B98CFF", "#FFF1C4"]), // gold, pink, sky, lilac, warm white
 });
+/**
+ * MFW-164 (story 17.29; owner 2026-12-10: "ปีใหม่กับคริสมาสจะไม่มีโคมลอยมีแค่พลุ แต่ถ้าเป็นคริสมาสจะเป็นหิมะโปรยปรายแถวนั้น / ปีใหม่จะเป็น
+ * ดาวระยิบระยับพุ่งขึ้นกับพลุ"): the firework's per-event style. "classic" = FIREWORK_LOOK unchanged (Loy Krathong); "snow" = the burst
+ * is white snowflakes that keep drifting down and swaying around the spot (Christmas); "stars" = twinkling stars shoot up with the
+ * shell (New Year). Same shell, same burst timing, same pool (invariant E).
+ */
+export const FIREWORK_STYLES = Object.freeze(["classic", "snow", "stars"] as const);
+export type FireworkStyle = (typeof FIREWORK_STYLES)[number];
+
+/** Christmas snow burst. Every number is DRAFT art (owner reviews from the PR screenshots). */
+export const FIREWORK_SNOW_LOOK = Object.freeze({
+  palette: Object.freeze(["#FFFFFF", "#EAF4FF", "#D6E9FF", "#FFFFFF", "#F4F8FF"]), // white and ice blue
+  fallDistance: 1.6, // extra drop over the burst, on top of FIREWORK_LOOK.sagDistance (world units)
+  swayAmplitude: 0.12, // side-to-side drift of each flake (world units)
+  swayPeriodMs: 1_100,
+  sizeScale: 0.8, // × FIREWORK_LOOK.sparkSize: flakes are a little smaller than sparks
+});
+
+/** New Year rising stars. Every number is DRAFT art (owner reviews from the PR screenshots). */
+export const FIREWORK_STARS_LOOK = Object.freeze({
+  palette: Object.freeze(["#FFE58A", "#FFF6D6", "#FFD24A", "#FFFFFF"]), // gold and warm white
+  riseHeight: 3.6, // world units above the launch point at the end (past the burst at FIREWORK_LOOK.burstHeight)
+  spread: 0.7, // horizontal reach at the end (world units)
+  size: 0.07,
+  twinkleMs: 280, // one twinkle (size pulse) period
+  twinkleDepth: 0.55, // share of the size the twinkle takes away at its low
+  staggerMs: 500, // the last star leaves this long after the first
+});
+
 /** WCAG 2.3.1: launches closer than this are ignored, so bursts never exceed 3 per second. Derived from the standard, not a product number. */
 export const FIREWORK_MIN_LAUNCH_INTERVAL_MS = MS_PER_SECOND / WCAG_MAX_FLASHES_PER_SECOND;
 /** Unit icosahedron for sparks and the shell (scaled per instance). Technical. */

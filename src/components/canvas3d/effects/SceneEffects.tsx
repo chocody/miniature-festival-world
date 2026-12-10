@@ -15,6 +15,7 @@ import {
   type NudgeTargetKind,
   type SceneGimmickKind,
   type SceneTargetKind,
+  type FireworkStyle,
   type SkyLaunchKind,
 } from "@/config/gimmicks.config";
 import type { LightPresetId } from "@/config/look.config";
@@ -146,6 +147,15 @@ export interface SceneEffectsProps {
   readonly fireworkBaseY: number;
   /** FIREWORK_SPARKS_PER_BURST[tier]. */
   readonly fireworkSparks: number;
+  /** MFW-164: the event's firework look (EVENT_WORLDS[id].fireworkStyle). Absent = "classic". */
+  readonly fireworkStyle?: FireworkStyle;
+  /** MFW-164: FIREWORK_RISING_STARS_PER_LAUNCH[tier] for the "stars" style (ignored by the others). Absent = 0. */
+  readonly risingStars?: number;
+  /**
+   * MFW-164: what the empty-ground tap always launches here, whatever the HUD switch says (Christmas: "firework" — the event has no sky
+   * lanterns). Absent = the HUD choice (Loy Krathong, MFW-85).
+   */
+  readonly skyLaunchKind?: SkyLaunchKind;
   /** MFW-72: smoke colours per light preset (the effect program is unlit). The leaves are lit (MFW-84). */
   readonly lightPreset: LightPresetId;
   /** MFW-72 / MFW-84: one smoke origin per house (above its chimney top, stretch-0 world-view space). */
@@ -260,6 +270,9 @@ function useSceneEffectsCore({
   windowPart,
   fireworkBaseY,
   fireworkSparks,
+  fireworkStyle = "classic",
+  risingStars = 0,
+  skyLaunchKind,
   lightPreset,
   houseSmokeOrigins,
   smokePuffs,
@@ -285,8 +298,8 @@ function useSceneEffectsCore({
     [pools.windowGlow.capacity, windowsPerHouse, windowPart.geometry],
   );
   const fireworks = useMemo(
-    () => createFireworkMesh(pools.firework.capacity, fireworkSparks),
-    [pools.firework.capacity, fireworkSparks],
+    () => createFireworkMesh(pools.firework.capacity, fireworkSparks, fireworkStyle, risingStars),
+    [pools.firework.capacity, fireworkSparks, fireworkStyle, risingStars],
   );
   const lanterns = useMemo(() => createSkyLanternMesh(pools.skyLantern.capacity), [pools.skyLantern.capacity]);
   const smoke = useMemo(
@@ -378,7 +391,8 @@ function useSceneEffectsCore({
     };
     const launchFromSky = (at: WorldXZ | null, kind?: SkyLaunchKind): SceneGimmickKind | null => {
       if (!isFiniteXZ(at)) return null; // a tap without a land point starts nothing
-      kind ??= useDeviceStore.getState().skyLaunchChoice; // read at tap time: no subscription, no re-render (MFW-85)
+      // MFW-164: an event without sky lanterns fixes the kind; otherwise the HUD choice, read at tap time (no subscription, MFW-85).
+      kind ??= skyLaunchKind ?? useDeviceStore.getState().skyLaunchChoice;
       const started = kind === "firework" ? launchFirework(at) : releaseSkyLantern(at);
       return started ? SKY_LAUNCH_GIMMICKS[kind] : null;
     };
@@ -487,6 +501,7 @@ function useSceneEffectsCore({
     leavesPerFall,
     camera,
     drivesLampGlow,
+    skyLaunchKind,
   ]);
 
   const input = useMemo<SceneEffectsFrameInput>(

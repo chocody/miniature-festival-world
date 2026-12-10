@@ -4,6 +4,7 @@ import { NEW_YEAR_CONFETTI_PALETTE, NEW_YEAR_LAUNCHPAD_PART } from "@/config/eve
 import {
   CONFETTI_PIECES_PER_BURST,
   EFFECT_POOL_CAPS,
+  FIREWORK_RISING_STARS_PER_LAUNCH,
   FIREWORK_SPARKS_PER_BURST,
   NEW_YEAR_PLAZA_FX_RENDER_BUDGETS,
   QUALITY_TIERS,
@@ -28,7 +29,7 @@ function idle() {
 function peak(tier: RenderTier) {
   const caps = EFFECT_POOL_CAPS[tier];
   const meshes = [
-    createFireworkMesh(caps.firework, FIREWORK_SPARKS_PER_BURST[tier]),
+    createFireworkMesh(caps.firework, FIREWORK_SPARKS_PER_BURST[tier], "stars", FIREWORK_RISING_STARS_PER_LAUNCH[tier]), // MFW-164
     createConfettiMesh(caps.confetti, CONFETTI_PIECES_PER_BURST[tier], NEW_YEAR_CONFETTI_PALETTE),
   ];
   let triangles = 0;
@@ -53,12 +54,12 @@ describe("new year plaza fx budget (MFW-149)", () => {
 
   it("PFB3 the pinned measurement and the frozen budget", () => {
     expect(idle()).toEqual({ instances: 4, drawCalls: 1, triangles: 192 });
-    expect(peak("HIGH")).toEqual({ drawCalls: 2, triangles: 5_172 });
-    expect(peak("MEDIUM")).toEqual({ drawCalls: 2, triangles: 2_808 });
-    expect(peak("LOW")).toEqual({ drawCalls: 2, triangles: 732 });
+    expect(peak("HIGH")).toEqual({ drawCalls: 2, triangles: 5_772 });
+    expect(peak("MEDIUM")).toEqual({ drawCalls: 2, triangles: 3_048 });
+    expect(peak("LOW")).toEqual({ drawCalls: 2, triangles: 792 });
     expect(NEW_YEAR_PLAZA_FX_RENDER_BUDGETS).toEqual({
-      HIGH: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 5_200 },
-      MEDIUM: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 2_900 },
+      HIGH: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 5_800 },
+      MEDIUM: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 3_100 },
       LOW: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 800 },
     });
   });

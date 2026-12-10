@@ -24,7 +24,7 @@ const ALLOWED: Record<string, readonly string[]> = {
     "@/config/events/eventWorld.config", // MFW-100: per-event zone topology (type-only imports itself, see below)
   ],
   // MFW-100: the per-event world table imports types only.
-  "src/config/events/eventWorld.config.ts": ["./types", "@/core/world/riverStretches"],
+  "src/config/events/eventWorld.config.ts": ["./types", "@/core/world/riverStretches", "../gimmicks.config"], // MFW-164: FireworkStyle (type only)
   // MFW-58: three-free zone ↔ stretch mapping; its frame import is type-only.
   "src/core/world/riverStretches.ts": ["@/config/world.config", "@/core/coordinates/endlessRiverFrame"],
   "src/core/world/zoneManager.ts": ["@/config/world.config"],

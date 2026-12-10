@@ -2,6 +2,8 @@ import {
   CHIMNEY_SMOKE_LOOK,
   FALLING_LEAF_LOOK,
   FIREWORK_LOOK,
+  FIREWORK_SNOW_LOOK,
+  FIREWORK_STARS_LOOK,
   REDUCED_MOTION_TAP_CUE,
   SKY_LANTERN_LOOK,
   TAP_BOUNCE_LOOKS,
@@ -19,6 +21,8 @@ import { nudgeDurationMs } from "./sceneNudges";
  */
 
 const TAU = 2 * Math.PI;
+/** The fractional part of the golden ratio: spreads per-index values over 0–1 (geometry, not a product number). */
+const GOLDEN_RATIO_FRACTION = (Math.sqrt(5) - 1) / 2;
 const scratchBounce: BounceFrame = { scale: 1, done: true };
 
 function normaliseAge(ageMs: number): number {
@@ -160,6 +164,77 @@ export function writeFireworkSparkAt(
   out.size = FIREWORK_LOOK.sparkSize * (1 - u);
   out.visible = true;
   out.done = false;
+  return out;
+}
+
+/**
+ * MFW-164 "snow" spark (Christmas): the firework spark, then a steady extra fall (fallDistance·u) and a sideways sway that grows with u
+ * (swayAmplitude·u·sin(2π·b / swayPeriodMs + phase)); the flake is sizeScale × the spark and lingers (size ∝ 1 − u³ instead of 1 − u).
+ * Reduced motion: the static spark at sizeScale (no fall, no sway).
+ */
+export function writeSnowSparkAt(
+  ageMs: number,
+  reducedMotion: boolean,
+  dirX: number,
+  dirY: number,
+  dirZ: number,
+  phase: number,
+  out: SparkFrame,
+): SparkFrame {
+  writeFireworkSparkAt(ageMs, reducedMotion, dirX, dirY, dirZ, out);
+  if (!out.visible) return out;
+  const S = FIREWORK_SNOW_LOOK;
+  if (reducedMotion) {
+    out.size *= S.sizeScale;
+    return out;
+  }
+  const b = normaliseAge(ageMs) - FIREWORK_LOOK.shellRiseMs;
+  const u = b / FIREWORK_LOOK.burstMs;
+  out.dy -= S.fallDistance * u;
+  out.dx += S.swayAmplitude * u * Math.sin((TAU * b) / S.swayPeriodMs + phase);
+  out.size = FIREWORK_LOOK.sparkSize * S.sizeScale * (1 - u ** 3);
+  return out;
+}
+
+export interface RisingStarFrame {
+  dx: number;
+  dy: number;
+  dz: number;
+  size: number;
+  visible: boolean;
+}
+export function createRisingStarFrame(): RisingStarFrame {
+  return { dx: 0, dy: 0, dz: 0, size: 0, visible: false };
+}
+
+/**
+ * MFW-164 rising star `index` of `count` (New Year), offset from the launch point. Star i leaves staggerMs·i/(count − 1) after the
+ * launch and flies for (firework life − staggerMs): u = its own age / that span, e = 1 − (1 − u)²; dy = riseHeight·e; it drifts out
+ * along the golden angle by spread·e·(0.5 … 1); size = size·(1 − twinkleDepth·(1 + sin(2π·t / twinkleMs + angle)) / 2)·(1 − u⁴).
+ * Not visible before it leaves, after it ends, with count ≤ 0 or under reduced motion (no particles in flight).
+ */
+export function writeRisingStarAt(ageMs: number, reducedMotion: boolean, index: number, count: number, out: RisingStarFrame): RisingStarFrame {
+  out.dx = 0;
+  out.dy = 0;
+  out.dz = 0;
+  out.size = 0;
+  out.visible = false;
+  if (reducedMotion || !(count > 0) || !(index >= 0) || index >= count) return out;
+  const L = FIREWORK_STARS_LOOK;
+  const delay = count > 1 ? (L.staggerMs * index) / (count - 1) : 0;
+  const span = fireworkDurationMs(false) - L.staggerMs;
+  const t = normaliseAge(ageMs) - delay;
+  if (t < 0 || t >= span) return out;
+  const u = t / span;
+  const e = 1 - (1 - u) ** 2;
+  const angle = GOLDEN_ANGLE_RAD * index;
+  const reach = L.spread * e * (0.5 + 0.5 * ((index * GOLDEN_RATIO_FRACTION) % 1));
+  out.dx = Math.cos(angle) * reach;
+  out.dz = Math.sin(angle) * reach;
+  out.dy = L.riseHeight * e;
+  const twinkle = 1 - (L.twinkleDepth * (1 + Math.sin((TAU * t) / L.twinkleMs + angle))) / 2;
+  out.size = L.size * twinkle * (1 - u ** 4);
+  out.visible = out.size > 0;
   return out;
 }
 

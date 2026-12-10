@@ -18,7 +18,10 @@ import {
   CONFETTI_PIECE_GEOMETRY,
   FALLING_LEAF_LOOK,
   FIREWORK_LOOK,
+  FIREWORK_SNOW_LOOK,
   FIREWORK_SPARK_GEOMETRY,
+  FIREWORK_STARS_LOOK,
+  type FireworkStyle,
   LAMP_GLOW_LOOK,
   LAMP_GROUND_LIGHT_LOOK,
   NO_BOUNCE,
@@ -46,12 +49,17 @@ import {
   createLampLightFrame,
   createLanternFrame,
   createRippleFrame,
+  createRisingStarFrame,
   createShellFrame,
   createSparkFrame,
   fireworkDirectionsInto,
   fireworkDurationMs,
+  GOLDEN_ANGLE_RAD,
   writeFireworkShellAt,
   writeFireworkSparkAt,
+  writeRisingStarAt,
+  writeSnowSparkAt,
+  type RisingStarFrame,
   writeLampGlowFrameAt,
   writeLampLightFrameAt,
   writeRippleFrameAt,
@@ -102,6 +110,7 @@ export interface EffectFrameScratch {
   readonly lampLight: LampLightFrame; // MFW-75
   readonly shell: ShellFrame;
   readonly spark: SparkFrame;
+  readonly risingStar: RisingStarFrame; // MFW-164
   readonly lantern: LanternFrame;
   readonly smoke: SmokePuffFrame; // MFW-72
   readonly leaf: FallingLeafFrame;
@@ -122,6 +131,7 @@ export function createEffectFrameScratch(): EffectFrameScratch {
     lampLight: createLampLightFrame(),
     shell: createShellFrame(),
     spark: createSparkFrame(),
+    risingStar: createRisingStarFrame(),
     lantern: createLanternFrame(),
     smoke: createSmokePuffFrame(),
     leaf: createFallingLeafFrame(),
@@ -395,25 +405,49 @@ export function writeWindowGlowInstances(
   return finishWrite(target, n);
 }
 
-/** Instances one burst can use: the shell and its trail, then a head and a tail per spark. */
-export function fireworkInstancesPerBurst(sparksPerBurst: number): number {
-  return 1 + FIREWORK_LOOK.shellTrailCount + 2 * sparksPerBurst;
+/**
+ * Instances one burst can use: the shell and its trail, then a head and a tail per spark; MFW-164: plus one per rising star (the
+ * "stars" style only; 0 otherwise).
+ */
+export function fireworkInstancesPerBurst(sparksPerBurst: number, risingStars: number = 0): number {
+  return 1 + FIREWORK_LOOK.shellTrailCount + 2 * sparksPerBurst + risingStars;
 }
 
-/** Firework mesh: one shell (+ trail) + sparksPerBurst sparks (head + tail) per burst; directions and palette colours are made here, once. */
+/** The burst palette of each style (MFW-164): classic = FIREWORK_LOOK, snow = white / ice blue, stars = FIREWORK_LOOK (the stars have their own). */
+const FIREWORK_STYLE_PALETTES: Readonly<Record<FireworkStyle, readonly string[]>> = Object.freeze({
+  classic: FIREWORK_LOOK.palette,
+  snow: FIREWORK_SNOW_LOOK.palette,
+  stars: FIREWORK_LOOK.palette,
+});
+
+/**
+ * Firework mesh: one shell (+ trail) + sparksPerBurst sparks (head + tail) per burst; directions and palette colours are made here, once.
+ * MFW-164: `style` picks the burst look; `risingStars` (stars style only) adds that many twinkling stars per launch.
+ */
 export interface FireworkMesh extends EffectMesh {
   readonly sparksPerBurst: number;
   readonly directions: Float32Array;
   readonly palette: readonly Color[];
+  readonly style: FireworkStyle;
+  readonly risingStars: number;
+  readonly starPalette: readonly Color[];
 }
 
-export function createFireworkMesh(burstCapacity: number, sparksPerBurst: number): FireworkMesh {
+export function createFireworkMesh(
+  burstCapacity: number,
+  sparksPerBurst: number,
+  style: FireworkStyle = "classic",
+  risingStars: number = 0,
+): FireworkMesh {
   assertCapacity(burstCapacity);
   assertCapacity(sparksPerBurst);
+  const stars = style === "stars" ? risingStars : 0;
+  if (!Number.isSafeInteger(stars) || stars < 0) throw new RangeError(`risingStars must be a non-negative integer, got ${risingStars}`);
+  const palette = FIREWORK_STYLE_PALETTES[style];
   const base = setupEffectMesh(
     createPartGeometry(FIREWORK_SPARK_GEOMETRY),
-    FIREWORK_LOOK.palette[0],
-    burstCapacity * fireworkInstancesPerBurst(sparksPerBurst),
+    palette[0],
+    burstCapacity * fireworkInstancesPerBurst(sparksPerBurst, stars),
     SCENE_OBJECT_NAMES.fireworks,
     "normal",
   );
@@ -421,7 +455,10 @@ export function createFireworkMesh(burstCapacity: number, sparksPerBurst: number
     ...base,
     sparksPerBurst,
     directions: fireworkDirectionsInto(sparksPerBurst, new Float32Array(3 * sparksPerBurst)),
-    palette: Object.freeze(FIREWORK_LOOK.palette.map((hex) => new Color(hex))),
+    palette: Object.freeze(palette.map((hex) => new Color(hex))),
+    style,
+    risingStars: stars,
+    starPalette: Object.freeze(FIREWORK_STARS_LOOK.palette.map((hex) => new Color(hex))),
   };
 }
 
@@ -454,6 +491,15 @@ export function writeFireworkInstances(
     bursts++;
     const st = e.state;
     const p = ((st.paletteIndex % len) + len) % len;
+    // MFW-164: the New Year stars rise beside the shell and on through the burst (none under reduced motion).
+    for (let k = 0; k < target.risingStars && n < target.capacity; k++) {
+      const r = writeRisingStarAt(age, reducedMotion, k, target.risingStars, scratch.risingStar);
+      if (!r.visible) continue;
+      scratch.matrix.makeScale(r.size, r.size, r.size).setPosition(st.x + r.dx, st.y + r.dy, st.z + r.dz);
+      target.mesh.setMatrixAt(n, scratch.matrix);
+      target.mesh.setColorAt(n, target.starPalette[(p + k) % target.starPalette.length]);
+      n++;
+    }
     const shell = writeFireworkShellAt(age, reducedMotion, scratch.shell);
     if (!shell.done) {
       for (let k = 0; k <= L.shellTrailCount && n < target.capacity; k++) {
@@ -470,7 +516,10 @@ export function writeFireworkInstances(
     const cy = st.y + L.burstHeight;
     const d = target.directions;
     for (let i = 0; i < target.sparksPerBurst && n + 1 < target.capacity; i++) {
-      const f = writeFireworkSparkAt(age, reducedMotion, d[3 * i], d[3 * i + 1], d[3 * i + 2], scratch.spark);
+      const f =
+        target.style === "snow"
+          ? writeSnowSparkAt(age, reducedMotion, d[3 * i], d[3 * i + 1], d[3 * i + 2], GOLDEN_ANGLE_RAD * i, scratch.spark)
+          : writeFireworkSparkAt(age, reducedMotion, d[3 * i], d[3 * i + 1], d[3 * i + 2], scratch.spark);
       if (!f.visible || f.size <= 0) continue;
       const color = target.palette[(p + (i % 2)) % len];
       scratch.matrix.makeScale(f.size, f.size, f.size).setPosition(st.x + f.dx, cy + f.dy, st.z + f.dz);

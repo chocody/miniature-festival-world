@@ -81,3 +81,23 @@ test("VT3 reduced motion: the section reports it and a house tap still records h
   await expect(page.locator(SCENE)).toHaveAttribute("data-reduced-motion", "true");
   await tapAndExpect(page, "house", CHRISTMAS_E2E_VILLAGE_GIMMICKS.house);
 });
+
+test("VT4 MFW-164: no sky launch switch; a ground tap launches the snow firework even with a sky-lantern choice left from Loy Krathong", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(TEST_TIMEOUT_MS);
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("mfw:skyLaunchChoice:v1", "skyLantern"); // = SKY_LAUNCH_CHOICE_STORAGE_KEY
+    } catch {}
+  });
+  await openVillageTaps(page, "NIGHT");
+  await expect(page.getByTestId("sky-launch-switch")).toHaveCount(0);
+  await tapAndExpect(page, "ground", "firework");
+  await expect.poll(() => sceneObjectVisible(page, CHRISTMAS_E2E_EFFECT_NAMES.fireworks)).toBe(true);
+  await page.waitForTimeout(1_900); // = shellRiseMs 750 + about half the 2 s burst: the flakes are drifting down
+  await twoFrames(page);
+  const path = testInfo.outputPath("snow-firework.png");
+  await page.screenshot({ path });
+  await testInfo.attach("snow-firework.png", { path, contentType: "image/png" });
+});

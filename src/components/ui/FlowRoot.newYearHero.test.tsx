@@ -82,6 +82,20 @@ describe("FlowRoot New Year hero (MFW-140)", () => {
     }
   });
 
+  it("FN2b the sky launch switch shows on Loy Krathong only: Christmas and New Year launch fireworks only (MFW-164)", async () => {
+    for (const [id, viewport, shown] of [
+      ["loy_krathong", "scene-viewport", true],
+      ["christmas", "christmas-scene-viewport", false],
+      ["new_year", "new-year-scene-viewport", false],
+    ] as const) {
+      const r = render(<FlowRoot eventId={id} />);
+      await screen.findByTestId(viewport);
+      if (shown) expect(screen.getByTestId("sky-launch-switch"), id).toBeInTheDocument();
+      else expect(screen.queryByTestId("sky-launch-switch"), id).toBeNull();
+      r.unmount();
+    }
+  });
+
   it("FN3 Christmas and Loy still pick their own viewports", async () => {
     const a = render(<FlowRoot eventId="christmas" />);
     await screen.findByTestId("christmas-scene-viewport");

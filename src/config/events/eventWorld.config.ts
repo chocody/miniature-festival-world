@@ -1,5 +1,6 @@
 import type { FestivalEventId } from "./types";
 import type { ZoneTopology } from "@/core/world/riverStretches";
+import type { FireworkStyle } from "../gimmicks.config";
 
 /*
  * MFW-100: one per-event table picks the world scene kind and the zone topology, so FlowRoot and the zone pagination never
@@ -16,11 +17,39 @@ export interface EventWorldSpec {
   readonly nightOnly: boolean;
   /** MFW-137: false = the camera has no orbit, so FlowRoot hides the rotate button (New Year's sky pans only). */
   readonly cameraOrbit: boolean;
+  /**
+   * MFW-164 (owner 2026-12-10): true = the world has both fireworks and sky lanterns, so FlowRoot shows the sky launch switch (Loy
+   * Krathong). false = fireworks only, no switch (Christmas, New Year).
+   */
+  readonly skyLaunchChoice: boolean;
+  /** MFW-164: the firework look — "classic" (Loy Krathong), "snow" (Christmas), "stars" (New Year). */
+  readonly fireworkStyle: FireworkStyle;
 }
 
-const RIVER_WORLD: EventWorldSpec = Object.freeze({ scene: "RIVER", zoneTopology: "ring", nightOnly: false, cameraOrbit: true });
-const TREE_WORLD: EventWorldSpec = Object.freeze({ scene: "TREE", zoneTopology: "linear", nightOnly: false, cameraOrbit: true });
-const SKY_WORLD: EventWorldSpec = Object.freeze({ scene: "SKY", zoneTopology: "linear", nightOnly: true, cameraOrbit: false });
+const RIVER_WORLD: EventWorldSpec = Object.freeze({
+  scene: "RIVER",
+  zoneTopology: "ring",
+  nightOnly: false,
+  cameraOrbit: true,
+  skyLaunchChoice: true,
+  fireworkStyle: "classic",
+});
+const TREE_WORLD: EventWorldSpec = Object.freeze({
+  scene: "TREE",
+  zoneTopology: "linear",
+  nightOnly: false,
+  cameraOrbit: true,
+  skyLaunchChoice: false,
+  fireworkStyle: "snow",
+});
+const SKY_WORLD: EventWorldSpec = Object.freeze({
+  scene: "SKY",
+  zoneTopology: "linear",
+  nightOnly: true,
+  cameraOrbit: false,
+  skyLaunchChoice: false,
+  fireworkStyle: "stars",
+});
 
 /** Scene kind and zone topology of every event. Frozen. */
 export const EVENT_WORLDS: Readonly<Record<FestivalEventId, EventWorldSpec>> = Object.freeze({
