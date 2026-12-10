@@ -163,20 +163,18 @@ describe("ChristmasVillageTaps (MFW-114)", () => {
     expect(got.elements[6]).toBeCloseTo(rest.elements[6], 6);
   });
 
-  it("CVT6 lamp → lamp-glow; ground → firework or the sky-lantern choice; a ground tap without a point records nothing", () => {
+  it("CVT6 lamp → lamp-glow; ground → always a firework, even with the sky-lantern choice (MFW-164); a ground tap without a point records nothing", () => {
     const { control, section } = setup();
+    act(() => useDeviceStore.setState({ skyLaunchChoice: "skyLantern" })); // a choice left over from Loy Krathong
     render(<ChristmasVillageTaps control={control()} baseMounted now={now} />);
     control().onTapped("lamp", 3, null);
     expect(section.getAttribute("data-last-gimmick")).toBe("lamp-glow");
     control().onTapped("sky", 0, { x: 2, z: 1 });
     expect(section.getAttribute("data-last-gimmick")).toBe("firework");
-    act(() => useDeviceStore.setState({ skyLaunchChoice: "skyLantern" }));
-    control().onTapped("sky", 0, { x: 2, z: 1 });
-    expect(section.getAttribute("data-last-gimmick")).toBe("sky-lantern");
-    expect(section.getAttribute("data-gimmick-count")).toBe("3");
+    expect(section.getAttribute("data-gimmick-count")).toBe("2");
     control().onTapped("sky", 0, null);
-    expect(section.getAttribute("data-last-gimmick")).toBe("sky-lantern");
-    expect(section.getAttribute("data-gimmick-count")).toBe("3");
+    expect(section.getAttribute("data-last-gimmick")).toBe("firework");
+    expect(section.getAttribute("data-gimmick-count")).toBe("2");
   });
 
   it("CVT7 proxies only in WORLD_EXPLORE with the base mounted; plazaTaps only when enabled", () => {

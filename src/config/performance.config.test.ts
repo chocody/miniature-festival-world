@@ -309,9 +309,10 @@ describe("new year plaza effects (MFW-149)", () => {
     expect(CONFETTI_PIECES_PER_BURST.HIGH).toBeGreaterThanOrEqual(CONFETTI_PIECES_PER_BURST.MEDIUM);
     expect(CONFETTI_PIECES_PER_BURST.MEDIUM).toBeGreaterThanOrEqual(CONFETTI_PIECES_PER_BURST.LOW);
     expect(CONFETTI_PIECES_PER_BURST).toEqual({ HIGH: 48, MEDIUM: 32, LOW: 16 });
+    // MFW-164: HIGH 5_200 → 5_800 and MEDIUM 2_900 → 3_100 for the rising stars added to each New Year firework.
     expect(NEW_YEAR_PLAZA_FX_RENDER_BUDGETS).toEqual({
-      HIGH: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 5_200 },
-      MEDIUM: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 2_900 },
+      HIGH: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 5_800 },
+      MEDIUM: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 3_100 },
       LOW: { idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 800 },
     });
     expect(Object.isFrozen(NEW_YEAR_PLAZA_FX_RENDER_BUDGETS)).toBe(true);

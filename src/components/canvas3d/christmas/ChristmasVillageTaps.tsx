@@ -3,6 +3,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type JSX, type RefObject } from "react";
 import type { SceneTargetKind } from "@/config/gimmicks.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
+import { EVENT_WORLDS } from "@/config/events/eventWorld.config";
 import { CHRISTMAS_TREE_LOOK } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_PINE_PARTS } from "@/config/events/christmas.village.config";
 import { BLOB_SHADOW_TIER_GEOMETRY } from "@/config/look.config";
@@ -167,6 +168,8 @@ export function ChristmasVillageTaps({ control, baseMounted, now = SCENE_EFFECT_
         windowPart={VILLAGE_HOUSE_WINDOW_PART}
         fireworkBaseY={CHRISTMAS_TREE.groundY}
         fireworkSparks={FIREWORK_SPARKS_PER_BURST[tier]}
+        fireworkStyle={EVENT_WORLDS.christmas.fireworkStyle}
+        skyLaunchKind="firework"
         lightPreset={lightPreset}
         houseSmokeOrigins={CHRISTMAS_HOUSE_SMOKE_ORIGINS}
         smokePuffs={CHIMNEY_SMOKE_PUFFS_PER_TAP[tier]}

@@ -84,3 +84,16 @@ test("NYFX3 LOW: a pad tap, then a sculpture tap", async ({ page }, testInfo) =>
   await expect.poll(() => sceneObjectVisible(page, E2E_SCENE_CONFETTI_NAME)).toBe(true);
   await shoot(page, testInfo, "new-year-sculpture-glow-low-phone.png");
 });
+
+test("NYFX4 MFW-164: no sky launch switch; a pad firework rises with twinkling stars (screenshot)", async ({ page }, testInfo) => {
+  test.slow();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNewYearPlaza(page, { zoneCount: 6, tier: "HIGH" });
+  await expect(page.getByTestId("sky-launch-switch")).toHaveCount(0);
+  await expect.poll(() => sceneHasObject(page, E2E_NEW_YEAR_PLAZA_FX_NAMES.launchpads)).toBe(true);
+  const targets = await locateNewYearFxTargets(page);
+  await tap(page, targets.pads[0], "pad 0");
+  await expect(page.locator(SCENE)).toHaveAttribute("data-new-year-fx", "firework");
+  await expect.poll(() => sceneObjectVisible(page, E2E_SCENE_FIREWORKS_NAME)).toBe(true);
+  await shoot(page, testInfo, "new-year-rising-stars.png");
+});

@@ -178,6 +178,9 @@ export const EFFECT_POOL_CAPS: Readonly<Record<RenderTier, EffectPoolCaps>> = Ob
  */
 export const FIREWORK_SPARKS_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 32, MEDIUM: 24, LOW: 12 });
 
+/** MFW-164: twinkling stars that rise with a New Year firework, per 3D tier (FIREWORK_STARS_LOOK). DRAFT (owner reviews from the screenshots). */
+export const FIREWORK_RISING_STARS_PER_LAUNCH: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 10, MEDIUM: 6, LOW: 3 });
+
 /** Confetti pieces per sculpture burst per 3D tier (MFW-149). DRAFT (MFW-149 loop decision, not yet reviewed by the owner). */
 export const CONFETTI_PIECES_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 48, MEDIUM: 32, LOW: 16 });
 
@@ -435,14 +438,14 @@ export const NEW_YEAR_VILLAGE_RENDER_BUDGETS: Readonly<Record<RenderTier, Readon
  * New Year plaza effects render budget per tier (MFW-149), main pass. Lead regression guard (not an owner number), measured and
  * rounded up to the next 100; checked by newYearPlazaFxBudget.test.ts. Idle = the launchpad InstancedMesh (4 pads x 48 triangles,
  * 1 draw call; the effect meshes are invisible while idle). Peak = the firework and confetti meshes at full capacity (capacity x
- * triangles): HIGH 3 x 67 x 20 + 2 x 48 x 12 = 5 172, MEDIUM 2 x 51 x 20 + 2 x 32 x 12 = 2 808, LOW 1 x 27 x 20 + 1 x 16 x 12 = 732;
- * 2 draw calls on every tier.
+ * triangles): MFW-164 adds the rising stars to each firework (+10 / +6 / +3 instances): HIGH 3 x 77 x 20 + 2 x 48 x 12 = 5 772,
+ * MEDIUM 2 x 57 x 20 + 2 x 32 x 12 = 3 048, LOW 1 x 30 x 20 + 1 x 16 x 12 = 792; 2 draw calls on every tier.
  */
 export const NEW_YEAR_PLAZA_FX_RENDER_BUDGETS: Readonly<
   Record<RenderTier, Readonly<{ idleDrawCalls: number; idleTriangles: number; peakDrawCalls: number; peakTriangles: number }>>
 > = Object.freeze({
-  HIGH: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 5_200 }),
-  MEDIUM: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 2_900 }),
+  HIGH: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 5_800 }),
+  MEDIUM: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 3_100 }),
   LOW: Object.freeze({ idleDrawCalls: 1, idleTriangles: 200, peakDrawCalls: 2, peakTriangles: 800 }),
 });
 
