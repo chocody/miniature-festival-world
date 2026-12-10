@@ -36,6 +36,9 @@ import { NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./new
 import { SkyCameraRig } from "./SkyCameraRig";
 import { useSkyCamera } from "./useSkyCamera";
 import { useOpenSkyZone, useSkySend } from "./useSkySend";
+import { NewYearStarMarkContext } from "./NewYearStarMark";
+import type { NewYearStarMarkProps, NewYearStarMarkTick } from "./starMark";
+import { useNewYearFindMy } from "./useNewYearFindMy";
 
 /*
  * The New Year 3D viewport, its own lazy chunk (FlowRoot; MFW-140). MFW-135 (story 17-10): a static night scene shell — the
@@ -49,7 +52,8 @@ import { useOpenSkyZone, useSkySend } from "./useSkySend";
  * in WORLD_EXPLORE. MFW-138 (17-13): the wish stars of the streamed zones (NewYearStars, in every mode) twinkle through a second
  * tick that `onSceneFrame` runs after the plaza fx tick, both every frame (no short-circuit). MFW-141 (17-16): in RITUAL_RELEASE the
  * camera holds the open zone (sendView), a ghost star marks the slot the star will take, and a tap or an upward flick (useSkySend)
- * moves the ghost or sends at it; only the parametric slot leaves the scene (A).
+ * moves the ghost or sends at it; only the parametric slot leaves the scene (A). MFW-143 (17-18): the wish stars, the background stars and
+ * the ghost sit in the environment's rise group, which springs up by one row pitch per zone added (SkyCameraRig steps it).
  */
 
 /** Stable `<Canvas camera>` options (module level: a re-render never re-applies them). */
@@ -121,10 +125,13 @@ export function NewYearSceneViewport({
   const plazaFxTickRef = useRef<NewYearPlazaFxTick | null>(null);
   // MFW-138: the wish-star twinkle rides the same frame; both ticks run every frame (no short-circuit).
   const starsTickRef = useRef<NewYearStarsTick | null>(null);
+  // MFW-144: the Find My star mark runs last, so it beats the twinkle.
+  const starMarkTickRef = useRef<NewYearStarMarkTick | null>(null);
   const onSceneFrame = useCallback(() => {
     const fx = plazaFxTickRef.current?.() ?? false;
     const stars = starsTickRef.current?.() ?? false;
-    return fx || stars;
+    const mark = starMarkTickRef.current?.() ?? false;
+    return fx || stars || mark;
   }, []);
   const zoneCountRef = useRef(view.zoneCount);
   const requestFrame = useCallback(() => invalidateRef.current?.(), []);
@@ -140,17 +147,27 @@ export function NewYearSceneViewport({
   });
   const skyAction = sky.onAction;
   const getSkyRig = sky.getRig;
+  // MFW-144: Find My pans to the star and marks it (the world store is only read).
+  const findMy = useNewYearFindMy({ mode, sceneShown, zoneCount: view.zoneCount, getRig: getSkyRig, getFlight: sky.getFlight, requestFrame });
+  const findMyAction = findMy.onAction;
+  const { markedId, requestId, isFlying } = findMy;
+  const starMark = useMemo<NewYearStarMarkProps>(
+    () => ({ markedId, requestId, tickRef: starMarkTickRef, isFlying }),
+    [markedId, requestId, isFlying],
+  );
+  const getSkyRise = sky.getRise;
 
   const hero = useHeroView(mode, viewControlRef);
   const heroAction = hero.handleAction;
   const onAction = useCallback(
     (action: InteractionAction) => {
       heroAction(action);
+      findMyAction(action);
       skyAction(action);
       const el = sectionRef.current;
       if (el) el.dataset.sceneInput = action.type; // e2e hook: the last gesture action (direct DOM write)
     },
-    [heroAction, skyAction],
+    [heroAction, findMyAction, skyAction],
   );
   const pointer = useHeroPointerInput(mode, onAction);
 
@@ -205,9 +222,9 @@ export function NewYearSceneViewport({
     const camera = cameraRef.current;
     if (!camera) return;
     if (p.id === "HERO") applyNewYearCameraPose(camera, p, zoom);
-    else applyNewYearSkyPose(camera, getSkyRig(), zoneCountRef.current, zoom);
+    else applyNewYearSkyPose(camera, getSkyRig(), zoneCountRef.current, zoom, getSkyRise());
     invalidateRef.current?.();
-  }, [getSkyRig]);
+  }, [getSkyRig, getSkyRise]);
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -241,7 +258,7 @@ export function NewYearSceneViewport({
 
   const settings = getSceneRenderSettings(qualityTier);
 
-  return (
+  const scene = (
     <section
       ref={sectionRef}
       aria-label={NEW_YEAR_SCENE_SECTION_LABEL}
@@ -288,6 +305,7 @@ export function NewYearSceneViewport({
         <SkyCameraRig
           getRig={sky.getRig}
           getFlight={sky.getFlight}
+          getPanFlight={findMy.getPanFlight}
           bounds={sky.bounds}
           zoneCount={view.zoneCount}
           zone={view.zone}
@@ -296,18 +314,27 @@ export function NewYearSceneViewport({
           onZoneChange={sky.onZoneChange}
           reducedMotion={reducedMotion}
           onFrame={onSceneFrame}
+          getRise={sky.getRise}
+          riseGroupRef={sky.riseGroupRef}
         />
-        <NewYearEnvironment tier={qualityTier} shadows={settings.shadows} layout={skyLayout} sculptureRef={sculptureRef} />
-        <NewYearStars
-          zoneCount={view.zoneCount}
-          zone={view.zone}
-          mode={mode}
-          tickRef={starsTickRef}
-          inspect={mode === "WORLD_EXPLORE" ? starInspect : undefined}
-        />
-        {mode === "RITUAL_RELEASE" && (
-          <NewYearSendGhost design={heroDesign ?? STAR_DEFAULT_DESIGN} ghost={send.meshGhost} zoneCount={view.zoneCount} />
-        )}
+        <NewYearEnvironment
+          tier={qualityTier}
+          shadows={settings.shadows}
+          layout={skyLayout}
+          sculptureRef={sculptureRef}
+          riseGroupRef={sky.riseGroupRef}
+        >
+          <NewYearStars
+            zoneCount={view.zoneCount}
+            zone={view.zone}
+            mode={mode}
+            tickRef={starsTickRef}
+            inspect={mode === "WORLD_EXPLORE" ? starInspect : undefined}
+          />
+          {mode === "RITUAL_RELEASE" && (
+            <NewYearSendGhost design={heroDesign ?? STAR_DEFAULT_DESIGN} ghost={send.meshGhost} zoneCount={view.zoneCount} />
+          )}
+        </NewYearEnvironment>
         <NewYearVillage shadows={settings.shadows} />
         <NewYearPlazaFx
           enabled={mode === "WORLD_EXPLORE"}
@@ -320,4 +347,5 @@ export function NewYearSceneViewport({
       </Canvas>
     </section>
   );
+  return <NewYearStarMarkContext.Provider value={starMark}>{scene}</NewYearStarMarkContext.Provider>;
 }

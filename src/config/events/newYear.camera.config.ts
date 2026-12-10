@@ -39,3 +39,6 @@ export const NEW_YEAR_SKY_FLIGHT: TreeRiseConfig = Object.freeze({
   restEpsilon: CAMERA_PAN_REST_EPSILON,
   restSpeed: CAMERA_PAN_STOP_SPEED,
 });
+
+/** MFW-143 (17.18): the spring that raises the zones after a growth: the sky flight spring (the CHRISTMAS_TREE_RISE values; no new product number). */
+export const NEW_YEAR_SKY_RISE: TreeRiseConfig = NEW_YEAR_SKY_FLIGHT;

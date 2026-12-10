@@ -95,7 +95,7 @@ interface SamplerWindow {
 }
 
 /** Starts a rAF loop recording position.y of the tree's rise group every browser frame. */
-export async function startRiseSampler(page: Page): Promise<void> {
+export async function startRiseSampler(page: Page, groupName: string = CHRISTMAS_E2E_RISE_GROUP_NAME): Promise<void> {
   await page.evaluate((name) => {
     const w = window as unknown as SamplerWindow;
     const sampler = { samples: [] as number[], running: true };
@@ -113,7 +113,7 @@ export async function startRiseSampler(page: Page): Promise<void> {
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  }, CHRISTMAS_E2E_RISE_GROUP_NAME);
+  }, groupName);
 }
 
 /** The samples recorded so far (the sampler keeps running). */

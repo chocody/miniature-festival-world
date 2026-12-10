@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrthographicCamera } from "three";
 import { NEW_YEAR_SEND_GHOST_NAME } from "@/config/events/newYear.send.config";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
+import { NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
 import { beginSkyFlight } from "@/core/camera/skyRig";
-import { bandFocusDepth } from "@/core/camera/treeRig";
+import { bandFocusDepth, treeTopY } from "@/core/camera/treeRig";
 import type { InteractionMode } from "@/core/interaction";
 import type { SkySlot } from "@/core/ritual/ritualStateMachine";
 import { skySlotKey, skySlots } from "@/core/world/constellationSky";
@@ -15,9 +16,11 @@ import type { PublicCreation } from "@/services/api/creationTypes";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
 import { useWorldStore } from "@/store/useWorldStore";
-import { NEW_YEAR_SKY_RIG_METRICS } from "./newYearCamera";
 import { NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
 import { NewYearSceneViewport } from "./NewYearSceneViewport";
+
+import { NEW_YEAR_SKY_RIG_METRICS } from "./newYearCamera";
+const M = NEW_YEAR_SKY_RIG_METRICS;
 
 /* MFW-141: send mode in the viewport — the open zone and camera hold, the ghost attributes, the ghost mesh and the gesture hook. */
 
@@ -59,7 +62,6 @@ vi.mock("@/core/camera/skyRig", async (importOriginal) => {
 });
 
 const S = skySlots(NEW_YEAR_SKY);
-const M = NEW_YEAR_SKY_RIG_METRICS;
 function star(id: string, zone: number, slot: number): PublicCreation {
   return {
     id,
@@ -156,23 +158,26 @@ describe("NewYearSceneViewport send mode (MFW-141)", () => {
     expect(el.hasPointerCapture).toHaveBeenCalledWith(1);
   });
 
-  it.each([
-    [false, 1],
-    [true, 0],
-  ] as const)("SV6 zone 6 filling up in IDLE flies to the new zone 7 (reduced motion %s → %i flights)", async (reducedMotion, flights) => {
+  // MFW-143: zone 6 of 6 is the newest zone, so a viewer there follows the growth in place (the MFW-109 tree growth rule: the sky rises, the
+  // camera does not fly); the old flight to zone 7 is gone, the pagination follows zone 7 instead.
+  it.each([false, true] as const)("SV6 zone 6 filling up in IDLE follows the new zone 7 in place, no flight (reduced motion %s)", async (reducedMotion) => {
     useDeviceStore.setState({ reducedMotion });
     mount();
     await flush();
     expect(section().dataset.sendZone).toBe("6");
     vi.mocked(beginSkyFlight).mockClear();
+    zones.setCurrentStretch.mockClear();
     act(() => useWorldStore.setState({ streamedZoneItems: { 6: fullZone(6) } }));
     await flush();
     expect(section().dataset.sendZone).toBe("7");
-    expect(vi.mocked(beginSkyFlight)).toHaveBeenCalledTimes(flights);
-    if (flights > 0) {
-      const target = vi.mocked(beginSkyFlight).mock.calls[0][2];
-      expect(target.depth).toBeCloseTo(bandFocusDepth(M, 7, 7), 12);
-    }
+    expect(vi.mocked(beginSkyFlight)).not.toHaveBeenCalled();
+    expect(zones.setCurrentStretch).toHaveBeenCalledWith(7);
+    // The rig ends on zone 7's focus: run one frame (the jsdom rise group is a DOM node, so give it a position to write).
+    const group = document.querySelector('[name="new-year-sky-rise"]') as unknown as { position?: { setY: (y: number) => void } };
+    group.position = { setY: () => {} };
+    act(() => r3f.useFrame.mock.lastCall![0]({ invalidate: vi.fn(), camera: r3f.camera! }, 0.016));
+    const focusY = r3f.camera!.position.y - NEW_YEAR_SKY_RIG.cameraDistance * Math.sin((NEW_YEAR_SKY_RIG.elevationDeg * Math.PI) / 180);
+    expect(focusY).toBeCloseTo(treeTopY(M, 7) - bandFocusDepth(M, 7, 7), 9);
   });
 
   it("SV7 one frame loop: no useFrame in the send modules; the viewport keeps onSceneFrame and has none", () => {

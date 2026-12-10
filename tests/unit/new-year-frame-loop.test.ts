@@ -29,8 +29,17 @@ describe("new year frame loop (MFW-149)", () => {
     expect(viewport).toContain("starsTickRef.current?.()");
   });
 
-  it("NYF3 (MFW-145) the star inspect has no useFrame; the bubble anchor rides the stars' tick", () => {
+  it("NYF4 (MFW-145) the star inspect has no useFrame; the bubble anchor rides the stars' tick", () => {
     expect(read(`${DIR}/NewYearStarInspect.tsx`)).not.toContain("useFrame");
     expect(read(`${DIR}/NewYearStars.tsx`)).toContain("bubbleTickRef.current?.()");
+  });
+
+  it("NYF3 (MFW-143) the sky rise steps in SkyCameraRig's frame and the viewport hands it the rise and its group", () => {
+    const rig = read(`${DIR}/SkyCameraRig.tsx`);
+    expect(rig).toContain("stepTreeRise(");
+    expect(rig).toContain("NEW_YEAR_SKY_RISE");
+    const viewport = read(`${DIR}/NewYearSceneViewport.tsx`);
+    expect(viewport).toContain("getRise={sky.getRise}");
+    expect(viewport).toContain("riseGroupRef={sky.riseGroupRef}");
   });
 });
