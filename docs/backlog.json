@@ -1925,6 +1925,40 @@
           "blockedBy": [
             "16.40"
           ]
+        },
+        {
+          "id": "16.44",
+          "summary": "Snow keeps falling while the ornament is being picked (customize)",
+          "goal": "Owner (2026-12-10, after MFW-157): \"ปัญหาหิมะไม่ขยับยังเกิดขึ้นอยู่แต่ไปเกิดตอนเลือกของแทน โดยตอนหมุนของหิมะถึงจะขยับ\".",
+          "ac": [
+            "The snowfall's idle redraw runs in every mode whose view shows the plaza, CUSTOMIZE included (and while the wish step is open over the scene); LOW and reduced motion stay static as before",
+            "Unit test covers the customize mode"
+          ],
+          "labels": [
+            "christmas",
+            "3d"
+          ],
+          "blockedBy": [
+            "16.41"
+          ]
+        },
+        {
+          "id": "16.45",
+          "summary": "No placeholder blobs while the ornament models load",
+          "goal": "Owner (2026-12-10): \"ตอนเปิดเว็บครั้งแรกแล้วของทุกชิ้นมันจะเป็นก้อนแบบนี้หมดเลย แล้วใช้เวลาวินึงถึงจะกลับมาเป็นของปกติ\" (the tinted fallback sphere shows until each GLB arrives).",
+          "ac": [
+            "While an ornament design's model is still loading, the tree batches, the hang mesh and the customize hero draw nothing for it instead of the tinted fallback sphere; the fallback sphere stays only after a failed load (or for a design without a model)",
+            "The ornament model files start loading when the Christmas page opens, before the 3D canvas chunk mounts (the default design at the hero LOD and every design at the tier LOD), through the same one-fetch-per-URL loader",
+            "Unit tests cover the pending, loaded and failed states"
+          ],
+          "labels": [
+            "christmas",
+            "3d",
+            "perf"
+          ],
+          "blockedBy": [
+            "16.6"
+          ]
         }
       ]
     },
