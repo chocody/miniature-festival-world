@@ -58,12 +58,16 @@ export interface StarState {
  */
 export async function openNewYearStarSky(
   page: Page,
-  options: { readonly tier: "HIGH" | "LOW"; readonly fullZoneIds: readonly number[] },
+  options: {
+    readonly tier: "HIGH" | "LOW";
+    readonly fullZoneIds: readonly number[];
+    readonly partialZones?: Readonly<Record<number, number>>;
+  },
 ): Promise<void> {
   const [memory, cores] = TIER_DEVICE[options.tier];
   await forceTier(page, memory, cores);
   await installSceneProbe(page);
-  await routeNewYearSky(page, { zoneCount: ZONE_COUNT, fullZoneIds: options.fullZoneIds });
+  await routeNewYearSky(page, { zoneCount: ZONE_COUNT, fullZoneIds: options.fullZoneIds, partialZones: options.partialZones });
   await page.goto(E2E_PINNED_TIER_URL);
   await waitForNewYearEvent(page);
   await expect(page.locator("[data-flow-state]")).toHaveAttribute("data-flow-state", "SHARED_WORLD_EXPLORE");
