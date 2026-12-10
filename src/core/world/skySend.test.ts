@@ -7,18 +7,23 @@ import { SKY_SEND_TAP_TOLERANCE } from "@/config/events/newYear.send.config";
 import { NEW_YEAR_SKY, SKY_BASE_Y, SKY_MAX_ZONES, SKY_ZONE_HEIGHT } from "@/config/events/newYear.sky.config";
 import { skyRigMetrics } from "@/core/camera/skyRig";
 import type { PersistableCoord } from "@/core/coordinates/types";
-import { INITIAL_RITUAL_STATE, type RitualState } from "@/core/ritual/ritualStateMachine";
+import { INITIAL_RITUAL_STATE, type RitualState, type SavedRelease } from "@/core/ritual/ritualStateMachine";
 import type { PublicCreation } from "@/services/api/creationTypes";
 import { nearestFreeSkySlot, skyCoordToWorld, skySlotKey, skySlots, skyZoneRect } from "./constellationSky";
 import {
   occupiedSkyCoords,
   openSkyZone,
+  sameSkyGhost,
+  savedSkyGhost,
   sendMeshGhost,
+  sendMeshWanted,
   sendView,
   skyCentreGhost,
   skyGhostKey,
   skyTapGhost,
   skyViewCentreCoord,
+  writeSkyStarFlightPose,
+  type SkyStarPose,
 } from "./skySend";
 
 const SKY = NEW_YEAR_SKY;
@@ -41,6 +46,14 @@ function star(id: string, zoneId: number, coord: unknown): PublicCreation {
 }
 const slotItems = (zone: number, indices: readonly number[]) => indices.map((i) => star(`z${zone}-${i}`, zone, { ...S[i] }));
 const fullZone = (zone: number) => slotItems(zone, S.map((_, i) => i));
+const saved = (zoneId: number, coord: unknown, id = "own-1"): SavedRelease => ({
+  id,
+  zoneId,
+  coord: coord as PersistableCoord,
+  createdAtMs: 0,
+  serverClockOffsetMs: 0,
+  movedByServer: false,
+});
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const ritual = (patch: Partial<RitualState>): RitualState => ({ ...INITIAL_RITUAL_STATE, ...patch });
 
@@ -117,21 +130,78 @@ describe("skySend (MFW-141)", () => {
 
   it("SS7 sendMeshGhost per mode and phase", () => {
     const ghost = { zone: 6, slot: S[11] };
-    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "IDLE" }), ghost, 6)).toBe(ghost);
-    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "IDLE" }), null, 6)).toBeNull();
-    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "RELEASING", landing: S[4] }), ghost, 6)).toEqual({ zone: 6, slot: S[4] });
-    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "RELEASING", landing: S[4] }), ghost, null)).toBeNull();
-    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "RELEASING", landing: null }), ghost, 6)).toBeNull();
+    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "IDLE" }), ghost, 6, 6, {})).toBe(ghost);
+    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "IDLE" }), null, 6, 6, {})).toBeNull();
+    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "RELEASING", landing: S[4] }), ghost, 6, 6, {})).toEqual({ zone: 6, slot: S[4] });
+    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "RELEASING", landing: S[4] }), ghost, null, 6, {})).toBeNull();
+    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "RELEASING", landing: null }), ghost, 6, 6, {})).toBeNull();
     const treeSlot = { mode: "CYLINDRICAL_SURFACE", tierId: 0, angleDeg: 0, heightRatio: 0.5 } as const;
-    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "RELEASING", landing: treeSlot }), ghost, 6)).toBeNull();
-    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "RELEASED", landing: S[4] }), ghost, 6)).toBeNull();
-    expect(sendMeshGhost("WORLD_EXPLORE", ritual({ phase: "IDLE" }), ghost, 6)).toBeNull();
-    expect(sendMeshGhost(null, ritual({ phase: "IDLE" }), ghost, 6)).toBeNull();
+    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "RELEASING", landing: treeSlot }), ghost, 6, 6, {})).toBeNull();
+    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "RELEASED", landing: S[4] }), ghost, 6, 6, {})).toBeNull();
+    expect(sendMeshGhost("WORLD_EXPLORE", ritual({ phase: "IDLE" }), ghost, 6, 6, {})).toBeNull();
+    expect(sendMeshGhost(null, ritual({ phase: "IDLE" }), ghost, 6, 6, {})).toBeNull();
   });
 
   it("SS9 pure: no three, no frame hook", () => {
     const src = readFileSync(join(process.cwd(), "src/core/world/skySend.ts"), "utf8");
     expect(src).not.toMatch(/from "three"/);
     expect(src).not.toMatch(/useFrame/);
+  });
+
+  it("SFL2 sameSkyGhost and savedSkyGhost", () => {
+    const g = { zone: 6, slot: S[4] };
+    expect(sameSkyGhost(null, g)).toBe(false);
+    expect(sameSkyGhost(g, null)).toBe(false);
+    expect(sameSkyGhost(null, null)).toBe(false);
+    expect(sameSkyGhost(g, g)).toBe(true);
+    expect(sameSkyGhost(g, { zone: 6, slot: { ...S[4], u: S[4].u + 1e-12 } })).toBe(true);
+    expect(sameSkyGhost(g, { zone: 7, slot: S[4] })).toBe(false);
+    expect(sameSkyGhost(g, { zone: 6, slot: S[5] })).toBe(false);
+    expect(savedSkyGhost(null)).toBeNull();
+    const river = { mode: "SPLINE_PATH", laneId: 0, spawnProgress: 0, speedFactor: 1, lateralOffset: 0 };
+    const tree = { mode: "CYLINDRICAL_SURFACE", tierId: 0, angleDeg: 0, heightRatio: 0.5 };
+    expect(savedSkyGhost(saved(7, river))).toBeNull();
+    expect(savedSkyGhost(saved(7, tree))).toBeNull();
+    expect(savedSkyGhost(saved(0, S[4]), SKY.maxZones)).toBeNull();
+    expect(savedSkyGhost(saved(2.5, S[4]), SKY.maxZones)).toBeNull();
+    expect(savedSkyGhost(saved(SKY.maxZones + 1, S[4]), SKY.maxZones)).toBeNull();
+    expect(savedSkyGhost(saved(7, S[4]), SKY.maxZones)).toEqual({ zone: 7, slot: S[4] });
+  });
+
+  it("SFL3 sendMeshGhost follows the saved slot; WORLD_EXPLORE stops once the stream has it; sendMeshWanted", () => {
+    const releasing = ritual({ phase: "RELEASING", landing: S[4], saved: saved(7, S[2]) });
+    expect(sendMeshGhost("RITUAL_RELEASE", releasing, null, 6, 7, {})).toEqual({ zone: 7, slot: S[2] });
+    expect(sendMeshGhost("RITUAL_RELEASE", releasing, null, 6, 6, {})).toBeNull();
+    const released = ritual({ phase: "RELEASED", saved: saved(6, S[3]) });
+    expect(sendMeshGhost("RITUAL_RELEASE", released, null, 6, 6, {})).toEqual({ zone: 6, slot: S[3] });
+    expect(sendMeshGhost("RITUAL_RELEASE", ritual({ phase: "RELEASING", landing: S[4] }), null, 7, 6, {})).toBeNull();
+    expect(sendMeshGhost("WORLD_EXPLORE", released, null, null, 6, {})).toEqual({ zone: 6, slot: S[3] });
+    expect(sendMeshGhost("WORLD_EXPLORE", released, null, null, 6, { 6: [star("other", 6, S[1])] })).toEqual({ zone: 6, slot: S[3] });
+    expect(sendMeshGhost("WORLD_EXPLORE", released, null, null, 6, { 6: [star("own-1", 6, S[3])] })).toBeNull();
+    expect(sendMeshGhost("WORLD_EXPLORE", released, null, null, 5, {})).toBeNull();
+    expect(sendMeshGhost("CUSTOMIZE", released, null, null, 6, {})).toBeNull();
+    expect(sendMeshWanted("RITUAL_RELEASE", ritual({ phase: "IDLE" }), 6, {})).toBe(true);
+    expect(sendMeshWanted("WORLD_EXPLORE", ritual({ phase: "IDLE" }), 6, {})).toBe(false);
+    expect(sendMeshWanted("WORLD_EXPLORE", released, 6, {})).toBe(true);
+    expect(sendMeshWanted("WORLD_EXPLORE", released, 6, { 6: [star("own-1", 6, S[3])] })).toBe(false);
+    expect(sendMeshWanted(null, released, 6, {})).toBe(false);
+  });
+
+  it("SFL4 writeSkyStarFlightPose: rest, rise, move blend, hop and twinkle", () => {
+    const at = { x: 1, y: 5, z: -4 };
+    const out: SkyStarPose = { x: 0, y: 0, z: 0, scale: 0 };
+    const f = (p: object) => ({ from: null, blend: 1, out: 0, up: 0, swingRad: 0, arrived: false, animating: true, ...p });
+    expect(writeSkyStarFlightPose(out, at, null, 0, null, 2)).toBe(out);
+    expect(out).toEqual({ x: 1, y: 5, z: -4, scale: 2 });
+    writeSkyStarFlightPose(out, at, null, 0, f({ out: 1 }), 2);
+    expect(out).toEqual({ x: 1, y: 0, z: -4, scale: 2 });
+    writeSkyStarFlightPose(out, at, null, 0, f({ out: 0.5 }), 2);
+    expect(out.y).toBeCloseTo(2.5, 12);
+    writeSkyStarFlightPose(out, at, { x: -1, y: 3, z: -4 }, 0, f({ blend: 0.5, up: 0.3 }), 2);
+    expect(out.x).toBeCloseTo(0, 12);
+    expect(out.y).toBeCloseTo(4.3, 12);
+    expect(out.z).toBeCloseTo(-4, 12);
+    writeSkyStarFlightPose(out, at, null, 0, f({ swingRad: 0.35 }), 2);
+    expect(out.scale).toBeCloseTo(2 * 1.35, 12);
   });
 });

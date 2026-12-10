@@ -1,10 +1,13 @@
+import { RELEASE_SPOT_MATCH_EPSILON } from "@/config/ritual.config";
+import { ZONE_ID_MIN } from "@/config/world.config";
 import { worldToPlanarCoord, type PlanarZoneCoord } from "@/core/coordinates/PlanarGridCoord";
 import type { WorldVec3 } from "@/core/coordinates/types";
 import { parsePersistableCoord } from "@/core/coordinates/validateCoord";
 import type { SkyRigView } from "@/core/camera/skyRig";
 import { bandFocusDepth, treeTopY, type TreeBandMetrics } from "@/core/camera/treeRig";
 import type { InteractionMode } from "@/core/interaction";
-import { isSkySlot, type RitualState } from "@/core/ritual/ritualStateMachine";
+import type { HangMotionFrame } from "@/core/effects/treeHangMotion";
+import { isSkySlot, type RitualState, type SavedRelease } from "@/core/ritual/ritualStateMachine";
 import type { PublicCreation } from "@/services/api/creationTypes";
 import { nearestFreeSkySlot, skySlotKey, skySlots, skyZoneRect, type ConstellationSkyConfig } from "./constellationSky";
 
@@ -112,19 +115,113 @@ export function skyTapGhost(
   return slot === null ? null : Object.freeze({ zone: open.zone, slot });
 }
 
-/** The slot the send ghost mesh shows: the ghost in IDLE, the landing slot while RELEASING; otherwise none. */
+/** Same zone and u / v within RELEASE_SPOT_MATCH_EPSILON (mirrors sameTreeSlot); null never matches. */
+export function sameSkyGhost(a: SkyGhost | null, b: SkyGhost | null): boolean {
+  if (a === null || b === null) return false;
+  if (a === b) return true;
+  return (
+    a.zone === b.zone &&
+    Math.abs(a.slot.u - b.slot.u) <= RELEASE_SPOT_MATCH_EPSILON &&
+    Math.abs(a.slot.v - b.slot.v) <= RELEASE_SPOT_MATCH_EPSILON
+  );
+}
+
+/**
+ * The server's saved star as a ghost: only a PLANAR_ZONE coord in an integer zone of [ZONE_ID_MIN, maxZones]; else null. Allocates
+ * the ghost (call per ritual change, never per frame).
+ */
+export function savedSkyGhost(saved: SavedRelease | null, maxZones: number = Number.POSITIVE_INFINITY): SkyGhost | null {
+  if (saved === null || saved.coord.mode !== "PLANAR_ZONE") return null;
+  const zone = saved.zoneId;
+  if (!Number.isInteger(zone) || zone < ZONE_ID_MIN || zone > maxZones) return null;
+  return { zone, slot: saved.coord };
+}
+
+/**
+ * The slot the send ghost mesh (the flying star) shows. RITUAL_RELEASE: the ghost in IDLE, the saved slot once the server answered,
+ * the landing slot while RELEASING. WORLD_EXPLORE: the saved slot until the stream holds the star (no double draw). The zone must
+ * be one the sky draws (`displayZoneCount`).
+ */
 export function sendMeshGhost(
   mode: InteractionMode | null,
   ritual: RitualState,
   ghost: SkyGhost | null,
   openZone: number | null,
+  displayZoneCount: number,
+  streamed: Streamed,
 ): SkyGhost | null {
-  if (mode !== "RITUAL_RELEASE") return null;
-  if (ritual.phase === "IDLE") return ghost;
-  if (ritual.phase === "RELEASING" && ritual.landing !== null && isSkySlot(ritual.landing) && openZone !== null) {
-    return { zone: openZone, slot: ritual.landing };
+  if (mode === "RITUAL_RELEASE") {
+    if (ritual.phase === "IDLE") return ghost;
+    const s = savedSkyGhost(ritual.saved);
+    if (s !== null) return s.zone <= displayZoneCount ? s : null;
+    if (
+      ritual.phase === "RELEASING" &&
+      ritual.landing !== null &&
+      isSkySlot(ritual.landing) &&
+      openZone !== null &&
+      openZone <= displayZoneCount
+    ) {
+      return { zone: openZone, slot: ritual.landing };
+    }
+    return null;
+  }
+  if (mode === "WORLD_EXPLORE") {
+    const saved = ritual.saved;
+    const s = savedSkyGhost(saved);
+    if (saved === null || s === null || s.zone > displayZoneCount) return null;
+    const items = streamed[s.zone];
+    if (items !== undefined) {
+      for (const item of items) if (item.id === saved.id) return null;
+    }
+    return s;
   }
   return null;
+}
+
+/** Whether the viewport mounts the send ghost mesh: always in RITUAL_RELEASE, and in WORLD_EXPLORE while it still draws the saved star. */
+export function sendMeshWanted(mode: InteractionMode | null, ritual: RitualState, displayZoneCount: number, streamed: Streamed): boolean {
+  if (mode === "RITUAL_RELEASE") return true;
+  if (mode === "WORLD_EXPLORE") return sendMeshGhost(mode, ritual, null, null, displayZoneCount, streamed) !== null;
+  return false;
+}
+
+/** One pose of the flying star: a world point and a uniform scale (render-time only, never persisted; invariants A, B). */
+export interface SkyStarPose {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+}
+
+/**
+ * The star's pose into `out` (returned, no allocation). `at` is the drawn slot's world point, `from` the slot a move leaves
+ * (blended in by `frame.blend`). The flight is a vertical rise from `originY`: `frame.out` is the remaining fraction of the path,
+ * `frame.up` the move hop, `frame.swingRad` the relative twinkle scale. A null frame is the star at rest on `at`.
+ */
+export function writeSkyStarFlightPose(
+  out: SkyStarPose,
+  at: Readonly<WorldVec3>,
+  from: Readonly<WorldVec3> | null,
+  originY: number,
+  frame: Readonly<HangMotionFrame<SkyGhost>> | null,
+  baseScale: number,
+): SkyStarPose {
+  if (frame === null) {
+    out.x = at.x;
+    out.y = at.y;
+    out.z = at.z;
+    out.scale = baseScale;
+    return out;
+  }
+  const t = from !== null ? frame.blend : 1;
+  const bx = from !== null ? from.x + (at.x - from.x) * t : at.x;
+  const by = from !== null ? from.y + (at.y - from.y) * t : at.y;
+  const bz = from !== null ? from.z + (at.z - from.z) * t : at.z;
+  out.x = bx;
+  out.z = bz;
+  out.y = by + (originY - by) * frame.out + frame.up;
+  out.scale = baseScale * (1 + frame.swingRad);
+  return out;
 }
 
 /** Identity key of a ghost: `${zone}|${skySlotKey(slot)}`. */

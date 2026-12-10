@@ -2,7 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { CHRISTMAS_HANG_MOTION } from "@/config/events/christmas.hang.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
+import { NEW_YEAR_STAR_MOTION } from "@/config/events/newYear.flight.config";
+import { skySlots } from "@/core/world/constellationSky";
+import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { slotsOfBand } from "@/core/world/growingTree";
+import { sameSkyGhost, type SkyGhost } from "@/core/world/skySend";
 import {
   createHangMotionFrame,
   createHangMotionState,
@@ -183,5 +187,53 @@ describe("treeHangMotion (MFW-108)", () => {
     expect(m.touchedDown).toBe(false);
     const out = createHangMotionFrame();
     expect(stepHangMotion(m, 200, CFG, false, out)).toBe(out);
+  });
+});
+
+describe("treeHangMotion generic over the slot (MFW-142)", () => {
+  const S = skySlots(NEW_YEAR_SKY);
+  const g6: SkyGhost = { zone: 6, slot: S[2] };
+  const cfg = NEW_YEAR_STAR_MOTION;
+
+  it("SFL1 a sky ghost: flight, no move for a copy, a move to another slot, swing, rest; a move during the flight is queued", () => {
+    const m = createHangMotionState<SkyGhost>();
+    const out = createHangMotionFrame<SkyGhost>();
+    expect(syncHangMotion(m, 1, g6, 0, false, sameSkyGhost)).toBe(false);
+    expect(m.phase).toBe("flight");
+    expect(syncHangMotion(m, 1, { zone: 6, slot: { ...S[2], u: S[2].u + 1e-12 } }, 10, false, sameSkyGhost)).toBe(false);
+    expect(m.next).toBeNull();
+    expect(m.moves).toBe(0);
+    stepHangMotion(m, cfg.flight.durationMs, cfg, false, out);
+    expect(m.phase).toBe("swing");
+    const to: SkyGhost = { zone: 6, slot: S[4] };
+    syncHangMotion(m, 1, to, 2000, false, sameSkyGhost);
+    expect(m.phase).toBe("move");
+    expect(m.moves).toBe(1);
+    expect(m.from).toBe(g6);
+    stepHangMotion(m, 2000 + cfg.move.durationMs, cfg, false, out);
+    expect(m.phase).toBe("swing");
+    stepHangMotion(m, 2000 + cfg.move.durationMs + cfg.swing.durationMs, cfg, false, out);
+    expect(m.phase).toBe("rest");
+    expect(m.slot).toBe(to);
+  });
+
+  it("SFL1 a move to another zone during the flight is applied when the flight ends", () => {
+    const m = createHangMotionState<SkyGhost>();
+    const out = createHangMotionFrame<SkyGhost>();
+    syncHangMotion(m, 1, g6, 0, false, sameSkyGhost);
+    const g7: SkyGhost = { zone: 7, slot: S[2] };
+    syncHangMotion(m, 1, g7, 100, false, sameSkyGhost);
+    expect(m.next).toBe(g7);
+    stepHangMotion(m, cfg.flight.durationMs, cfg, false, out);
+    expect(m.phase).toBe("move");
+    expect(m.phaseStartMs).toBe(cfg.flight.durationMs);
+    expect(m.slot).toBe(g7);
+  });
+
+  it("SFL1 instant: at rest on the slot at once", () => {
+    const m = createHangMotionState<SkyGhost>();
+    expect(syncHangMotion(m, 1, g6, 0, true, sameSkyGhost)).toBe(true);
+    expect(m.phase).toBe("rest");
+    expect(m.touchedDown).toBe(true);
   });
 });

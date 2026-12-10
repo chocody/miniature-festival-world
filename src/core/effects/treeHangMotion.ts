@@ -17,17 +17,17 @@ export interface HangMotionConfig {
   readonly swing: Readonly<{ amplitudeRad: number; periodMs: number; decayMs: number; durationMs: number }>;
 }
 
-export interface HangMotionState {
+export interface HangMotionState<S = TreeSlot> {
   phase: HangMotionPhase;
   /** The ritual attempt the motion belongs to (-1 before the first). */
   attempt: number;
   phaseStartMs: number;
   /** The slot the ornament flies to / rests on. */
-  slot: TreeSlot | null;
+  slot: S | null;
   /** During a move: the slot it leaves. */
-  from: TreeSlot | null;
+  from: S | null;
   /** A server move that arrived during the flight: applied when the flight ends. */
-  next: TreeSlot | null;
+  next: S | null;
   /** The ornament reached the tree (the flight ended, or instant). */
   touchedDown: boolean;
   /** Server moves shown for this attempt. */
@@ -35,9 +35,9 @@ export interface HangMotionState {
 }
 
 /** One frame of the motion: the pose overlay on the drawn slot. */
-export interface HangMotionFrame {
+export interface HangMotionFrame<S = TreeSlot> {
   /** During a move: the slot it leaves (blend 0 = there). */
-  from: TreeSlot | null;
+  from: S | null;
   blend: number;
   /** Offset along the slot's outward normal (world units). */
   out: number;
@@ -50,16 +50,16 @@ export interface HangMotionFrame {
   animating: boolean;
 }
 
-export function createHangMotionState(): HangMotionState {
+export function createHangMotionState<S = TreeSlot>(): HangMotionState<S> {
   return { phase: "idle", attempt: -1, phaseStartMs: 0, slot: null, from: null, next: null, touchedDown: false, moves: 0 };
 }
 
-export function createHangMotionFrame(): HangMotionFrame {
+export function createHangMotionFrame<S = TreeSlot>(): HangMotionFrame<S> {
   return { from: null, blend: 1, out: 0, up: 0, swingRad: 0, arrived: false, animating: false };
 }
 
 /** Back to idle without a slot; the attempt is kept (a later sync of the same attempt is not a new flight). */
-export function resetHangMotion(m: HangMotionState): void {
+export function resetHangMotion<S>(m: HangMotionState<S>): void {
   m.phase = "idle";
   m.slot = null;
   m.from = null;
@@ -67,6 +67,9 @@ export function resetHangMotion(m: HangMotionState): void {
   m.touchedDown = false;
   m.moves = 0;
 }
+
+/** MFW-142 (story 17-17): how a motion tells two slots of its kind apart (the New Year sky uses sameSkyGhost). */
+export type SlotEquals<S> = (a: S | null, b: S | null) => boolean;
 
 /** Same tier and angle / height within RELEASE_SPOT_MATCH_EPSILON; null never matches. */
 export function sameTreeSlot(a: TreeSlot | null, b: TreeSlot | null): boolean {
@@ -79,7 +82,7 @@ export function sameTreeSlot(a: TreeSlot | null, b: TreeSlot | null): boolean {
   );
 }
 
-function restAt(m: HangMotionState, slot: TreeSlot | null): void {
+function restAt<S>(m: HangMotionState<S>, slot: S | null): void {
   m.slot = slot;
   m.from = null;
   m.next = null;
@@ -87,7 +90,7 @@ function restAt(m: HangMotionState, slot: TreeSlot | null): void {
   m.touchedDown = true;
 }
 
-function startMove(m: HangMotionState, to: TreeSlot, nowMs: number): void {
+function startMove<S>(m: HangMotionState<S>, to: S, nowMs: number): void {
   m.from = m.slot;
   m.slot = to;
   m.next = null;
@@ -100,7 +103,24 @@ function startMove(m: HangMotionState, to: TreeSlot, nowMs: number): void {
  * On a ritual / slot change only (never per frame). Returns true when the ornament arrived at once (instant): the caller plays the
  * sparkle. A new attempt starts the flight; another slot of the same attempt is a server move.
  */
-export function syncHangMotion(m: HangMotionState, attempt: number, slot: TreeSlot | null, nowMs: number, instant: boolean): boolean {
+export function syncHangMotion(m: HangMotionState, attempt: number, slot: TreeSlot | null, nowMs: number, instant: boolean): boolean;
+export function syncHangMotion<S>(
+  m: HangMotionState<S>,
+  attempt: number,
+  slot: S | null,
+  nowMs: number,
+  instant: boolean,
+  same: SlotEquals<S>,
+): boolean;
+export function syncHangMotion<S>(
+  m: HangMotionState<S>,
+  attempt: number,
+  slot: S | null,
+  nowMs: number,
+  instant: boolean,
+  same?: SlotEquals<S>,
+): boolean {
+  const eq = same ?? (sameTreeSlot as unknown as SlotEquals<S>);
   if (slot === null) return false;
   if (attempt !== m.attempt) {
     resetHangMotion(m);
@@ -114,7 +134,7 @@ export function syncHangMotion(m: HangMotionState, attempt: number, slot: TreeSl
     m.phaseStartMs = nowMs;
     return false;
   }
-  if (sameTreeSlot(slot, m.slot)) return false;
+  if (eq(slot, m.slot)) return false;
   if (instant) {
     restAt(m, slot);
     return true;
@@ -127,7 +147,7 @@ export function syncHangMotion(m: HangMotionState, attempt: number, slot: TreeSl
   return false;
 }
 
-function writeRest(out: HangMotionFrame): void {
+function writeRest<S>(out: HangMotionFrame<S>): void {
   out.from = null;
   out.blend = 1;
   out.out = 0;
@@ -138,13 +158,13 @@ function writeRest(out: HangMotionFrame): void {
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** One frame of the motion into `out` (returned); advances the phase. No allocation. */
-export function stepHangMotion(
-  m: HangMotionState,
+export function stepHangMotion<S>(
+  m: HangMotionState<S>,
   nowMs: number,
   cfg: HangMotionConfig,
   instant: boolean,
-  out: HangMotionFrame,
-): HangMotionFrame {
+  out: HangMotionFrame<S>,
+): HangMotionFrame<S> {
   out.arrived = false;
   const age = nowMs - m.phaseStartMs;
   if (instant && (m.phase === "flight" || m.phase === "move" || m.phase === "swing")) {
