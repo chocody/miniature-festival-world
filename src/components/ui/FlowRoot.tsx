@@ -18,6 +18,7 @@ import { CustomizerPanel } from "./CustomizerPanel";
 import { EventCopyProvider } from "./EventCopyContext";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { FlowStepPlaceholder } from "./FlowStepPlaceholder";
+import { findInspectedStar } from "./inspectedCreation";
 import { MyCreationsDrawer } from "./MyCreationsDrawer";
 import { NoWebglNotice } from "./NoWebglNotice";
 import { RitualReleasePanel } from "./RitualReleasePanel";
@@ -25,6 +26,7 @@ import { OverlaySlot, STAGE_LAYOUT_CLASSES } from "./StageLayout";
 import { WishModal } from "./WishModal";
 import { SkyLaunchSwitch } from "./SkyLaunchSwitch";
 import { StartCreateButton } from "./StartCreateButton";
+import { useStarInspectProps } from "./useStarInspectProps";
 import { WorldRotateButton } from "./WorldRotateButton";
 import { ZoneNavigator } from "./ZoneNavigator";
 
@@ -77,7 +79,11 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
   const noScene = profiled && !webglAvailable;
   const interactionMode = getInteractionMode(flowState);
   // MFW-112: ornament taps inspect only in WORLD_EXPLORE; in CUSTOMIZE / RITUAL_RELEASE (hang mode, 16.21) the scene prop is undefined.
-  const ornamentInspect = useChristmasOrnamentInspect(EVENT_WORLDS[eventId].scene === "TREE" && interactionMode === "WORLD_EXPLORE");
+  const ornamentInspect = useChristmasOrnamentInspect(
+    (EVENT_WORLDS[eventId].scene === "TREE" || EVENT_WORLDS[eventId].scene === "SKY") && interactionMode === "WORLD_EXPLORE",
+  );
+  // MFW-145: the New Year star taps reuse that hook (the New Year chunk gets its own prop type).
+  const starInspect = useStarInspectProps(ornamentInspect.scene, EVENT_WORLDS[eventId].scene === "SKY");
 
   // Binds the server-resolved event to the session (MFW-53); declared first so later effects see it.
   useEffect(() => enterActiveEvent(eventId), [enterActiveEvent, eventId]);
@@ -215,6 +221,7 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
                   mode={interactionMode}
                   viewControlRef={viewControlRef}
                   heroDesign={starDesign}
+                  starInspect={starInspect}
                   sendGhostRef={sendGhostRef}
                   onSendGhostReady={setSendGhostReady}
                   onSend={
@@ -249,6 +256,7 @@ export function FlowRoot({ eventId, chooser = null }: FlowRootProps) {
               bubbleRef={ornamentInspect.bubbleRef}
               onClose={ornamentInspect.close}
               onBubbleChange={ornamentInspect.reportBubble}
+              findInspected={world.scene === "SKY" ? findInspectedStar : undefined}
             />
           )}
         </div>

@@ -1,6 +1,7 @@
 import { getDesignPicker } from "@/config/designPicker.config";
 import type { FestivalEventId } from "@/config/events/types";
 import { parseOrnamentAppearance } from "@/core/customization/ornamentAppearance";
+import { parseStarAppearance } from "@/core/customization/starAppearance";
 import type { EventAppearance } from "@/core/customization/types"; // type-only: the barrel pulls in three
 import type { PublicCreation } from "@/services/api/creationTypes";
 
@@ -49,12 +50,25 @@ export function findInspectedCreation(items: readonly InspectableSource[], id: s
  * band or its appearance is not an ornament. The appearance is the parser's fresh {design} copy, never the store object.
  */
 export function findInspectedOrnament(streamed: Readonly<Record<number, readonly PublicCreation[]>>, id: string): InspectedCreation | null {
+  return findInspectedByParser(streamed, id, parseOrnamentAppearance);
+}
+
+/** MFW-145: the tapped New Year star, same rules as findInspectedOrnament with the star appearance parser. */
+export function findInspectedStar(streamed: Readonly<Record<number, readonly PublicCreation[]>>, id: string): InspectedCreation | null {
+  return findInspectedByParser(streamed, id, parseStarAppearance);
+}
+
+function findInspectedByParser(
+  streamed: Readonly<Record<number, readonly PublicCreation[]>>,
+  id: string,
+  parse: (appearance: unknown) => { readonly ok: true; readonly appearance: EventAppearance } | { readonly ok: false },
+): InspectedCreation | null {
   for (const band of Object.keys(streamed)) {
     const items = streamed[Number(band)];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       if (item.id !== id) continue;
-      const parsed = parseOrnamentAppearance(item.appearance);
+      const parsed = parse(item.appearance);
       if (!parsed.ok) continue;
       return pickInspectedCreation({ id: item.id, appearance: parsed.appearance, publicWishText: item.publicWishText, displayName: item.displayName });
     }

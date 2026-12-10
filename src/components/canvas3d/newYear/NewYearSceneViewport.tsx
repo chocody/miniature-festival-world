@@ -31,6 +31,7 @@ import { NewYearPlazaFx, type NewYearPlazaFxTick } from "./NewYearPlazaFx";
 import { NewYearSendGhost, type NewYearSendGhostHandle } from "./NewYearSendGhost";
 import { NewYearStarFlight, type NewYearStarFlightTick } from "./NewYearStarFlight";
 import { NewYearStars, type NewYearStarsTick } from "./NewYearStars";
+import type { NewYearStarInspectProps } from "./starInspect";
 import { NewYearVillage } from "./NewYearVillage";
 import { applyNewYearCameraPose, applyNewYearSkyPose, newYearCameraPose, NEW_YEAR_SHELL_POSE } from "./newYearCamera";
 import { NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
@@ -71,6 +72,8 @@ export interface NewYearSceneViewportProps {
   readonly viewControlRef?: Ref<CustomizeViewControl>;
   /** The customizer hero design; default STAR_DEFAULT_DESIGN. The store is read by FlowRoot (this chunk never imports it). */
   readonly heroDesign?: StarDesignId;
+  /** MFW-145: the star tap and bubble anchor, used in WORLD_EXPLORE only (FlowRoot builds it; undefined = no tap plane). */
+  readonly starInspect?: NewYearStarInspectProps;
   /** MFW-141: the send ghost slot, read by the ส่งดาว button via FlowRoot. */
   readonly sendGhostRef?: RefObject<SkySlot | null>;
   /** MFW-141: an upward flick at the ghost; only the slot leaves the scene (A). */
@@ -83,6 +86,7 @@ export function NewYearSceneViewport({
   mode,
   viewControlRef,
   heroDesign,
+  starInspect,
   sendGhostRef,
   onSend,
   onSendGhostReady,
@@ -328,7 +332,13 @@ export function NewYearSceneViewport({
           sculptureRef={sculptureRef}
           riseGroupRef={sky.riseGroupRef}
         >
-          <NewYearStars zoneCount={view.zoneCount} zone={view.zone} mode={mode} tickRef={starsTickRef} />
+          <NewYearStars
+            zoneCount={view.zoneCount}
+            zone={view.zone}
+            mode={mode}
+            tickRef={starsTickRef}
+            inspect={mode === "WORLD_EXPLORE" ? starInspect : undefined}
+          />
           <NewYearConstellations zoneCount={view.zoneCount} zone={view.zone} />
           {sendMeshWanted(mode, ritual, view.zoneCount, streamedZoneItems) && (
             <NewYearSendGhost

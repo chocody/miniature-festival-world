@@ -6,7 +6,8 @@ import type { ChristmasOrnamentInspectProps } from "@/components/canvas3d/christ
 import { isOwnedCreation } from "@/services/auth/ownedCreationHint";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useWorldStore } from "@/store/useWorldStore";
-import { findInspectedOrnament, inspectDesignThumbnail, inspectTapOutcome } from "./inspectedCreation";
+import type { PublicCreation } from "@/services/api/creationTypes";
+import { findInspectedOrnament, inspectDesignThumbnail, inspectTapOutcome, type InspectedCreation } from "./inspectedCreation";
 import { InspectPopup } from "./InspectPopup";
 import { OwnerWishSection } from "./OwnerWishSection";
 import { OverlaySlot } from "./StageLayout";
@@ -67,6 +68,8 @@ export interface ChristmasOrnamentInspectOverlayProps {
   readonly onClose: () => void;
   /** Receives the tapped id while its outcome is "bubble", else null (the scene's anchor follows only a bubble). */
   readonly onBubbleChange: (creationId: string | null) => void;
+  /** MFW-145: how the tapped id becomes public data to show; default findInspectedOrnament (the New Year stars pass findInspectedStar). */
+  readonly findInspected?: (streamed: Readonly<Record<number, readonly PublicCreation[]>>, id: string) => InspectedCreation | null;
 }
 
 /** The bubble or the popup of the tapped ornament, re-derived from the store (a switch or reload patch shows); null otherwise. */
@@ -76,11 +79,12 @@ export function ChristmasOrnamentInspectOverlay({
   bubbleRef,
   onClose,
   onBubbleChange,
+  findInspected = findInspectedOrnament,
 }: ChristmasOrnamentInspectOverlayProps): JSX.Element | null {
   const streamed = useWorldStore((s) => s.streamedZoneItems);
   const reducedMotion = useDeviceStore((s) => s.reducedMotion);
   const tappedId = tapped?.id ?? null;
-  const inspected = useMemo(() => (tappedId === null ? null : findInspectedOrnament(streamed, tappedId)), [streamed, tappedId]);
+  const inspected = useMemo(() => (tappedId === null ? null : findInspected(streamed, tappedId)), [streamed, tappedId, findInspected]);
   const outcome = inspected === null ? "none" : inspectTapOutcome(inspected, isOwnedCreation);
 
   // A tap with nothing to show (another person's closed wish, an id no longer streamed) ends the tap, so a later store change never

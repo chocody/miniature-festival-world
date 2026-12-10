@@ -199,14 +199,21 @@ describe("visit action (MFW-113)", () => {
     expect(document.querySelectorAll('[data-ui-emphasis="primary"]')).toHaveLength(1);
   });
 
-  it("CV2 Loy and New Year are unchanged: no visit action, the close control keeps ml-auto", () => {
-    for (const id of ["loy_krathong", "new_year"] as const) {
-      cleanup();
-      renderVisit(id, true);
-      expect(screen.queryByTestId("customizer-visit")).toBeNull();
-      expect(screen.queryByRole("button", { name: "ดูต้นไม้" })).toBeNull();
-      expect(screen.getByTestId("customizer-close").classList).toContain("ml-auto");
-    }
+  it("CV2 Loy is unchanged: no visit action, the close control keeps ml-auto", () => {
+    renderVisit("loy_krathong", true);
+    expect(screen.queryByTestId("customizer-visit")).toBeNull();
+    expect(screen.queryByRole("button", { name: "ดูต้นไม้" })).toBeNull();
+    expect(screen.getByTestId("customizer-close").classList).toContain("ml-auto");
+  });
+
+  it("CV4 (MFW-145) new_year shows the visit action named ดูท้องฟ้า; clicking it fires only onVisit", () => {
+    const { onDone, onCancel, onVisit } = renderVisit("new_year", true);
+    const visit = screen.getByRole("button", { name: "ดูท้องฟ้า" });
+    expect(visit).toHaveAttribute("data-testid", "customizer-visit");
+    fireEvent.click(visit);
+    expect(onVisit).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
   });
 
   it("CV3 christmas without onVisit shows no visit action", () => {

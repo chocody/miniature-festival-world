@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { DEFAULT_KRATHONG_APPEARANCE } from "@/core/customization";
+import { STAR_DESIGN_LABELS } from "@/config/customizer.config";
+import { starDesignThumbnailUrl } from "@/config/starModels.config";
 import type { PublicCreation } from "@/services/api/creationTypes";
 import {
   findInspectedCreation,
   findInspectedOrnament,
+  findInspectedStar,
   inspectDesignThumbnail,
   inspectTapOutcome,
   pickInspectedCreation,
@@ -140,5 +143,53 @@ describe("MFW-112 ornaments", () => {
     expect(inspectTapOutcome(findInspectedOrnament({ 1: [ornament("mine", "ball_01", null)] }, "mine")!, owned)).toBe("panel");
     expect(inspectTapOutcome(findInspectedOrnament({ 1: [ornament("o1", "ball_01", "hi")] }, "o1")!, owned)).toBe("bubble");
     expect(inspectTapOutcome(findInspectedOrnament({ 1: [ornament("o2", "ball_01", null)] }, "o2")!, owned)).toBe("none");
+  });
+});
+
+describe("findInspectedStar (MFW-145)", () => {
+  const starItem = (id: string, design: string, wish: string | null, extra: Record<string, unknown> = {}) =>
+    ({
+      id,
+      eventId: "new_year",
+      zoneId: 2,
+      appearance: { design },
+      coord: { mode: "PLANAR_ZONE", u: 0.5, v: 0.5 },
+      publicWishText: wish,
+      createdAt: "2026-12-28T00:00:00.000Z",
+      expiresAt: "2027-01-28T00:00:00.000Z",
+      displayName: null,
+      ...extra,
+    }) as unknown as PublicCreation;
+
+  it("IC7 finds an id in zone 2; an ornament appearance, an unknown design or an unknown id gives null", () => {
+    const streamed = { 1: [starItem("a", "star_classic_01", "x")], 2: [starItem("b", "star_sparkle_01", "สวัสดีปีใหม่")] };
+    expect(findInspectedStar(streamed, "b")).toEqual({ id: "b", appearance: { design: "star_sparkle_01" }, publicWishText: "สวัสดีปีใหม่", displayName: null });
+    expect(findInspectedStar({ 2: [starItem("o", "ball_01", "x")] }, "o")).toBeNull();
+    expect(findInspectedStar({ 2: [starItem("u", "star_nope_01", "x")] }, "u")).toBeNull();
+    expect(findInspectedStar(streamed, "zz")).toBeNull();
+  });
+
+  it("IC8 secret keys on a star item never reach the result (invariant C)", () => {
+    const leaky = starItem("s1", "star_classic_01", "สวัสดีปีใหม่", {
+      ownerToken: "TOKEN-SECRET",
+      owner_token: "RAWTOKEN-SECRET",
+      owner_token_hash: "HASH-SECRET",
+      private_wish_text: "PRIV-SECRET",
+    });
+    const result = findInspectedStar({ 2: [leaky] }, "s1")!;
+    expect(Object.keys(result)).toEqual(["id", "appearance", "publicWishText", "displayName"]);
+    const json = JSON.stringify(result);
+    for (const v of ["TOKEN-SECRET", "RAWTOKEN-SECRET", "HASH-SECRET", "PRIV-SECRET", "ownerToken", "owner_token", "owner_token_hash", "private_wish_text"]) {
+      expect(json).not.toContain(v);
+    }
+  });
+
+  it("IC9 the new_year thumbnail is the star label and URL; an unknown design gives null", () => {
+    expect(inspectDesignThumbnail("new_year", { design: "star_sparkle_01" })).toEqual({
+      designId: "star_sparkle_01",
+      label: STAR_DESIGN_LABELS.star_sparkle_01,
+      url: starDesignThumbnailUrl("star_sparkle_01"),
+    });
+    expect(inspectDesignThumbnail("new_year", { design: "nope" } as never)).toBeNull();
   });
 });
