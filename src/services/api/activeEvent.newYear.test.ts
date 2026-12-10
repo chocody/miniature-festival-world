@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ACTIVE_EVENT_OVERRIDE_ENV } from "@/config/activeEvent.config";
+import { ACTIVE_EVENT_OVERRIDE_ENV, DEFAULT_EVENT_NEARBY_MS } from "@/config/activeEvent.config";
 import { newYearConfig } from "@/config/events/newYear.config";
 import { EVENT_FEATURE_FLAGS } from "@/config/featureFlags.config";
 import { describeFestivalWindow } from "@/core/events";
@@ -16,11 +16,14 @@ const NY_START = "2026-12-28T00:00:00+07:00";
 
 afterEach(() => vi.useRealTimers());
 
-/** Resolves at a fake clock instant; the shipped constant is bypassed (`null`, the 16.30 state). */
+/**
+ * Resolves at a fake clock instant; the constant is bypassed (`null`, the 16.30 state). The strict window rule
+ * (`nearbyMs: 0`) unless the caller passes one: NY7 covers the MFW-159 nearby default.
+ */
 function at(iso: string, deps: Omit<ServerActiveEventDeps, "constantOverride">) {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(iso));
-  const full = { ...deps, constantOverride: null };
+  const full = { nearbyMs: 0, ...deps, constantOverride: null };
   return { resolution: resolveServerActiveEvent(Date.now(), full), isNewYear: isServerActiveEvent("new_year", Date.now(), full) };
 }
 
@@ -74,5 +77,13 @@ describe("New Year resolution (MFW-127)", () => {
     const deps = { env: PROD, flags: FLAG_ON };
     expect(at("2027-01-05T23:59:59+07:00", deps).resolution).toEqual({ kind: "active", eventId: "new_year", source: "date" });
     expect(at("2027-01-06T00:00:00+07:00", deps).resolution.kind).toBe("none");
+  });
+
+  it("NY7 with the nearby default (MFW-159) the gaps open the nearest enabled festival", () => {
+    const nearby = { nearbyMs: DEFAULT_EVENT_NEARBY_MS };
+    // Hand-over noon: Christmas ended 12 h ago, New Year starts in 12 h; the tie goes to the upcoming one where enabled.
+    expect(at(HANDOVER, { env: PREVIEW, ...nearby }).resolution).toEqual({ kind: "active", eventId: "new_year", source: "nearby" });
+    expect(at(HANDOVER, { env: PROD, ...nearby }).resolution).toEqual({ kind: "active", eventId: "christmas", source: "nearby" });
+    expect(at(NY_START, { env: PROD, ...nearby }).isNewYear).toBe(false);
   });
 });

@@ -25,11 +25,12 @@ describe("isServerWritableEvent (MFW-156)", () => {
     }
   });
 
-  it("WG2 production keeps only the server's active event (env override and chooser ignored)", () => {
-    const prod = { ...LOY_CONSTANT, env: { VERCEL_ENV: "production", [ENV]: "christmas" } };
+  it("WG2 production accepts every event its chooser offers (MFW-159); the env override and new_year stay out", () => {
+    const prod = { ...LOY_CONSTANT, env: { VERCEL_ENV: "production", [ENV]: "new_year" } };
     expect(isServerWritableEvent("loy_krathong", DEC10, prod)).toBe(true);
-    expect(isServerWritableEvent("christmas", DEC10, prod)).toBe(false);
+    expect(isServerWritableEvent("christmas", DEC10, prod)).toBe(true);
     expect(isServerWritableEvent("new_year", DEC10, prod)).toBe(false);
+    expect(isServerWritableEvent("halloween", DEC10, prod)).toBe(false);
   });
 
   it("WG3 disabled events stay closed on preview", () => {
@@ -45,7 +46,9 @@ describe("isServerWritableEvent (MFW-156)", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv(ENV, "");
     expect(isServerWritableEvent("christmas", DEC10)).toBe(true);
+    expect(isServerWritableEvent("new_year", DEC10)).toBe(true);
     vi.stubEnv("VERCEL_ENV", "production");
-    expect(isServerWritableEvent("christmas", DEC10)).toBe(false);
+    expect(isServerWritableEvent("christmas", DEC10)).toBe(true);
+    expect(isServerWritableEvent("new_year", DEC10)).toBe(false);
   });
 });

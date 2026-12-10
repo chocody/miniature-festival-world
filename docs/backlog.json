@@ -1907,6 +1907,24 @@
           "blockedBy": [
             "16.19"
           ]
+        },
+        {
+          "id": "16.43",
+          "summary": "Production festival chooser, defaulting to the festival nearest today within a month",
+          "goal": "Owner (2026-12-10): \"deploy prod ไปเลยแล้ว setting เลือกเทศกาลได้แต่จะแสดง default เป็น event ที่ใกล้เคียงช่วงนั้นที่สุดใน 1 เดือน\".",
+          "ac": [
+            "Production renders the festival chooser too; it lists the events enabled for that deployment (feature flags resolved for production) and a pick reloads /?event=<id>",
+            "With no pick, the page opens the enabled festival whose date window is nearest to now when that distance is at most one month (inside a window = 0; a tie prefers the upcoming one); with none within a month it keeps the existing no-festival screen; the code-constant override no longer forces Loy Krathong",
+            "POST /api/creations accepts every event the chooser offers on that deployment, so a pick can be saved on production",
+            "The env override stays non-production only; unit tests cover the nearest-within-a-month default, production chooser and write gate"
+          ],
+          "labels": [
+            "christmas",
+            "owner-review"
+          ],
+          "blockedBy": [
+            "16.40"
+          ]
         }
       ]
     },

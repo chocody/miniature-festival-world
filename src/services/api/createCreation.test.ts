@@ -152,11 +152,11 @@ describe("AC1: request shape", () => {
 
   it("closes the event", async () => {
     const closed = { error: "event_closed" };
-    // Production: only the server's active event (Loy Krathong by the code constant) is writable (MFW-156).
+    // Production writes only what its chooser offers (MFW-156, MFW-159): New Year is non-production, so it is closed.
     const a = await setup({ isEventActive: (id, t) => isServerWritableEvent(id, t, { env: { VERCEL_ENV: "production" } }) });
-    const christmas = await a.post(makeCreateBody({ eventId: "christmas" }));
-    expect(christmas.status).toBe(409);
-    expect(await christmas.json()).toEqual(closed);
+    const newYear = await a.post(makeCreateBody({ eventId: "new_year" }));
+    expect(newYear.status).toBe(409);
+    expect(await newYear.json()).toEqual(closed);
     const expiry = computeCreationExpiresAt("loy_krathong")!.getTime();
     const b = await setup({}, expiry);
     expect((await b.post(makeCreateBody())).status).toBe(409);

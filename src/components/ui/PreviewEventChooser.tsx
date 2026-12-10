@@ -14,8 +14,8 @@ export const PREVIEW_EVENT_CHOOSER_CLASSES: Readonly<{ root: string; summary: st
 });
 
 /**
- * Owner-only DRAFT festival chooser for preview/staging (MFW-155). A Server Component with zero client JS:
- * a GET form reloads `/?event=<id>` so the server re-resolves. Never rendered on production.
+ * The festival chooser (MFW-155; on production too since MFW-159). A Server Component with zero client JS:
+ * a GET form reloads `/?event=<id>` so the server re-resolves.
  */
 export function PreviewEventChooser({ chooser }: PreviewEventChooserProps) {
   if (chooser.options.length === 0) return null;

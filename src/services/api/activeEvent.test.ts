@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ACTIVE_EVENT_OVERRIDE_ENV } from "@/config/activeEvent.config";
+import { ACTIVE_EVENT_OVERRIDE, ACTIVE_EVENT_OVERRIDE_ENV, DEFAULT_EVENT_NEARBY_MS } from "@/config/activeEvent.config";
 import { findNearestWindow } from "@/core/events";
 import {
   isServerActiveEvent,
@@ -11,6 +11,7 @@ import {
 } from "./activeEvent";
 
 const DEC1 = Date.parse("2026-12-01T12:00:00+07:00");
+const DEC10 = Date.parse("2026-12-10T12:00:00+07:00");
 const XMAS = Date.parse("2026-12-22T12:00:00+07:00");
 const XMAS_START = Date.parse("2026-12-20T00:00:00+07:00");
 const XMAS_END = Date.parse("2026-12-27T00:00:00+07:00");
@@ -36,7 +37,7 @@ describe("server active event resolver", () => {
       for (const t of [DEC1, XMAS]) {
         expect(resolveServerActiveEvent(t, { env, constantOverride: "loy_krathong" })).toEqual(LOY);
       }
-      const none = resolveServerActiveEvent(DEC1, { env, constantOverride: null });
+      const none = resolveServerActiveEvent(DEC1, { env, constantOverride: null, nearbyMs: 0 });
       expect(none).toEqual({ kind: "none", nearest: findNearestWindow(DEC1) });
     }
   });
@@ -49,7 +50,7 @@ describe("server active event resolver", () => {
     }
   });
 
-  it("AE4 the date when neither override is set", () => {
+  it("AE4 the date when neither override is set (strict window rule, nearbyMs 0)", () => {
     const envs = [{}, { [ENV]: "" }, { [ENV]: "   " }];
     const cases = [
       ...envs.map((env) => ({ env })),
@@ -57,7 +58,7 @@ describe("server active event resolver", () => {
       { env: { VERCEL_ENV: "production" } },
     ];
     for (const { env } of cases) {
-      const deps = { env, constantOverride: null };
+      const deps = { env, constantOverride: null, nearbyMs: 0 };
       expect(resolveServerActiveEvent(XMAS, deps)).toEqual({ kind: "active", eventId: "christmas", source: "date" });
       const before = resolveServerActiveEvent(XMAS_START - 1, deps);
       expect(before.kind).toBe("none");
@@ -94,9 +95,49 @@ describe("server active event resolver", () => {
     expect(resolveServerActiveEvent(DEC1, deps)).toEqual(LOY);
   });
 
-  it("AE8 defaults: the shipped constant forces Loy Krathong", () => {
+  it("AE8 defaults (MFW-159): no constant override; the date, then the nearest festival within 30 days", () => {
     vi.stubEnv(ENV, "");
-    expect(resolveServerActiveEvent(XMAS)).toEqual(LOY);
+    expect(ACTIVE_EVENT_OVERRIDE).toBeNull();
+    expect(DEFAULT_EVENT_NEARBY_MS).toBe(30 * 24 * 60 * 60 * 1000);
+    expect(resolveServerActiveEvent(XMAS)).toEqual({ kind: "active", eventId: "christmas", source: "date" });
+    expect(resolveServerActiveEvent(DEC10)).toEqual({ kind: "active", eventId: "christmas", source: "nearby" });
+  });
+
+  it("AE15 the nearest enabled festival within a month opens by default (MFW-159)", () => {
+    for (const vercel of ["production", "preview", undefined]) {
+      const deps = { env: { VERCEL_ENV: vercel }, constantOverride: null };
+      // 1 Dec: Loy Krathong ended 25 Nov 00:00 (6 days ago) beats Christmas (19 days ahead).
+      expect(resolveServerActiveEvent(DEC1, deps)).toEqual({ kind: "active", eventId: "loy_krathong", source: "nearby" });
+      // 10 Dec: Christmas (about 9.5 days ahead) beats Loy Krathong (15.5 days ago).
+      expect(resolveServerActiveEvent(DEC10, deps)).toEqual({ kind: "active", eventId: "christmas", source: "nearby" });
+      // The bound is inclusive: a window exactly nearbyMs away opens, one ms farther does not.
+      const gap = XMAS_START - DEC10;
+      expect(resolveServerActiveEvent(DEC10, { ...deps, nearbyMs: gap })).toMatchObject({ eventId: "christmas" });
+      expect(resolveServerActiveEvent(DEC10, { ...deps, nearbyMs: gap - 1 }).kind).toBe("none");
+      expect(isServerActiveEvent("loy_krathong", DEC1, deps)).toBe(true);
+    }
+    // Far from every enabled window: the no-festival screen, as before.
+    const far = Date.parse("2026-08-01T12:00:00+07:00");
+    expect(resolveServerActiveEvent(far, { env: { VERCEL_ENV: "production" }, constantOverride: null })).toEqual({
+      kind: "none",
+      nearest: findNearestWindow(far),
+    });
+    // A tie prefers the upcoming window: 20 days after one window ends and 20 days before the next starts.
+    const loyEnd = Date.parse("2026-11-25T00:00:00+07:00");
+    const mid = loyEnd + (XMAS_START - loyEnd) / 2;
+    expect(resolveServerActiveEvent(mid, { env: {}, constantOverride: null })).toMatchObject({ eventId: "christmas" });
+    // Production never opens a "non_production" event (New Year) through the nearby rule; a preview does.
+    const dec31 = Date.parse("2026-12-31T12:00:00+07:00");
+    expect(resolveServerActiveEvent(dec31, { env: { VERCEL_ENV: "production" }, constantOverride: null })).toEqual({
+      kind: "active",
+      eventId: "christmas",
+      source: "nearby",
+    });
+    expect(resolveServerActiveEvent(dec31, { env: { VERCEL_ENV: "preview" }, constantOverride: null })).toEqual({
+      kind: "active",
+      eventId: "new_year",
+      source: "date",
+    });
   });
 
   it("AE13 new_year override: non-production opens it, production ignores the env", () => {
@@ -124,25 +165,18 @@ const current = (r: { chooser: { options: readonly { current: boolean }[] } | nu
   r.chooser!.options.map((o) => o.current);
 
 describe("page active event resolver (MFW-155)", () => {
-  it("AE9 production ignores the query", async () => {
+  it("AE9 production honours the query and renders the chooser (MFW-159); the env stays ignored", async () => {
     for (const vercel of ["production", " production "]) {
       const env = { VERCEL_ENV: vercel, [ENV]: "christmas" };
-      const then = vi.fn();
-      const spy = { then } as unknown as Promise<PageSearchParams>;
-      expect(await resolvePageActiveEvent(DEC1, spy, { env, constantOverride: "loy_krathong" })).toEqual({
-        resolution: LOY,
-        chooser: null,
-      });
-      expect(then).not.toHaveBeenCalled();
-      expect(await resolvePageActiveEvent(XMAS, spy, { env, constantOverride: null })).toEqual({
-        resolution: { kind: "active", eventId: "christmas", source: "date" },
-        chooser: null,
-      });
-      expect(await resolvePageActiveEvent(DEC1, spy, { env, constantOverride: null })).toEqual({
-        resolution: { kind: "none", nearest: findNearestWindow(DEC1) },
-        chooser: null,
-      });
-      expect(then).not.toHaveBeenCalled();
+      const pick = await resolvePageActiveEvent(DEC1, q({ event: "christmas" }), { env, constantOverride: null });
+      expect(pick.resolution).toEqual(CHRISTMAS_OVERRIDE);
+      expect(ids(pick)).toEqual(["loy_krathong", "christmas"]);
+      expect(current(pick)).toEqual([false, true]);
+      const none = await resolvePageActiveEvent(DEC1, q({}), { env, constantOverride: null });
+      expect(none.resolution).toEqual({ kind: "active", eventId: "loy_krathong", source: "nearby" });
+      expect(current(none)).toEqual([true, false]);
+      const xmas = await resolvePageActiveEvent(XMAS, q({}), { env, constantOverride: null });
+      expect(xmas.resolution).toEqual({ kind: "active", eventId: "christmas", source: "date" });
     }
   });
 
@@ -191,17 +225,16 @@ describe("page active event resolver (MFW-155)", () => {
     }
   });
 
-  it("AE14 the chooser lists new_year on a preview; production stays closed", async () => {
+  it("AE14 the chooser lists new_year on a preview; production neither lists nor opens it", async () => {
     const deps = { env: { VERCEL_ENV: "preview" }, constantOverride: "loy_krathong" as const };
     const r = await resolvePageActiveEvent(DEC1, q({ event: "new_year" }), deps);
     expect(r.resolution).toEqual({ kind: "active", eventId: "new_year", source: "override" });
     expect(ids(r)).toEqual(["loy_krathong", "christmas", "new_year"]);
     expect(current(r)).toEqual([false, false, true]);
 
-    const then = vi.fn();
-    const spy = { then } as unknown as Promise<PageSearchParams>;
-    const prod = await resolvePageActiveEvent(DEC1, spy, { env: { VERCEL_ENV: "production" }, constantOverride: "loy_krathong" });
-    expect(prod).toEqual({ resolution: LOY, chooser: null });
-    expect(then).not.toHaveBeenCalled();
+    const prod = await resolvePageActiveEvent(DEC1, q({ event: "new_year" }), { env: { VERCEL_ENV: "production" }, constantOverride: null });
+    expect(prod.resolution).toEqual({ kind: "none", nearest: findNearestWindow(DEC1) });
+    expect(ids(prod)).toEqual(["loy_krathong", "christmas"]);
+    expect(current(prod)).toEqual([false, false]);
   });
 });

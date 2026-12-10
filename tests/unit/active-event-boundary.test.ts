@@ -6,6 +6,7 @@ import { ACTIVE_EVENT_OVERRIDE, ACTIVE_EVENT_OVERRIDE_ENV } from "../../src/conf
 import { PREVIEW_EVENT_QUERY_PARAM } from "../../src/config/previewEventChooser.config";
 import { resolvePageActiveEvent, resolveServerActiveEvent } from "../../src/services/api/activeEvent";
 import { E2E_EVENT_ID } from "../e2e/fixtures/zoneFixtures";
+import { E2E_EVENT_PROJECTS } from "../../playwright.config";
 
 const STATIC_IMPORT = /(?:^|[\n;])\s*(import|export)\s+([^;"']*?)\s*from\s*["']([^"']+)["']/g;
 const SIDE_EFFECT_IMPORT = /(?:^|[\n;])\s*import\s*["']([^"']+)["']/g;
@@ -101,8 +102,14 @@ describe("active event boundary", () => {
     const t = Date.parse("2026-12-01T12:00:00+07:00");
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv(ACTIVE_EVENT_OVERRIDE_ENV, "christmas");
-    expect(resolveServerActiveEvent(t)).toEqual({ kind: "active", eventId: ACTIVE_EVENT_OVERRIDE, source: "override" });
-    expect(resolveServerActiveEvent(t, { constantOverride: null }).kind).toBe("none");
+    // MFW-159: no constant; 1 Dec is nearest Loy Krathong (ended 25 Nov), whatever the env says.
+    expect(resolveServerActiveEvent(t)).toEqual({ kind: "active", eventId: "loy_krathong", source: "nearby" });
+    expect(resolveServerActiveEvent(t, { constantOverride: "loy_krathong" })).toEqual({
+      kind: "active",
+      eventId: "loy_krathong",
+      source: "override",
+    });
+    expect(resolveServerActiveEvent(t, { nearbyMs: 0 }).kind).toBe("none");
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(resolveServerActiveEvent(t)).toMatchObject({ kind: "active", eventId: "christmas" });
   });
@@ -144,18 +151,18 @@ describe("active event boundary", () => {
     for (const f of files) for (const word of banned) expect(read(f), `${f} contains ${word}`).not.toContain(word);
   });
 
-  it("e2e active event matches the override", () => {
-    expect(E2E_EVENT_ID).toBe(ACTIVE_EVENT_OVERRIDE);
+  it("e2e active event: no code constant; the Loy suite pins it through the env (MFW-159)", () => {
+    expect(ACTIVE_EVENT_OVERRIDE).toBeNull();
+    expect(E2E_EVENT_PROJECTS[0].eventId).toBe(E2E_EVENT_ID);
   });
 
-  it("AEB1 production ignores the query and renders no chooser", async () => {
+  it("AEB1 production honours the query and renders the chooser (MFW-159)", async () => {
     const t = Date.parse("2026-12-01T12:00:00+07:00");
     vi.stubEnv("VERCEL_ENV", "production");
-    vi.stubEnv(ACTIVE_EVENT_OVERRIDE_ENV, "christmas");
-    expect(await resolvePageActiveEvent(t, Promise.resolve({ event: "christmas" }))).toEqual({
-      resolution: { kind: "active", eventId: ACTIVE_EVENT_OVERRIDE, source: "override" },
-      chooser: null,
-    });
+    vi.stubEnv(ACTIVE_EVENT_OVERRIDE_ENV, "new_year");
+    const r = await resolvePageActiveEvent(t, Promise.resolve({ event: "christmas" }));
+    expect(r.resolution).toEqual({ kind: "active", eventId: "christmas", source: "override" });
+    expect(r.chooser.options.map((o) => o.eventId)).toEqual(["loy_krathong", "christmas"]);
   });
 
   it("AEB2 preview honours the query", async () => {
