@@ -32,9 +32,9 @@ describe("new year village budget (MFW-136)", () => {
   });
 
   it("NVB2 the pinned measurement and the frozen budget", () => {
-    expect(villageSummary("HIGH")).toEqual({ drawCalls: 10, triangles: 7348 });
-    expect(villageSummary("MEDIUM")).toEqual({ drawCalls: 10, triangles: 7228 });
-    expect(villageSummary("LOW")).toEqual({ drawCalls: 7, triangles: 4194 });
+    expect(villageSummary("HIGH")).toEqual({ drawCalls: 10, triangles: 7296 }); // MFW-165: one lamp fewer
+    expect(villageSummary("MEDIUM")).toEqual({ drawCalls: 10, triangles: 7176 });
+    expect(villageSummary("LOW")).toEqual({ drawCalls: 7, triangles: 4142 });
     expect(NEW_YEAR_VILLAGE_RENDER_BUDGETS).toEqual({
       HIGH: { maxDrawCalls: 10, maxTriangles: 7_400 },
       MEDIUM: { maxDrawCalls: 10, maxTriangles: 7_300 },
@@ -64,8 +64,8 @@ describe("new year village budget (MFW-136)", () => {
     expect(count(N.houseWindows)).toBe(30);
     expect(count(N.pineTrunks)).toBe(5);
     expect(count(N.pineClumps)).toBe(15);
-    expect(count(N.lampPosts)).toBe(8);
-    expect(count(N.lampHeads)).toBe(8);
+    expect(count(N.lampPosts)).toBe(7);
+    expect(count(N.lampHeads)).toBe(7);
     expect(count(N.villagerBodies)).toBe(villagers[0]);
     expect(count(N.villagerHeads)).toBe(villagers[0]);
     expect(count(N.villagerHats)).toBe(villagers[1]);

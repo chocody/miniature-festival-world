@@ -11,7 +11,7 @@ import {
   NEW_YEAR_SCULPTURE_TEXT_HEIGHT,
   NEW_YEAR_SHELL_VIEW,
   NEW_YEAR_SKY_BACKDROP,
-  sculptureSkyPoint,
+  sculptureSignPoint,
 } from "@/config/events/newYear.scene.config";
 import { NEW_YEAR_SKY, NEW_YEAR_SKY_CAMERA_ELEVATION_DEG, SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
@@ -21,6 +21,7 @@ import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
 import { INTERACTION_MODES } from "@/core/interaction";
 import { segmentTextWidth } from "@/core/world/segmentDigits";
 import { skyBackdropLayout } from "@/core/world/skyBackdrop";
+import { skyZoneRect } from "@/core/world/constellationSky";
 import {
   applyNewYearCameraPose,
   applyNewYearSkyPose,
@@ -133,16 +134,17 @@ describe("newYearCamera (MFW-135)", () => {
     }
   });
 
-  /** MFW-163: the eight corners of the "2027" hung in the sky. */
-  const skySculptureCorners = (): Vec3[] => {
+  /** MFW-165: the eight corners of the "2027" sign with its plinth. */
+  const signCorners = (): Vec3[] => {
     const s = NEW_YEAR_SCULPTURE;
-    const half = segmentTextWidth(s.text, s) / 2;
-    const bottom = NEW_YEAR_PLAZA.groundY + s.plinth.height;
+    const halfW = segmentTextWidth(s.text, s) / 2 + s.plinth.margin;
+    const halfD = Math.max(s.plinth.depth, s.depth) / 2;
+    const g = NEW_YEAR_PLAZA.groundY;
     const out: Vec3[] = [];
-    for (const x of [-half, half]) {
-      for (const y of [bottom, bottom + NEW_YEAR_SCULPTURE_TEXT_HEIGHT]) {
-        for (const z of [-s.depth / 2, s.depth / 2]) {
-          const w = sculptureSkyPoint({ x, y, z });
+    for (const x of [-halfW, halfW]) {
+      for (const y of [g, g + s.plinth.height + NEW_YEAR_SCULPTURE_TEXT_HEIGHT]) {
+        for (const z of [-halfD, halfD]) {
+          const w = sculptureSignPoint({ x, y, z });
           out.push([w.x, w.y, w.z]);
         }
       }
@@ -150,21 +152,18 @@ describe("newYearCamera (MFW-135)", () => {
     return out;
   };
 
-  it("NCAM4 at SHELL the sky sculpture (MFW-163) shows above the horizon, inside the frame width, behind the newest zone", () => {
-    const corners = skySculptureCorners();
-    const l = layoutOf(1);
-    // The visible horizon: where the plaza ground meets the gradient (the ground behind it is hidden).
-    const horizon = dot([0, NEW_YEAR_PLAZA.groundY, l.gradientZ], UP);
-    const bottomOnScreen = Math.min(...corners.map((c) => dot(c, UP)));
-    expect(bottomOnScreen).toBeGreaterThan(horizon);
-    for (const c of corners) expect(Math.abs(c[0])).toBeLessThan(NEW_YEAR_SHELL_VIEW.frameViewSize.width / 2);
-    for (const c of corners) {
-      expect(c[2]).toBeLessThan(SKY_PLANE_Z - NEW_YEAR_SKY_BACKDROP.starDepthOffset); // behind the wish and background stars
-      expect(c[2]).toBeGreaterThan(l.gradientZ); // in front of the gradient
+  it("NCAM4 at SHELL the 2027 sign (MFW-165) sits below the newest zone on screen and inside the frame width", () => {
+    const corners = signCorners();
+    const signTop = Math.max(...corners.map((c) => dot(c, UP)));
+    for (const n of ZONE_COUNTS) {
+      const rect = skyZoneRect(NEW_YEAR_SKY, n, n);
+      const zoneBottom = dot([rect.origin.x, rect.origin.y, rect.origin.z], UP);
+      expect(zoneBottom - signTop, `N${n}`).toBeGreaterThan(0);
     }
+    for (const c of corners) expect(Math.abs(c[0])).toBeLessThan(NEW_YEAR_SHELL_VIEW.frameViewSize.width / 2);
   });
 
-  it("NCAM5 the ground, the N 300 gradient and the sky sculpture lie between the camera planes", () => {
+  it("NCAM5 the ground, the N 300 gradient and the 2027 sign lie between the camera planes", () => {
     const r = NEW_YEAR_PLAZA.groundRadius;
     const g = NEW_YEAR_PLAZA.groundY;
     const l = layoutOf(300);
@@ -174,7 +173,7 @@ describe("newYearCamera (MFW-135)", () => {
       [0, g, r],
       [0, g, -r],
       ...[l.left, l.right].flatMap((x) => [l.bottomY, l.topY].map((y): Vec3 => [x, y, l.gradientZ])),
-      ...skySculptureCorners(),
+      ...signCorners(),
     ];
     for (const pose of POSES) {
       for (const p of points) {

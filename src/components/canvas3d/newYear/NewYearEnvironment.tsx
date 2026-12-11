@@ -25,8 +25,8 @@ export interface NewYearEnvironmentProps {
 }
 
 /**
- * MFW-135: the static New Year shell — plaza, clay "2027" (in the sky since MFW-163, no plinth), sky gradient and background stars
- * (5 primitives, 5 draw calls). No useFrame, no pool: nothing animates, so reduced motion needs no branch. One asset set per tier, disposed on a tier
+ * MFW-135: the static New Year shell — plaza, clay "2027" on its plinth (a village sign since MFW-165), sky gradient and background
+ * stars (6 primitives, 6 draw calls). No useFrame, no pool: nothing animates, so reduced motion needs no branch. One asset set per tier, disposed on a tier
  * change and on unmount; a sky layout change only rewrites the gradient and the star matrices.
  * MFW-143: the background stars and the children sit in one rise group (the sky springs up when a zone is added); the gradient, the plaza and the "2027" stay put.
  */
@@ -63,6 +63,7 @@ export function NewYearEnvironment({ tier, shadows, layout, sculptureRef, riseGr
       </group>
       <primitive object={assets.ground} />
       <primitive object={assets.ringPath} />
+      <primitive object={assets.plinth} />
       <primitive object={assets.sculpture} />
     </>
   );

@@ -9,12 +9,13 @@ import { useCountdownNow } from "./useCountdownNow";
 import { useServerClock } from "./useServerClock";
 
 /**
- * Where the countdown floats (MFW-147, owner 2026-12-10: "ข้างบนท้องฟ้า"): in the sky band at the top, right of the HUD
- * column and the zone navigator (corner 2.75rem + navigator 4rem + gutters), and on md+ left of the side panel (w-96).
+ * Where the countdown floats. MFW-147 (owner 2026-12-10: "ข้างบนท้องฟ้า") put it in a small band at the top. MFW-165 (owner
+ * 2026-12-11: "บนฟ้าควรเป็นเลขนับถอยหลังก่อนจะถึงวัน บนฟ้า") makes it the sky's centrepiece where the 2027 hung: centred, below
+ * the HUD column and the zone navigator on phones (`max(28dvh, 11rem)`), and on md+ centred left of the side panel (w-96).
  * Never takes a touch. DRAFT layout (spec silent).
  */
 export const NEW_YEAR_COUNTDOWN_CLASS =
-  "pointer-events-none fixed top-[max(var(--spacing-gutter),env(safe-area-inset-top))] left-[calc(max(var(--spacing-gutter),env(safe-area-inset-left))+2.75rem+4rem+2*var(--spacing-gutter))] right-[max(var(--spacing-gutter),env(safe-area-inset-right))] md:right-[calc(max(var(--spacing-gutter),env(safe-area-inset-right))+24rem+var(--spacing-gutter))] flex flex-col items-center text-center text-sky-glow [text-shadow:0_0_12px_var(--color-sky-halo),0_1px_2px_rgb(0_0_0/0.45)]";
+  "pointer-events-none fixed top-[max(28dvh,11rem)] md:top-[18dvh] left-[max(var(--spacing-gutter),env(safe-area-inset-left))] right-[max(var(--spacing-gutter),env(safe-area-inset-right))] md:right-[calc(max(var(--spacing-gutter),env(safe-area-inset-right))+24rem+var(--spacing-gutter))] flex flex-col items-center text-center text-sky-glow [text-shadow:0_0_12px_var(--color-sky-halo),0_1px_2px_rgb(0_0_0/0.45)]";
 
 export interface NewYearCountdownProps {
   readonly copy: EventCountdownCopy;
@@ -55,12 +56,10 @@ export function NewYearCountdown({ copy, targetAtMs, timings, now, fetch }: NewY
       </p>
       {view === "chip" && (
         <div aria-hidden="true" data-countdown-part="chip" className="flex flex-col items-center">
-          <span className="text-body font-medium">{lines.lead}</span>
-          <span className="text-[2.25rem] leading-[2.5rem] font-semibold tabular-nums md:text-[3rem] md:leading-[3.25rem]">
-            {lines.time}
-          </span>
-          <span className="text-body font-medium">{lines.tail}</span>
-          <span className="text-caption opacity-80">{copy.thaiTimeNote}</span>
+          <span className="text-[1.5rem] leading-[2rem] font-semibold md:text-[2rem] md:leading-[2.5rem]">{lines.lead}</span>
+          <span className="text-[3.5rem] leading-[4rem] font-bold tabular-nums md:text-[6rem] md:leading-[6.5rem]">{lines.time}</span>
+          <span className="text-title font-semibold md:text-[1.5rem] md:leading-[2rem]">{lines.tail}</span>
+          <span className="text-body opacity-80">{copy.thaiTimeNote}</span>
         </div>
       )}
       {view === "numerals" && (
@@ -69,7 +68,7 @@ export function NewYearCountdown({ copy, targetAtMs, timings, now, fetch }: NewY
             // Keyed by the second, so the pulse restarts on every tick.
             key={reducedMotion ? "still" : state.parts.totalSeconds}
             data-countdown-pulse={reducedMotion ? "off" : "on"}
-            className="text-[5rem] leading-[5.5rem] font-bold tabular-nums text-sky-gold md:text-[7rem] md:leading-[7.5rem]"
+            className="text-[7rem] leading-[7.5rem] font-bold tabular-nums text-sky-gold md:text-[10rem] md:leading-[10.5rem]"
             style={reducedMotion ? undefined : { animation: `countdown-pulse ${COUNTDOWN_HUD.pulseMs}ms ease-out` }}
           >
             {state.parts.totalSeconds}
@@ -81,7 +80,7 @@ export function NewYearCountdown({ copy, targetAtMs, timings, now, fetch }: NewY
         <p
           aria-hidden="true"
           data-countdown-part="banner"
-          className="text-[1.75rem] leading-[2.25rem] font-bold text-balance text-sky-gold md:text-[2.5rem] md:leading-[3rem]"
+          className="text-[2.5rem] leading-[3rem] font-bold text-balance text-sky-gold md:text-[4rem] md:leading-[4.5rem]"
         >
           {copy.greeting}
         </p>

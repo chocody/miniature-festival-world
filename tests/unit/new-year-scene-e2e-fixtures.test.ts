@@ -28,7 +28,7 @@ describe("new year scene e2e fixtures (MFW-135)", () => {
         NEW_YEAR_VILLAGE_RENDER_BUDGETS.LOW.maxDrawCalls +
         NEW_YEAR_PLAZA_FX_RENDER_BUDGETS.LOW.idleDrawCalls,
     );
-    expect(E2E_NEW_YEAR_LOW_MAX_DRAW_CALLS).toBe(13);
+    expect(E2E_NEW_YEAR_LOW_MAX_DRAW_CALLS).toBe(14);
     expect(E2E_NEW_YEAR_SCENE_BACKGROUND_RGB).toBe(hexToRgb(NEW_YEAR_LIGHT_PRESETS[NEW_YEAR_LIGHT_PRESET].background));
   });
 

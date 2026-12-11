@@ -20,7 +20,7 @@ const ASSETS: Readonly<Record<RenderTier, NewYearEnvironmentAssets>> = {
   LOW: createNewYearEnvironmentAssets("LOW"),
 };
 const layoutOf = (n: number, focus: number) => skyBackdropLayout(NEW_YEAR_SKY, NEW_YEAR_SKY_BACKDROP, n, focus, ZONE_STREAM_LOAD_RADIUS);
-const drawables = (a: NewYearEnvironmentAssets) => [a.ground, a.ringPath, a.sculpture, a.skyGradient, a.backgroundStars];
+const drawables = (a: NewYearEnvironmentAssets) => [a.ground, a.ringPath, a.plinth, a.sculpture, a.skyGradient, a.backgroundStars];
 const instances = (o: Mesh) => (o instanceof InstancedMesh ? o.count : 1);
 
 /** Main pass after applying the window: draw calls (objects with instances) and triangles × instances. */
@@ -53,25 +53,25 @@ describe("New Year environment budget (MFW-135)", () => {
   });
 
   it("NEB2 the pinned worst case (the full 5-zone window)", () => {
-    expect(worst("HIGH")).toEqual({ drawCalls: 5, triangles: 7288 });
-    expect(worst("MEDIUM")).toEqual({ drawCalls: 5, triangles: 6808 });
-    expect(worst("LOW")).toEqual({ drawCalls: 5, triangles: 2680 });
+    expect(worst("HIGH")).toEqual({ drawCalls: 6, triangles: 7588 });
+    expect(worst("MEDIUM")).toEqual({ drawCalls: 6, triangles: 7108 });
+    expect(worst("LOW")).toEqual({ drawCalls: 6, triangles: 2788 });
   });
 
-  it("NEB3 one asset set, 5 draw calls for any zone count and focus; stars stay within capacity", () => {
+  it("NEB3 one asset set, 6 draw calls for any zone count and focus; stars stay within capacity", () => {
     for (const tier of QUALITY_TIERS) {
       const a = ASSETS[tier];
       for (const n of [1, 2, 3, 12, 50, 300]) {
         for (const focus of [1, Math.ceil(n / 2), n]) {
           applyNewYearSkyBackdrop(a, layoutOf(n, focus), tier);
           const tag = `${tier} N${n} focus ${focus}`;
-          expect(drawables(a).filter((o) => instances(o) > 0), tag).toHaveLength(5);
+          expect(drawables(a).filter((o) => instances(o) > 0), tag).toHaveLength(6);
           expect(summary(tier, n, focus).drawCalls, tag).toBe(newYearEnvironmentDrawCalls());
           expect(a.backgroundStars.count, tag).toBeLessThanOrEqual(a.starCapacity);
         }
       }
     }
-    expect(newYearEnvironmentDrawCalls()).toBe(5);
+    expect(newYearEnvironmentDrawCalls()).toBe(6);
   });
 
   it("NEB4 triangles per part", () => {
@@ -80,6 +80,7 @@ describe("New Year environment budget (MFW-135)", () => {
       const rounded = tier === "LOW" ? 108 : 300;
       expect(countTriangles(a.ground.geometry), tier).toBe(48);
       expect(countTriangles(a.ringPath.geometry), tier).toBe(96);
+      expect(countTriangles(a.plinth.geometry), tier).toBe(rounded);
       expect(countTriangles(a.sculpture.geometry), tier).toBe(rounded);
       expect(countTriangles(a.skyGradient.geometry), tier).toBe(4);
       expect(countTriangles(a.backgroundStars.geometry), tier).toBe(8);
