@@ -14,3 +14,6 @@ export const E2E_SCENE_FIREWORKS_NAME = "scene-fireworks";
 export const E2E_SCENE_CONFETTI_NAME = "scene-confetti";
 /** = NEW_YEAR_LAUNCHPADS.anglesDeg.length */
 export const E2E_NEW_YEAR_LAUNCHPAD_COUNT = 4;
+
+/** = SKY_PLANE_Z: the New Year ground takes a tap only in front of the sky plane (MFW-166). */
+export const E2E_NEW_YEAR_SKY_PLANE_Z = -4;

@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CHRISTMAS_E2E_EFFECT_NAMES, CHRISTMAS_E2E_VILLAGE_GIMMICKS } from "./fixtures/christmasVillageTapFixtures";
-import { E2E_NEW_YEAR_PLAZA_FX_NAMES } from "./fixtures/newYearPlazaFxFixtures";
+import { E2E_NEW_YEAR_PLAZA_FX_NAMES, E2E_NEW_YEAR_SKY_PLANE_Z } from "./fixtures/newYearPlazaFxFixtures";
 import { locateVillageTargetsIn, type VillageTargets } from "./helpers/christmasVillageTaps";
 import { openNewYearPlaza } from "./helpers/newYearScene";
 import { sceneObjectVisible } from "./helpers/sceneProbe";
@@ -14,6 +14,7 @@ const NEW_YEAR_VILLAGE = {
   canvasSelector: `${SCENE} canvas`,
   groundName: E2E_NEW_YEAR_PLAZA_FX_NAMES.groundTap,
   deferPrefixes: [E2E_NEW_YEAR_PLAZA_FX_NAMES.launchpadTapPrefix, E2E_NEW_YEAR_PLAZA_FX_NAMES.sculptureTap],
+  groundMinZ: E2E_NEW_YEAR_SKY_PLANE_Z,
 } as const;
 
 type Kind = keyof VillageTargets;

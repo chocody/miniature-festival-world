@@ -7,6 +7,7 @@ import {
   NEW_YEAR_SCULPTURE_GLOW_INDEX,
   NEW_YEAR_SCULPTURE_GLOW_LOOK,
 } from "@/config/events/newYear.fx.config";
+import { SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
 import { FIREWORK_MIN_LAUNCH_INTERVAL_MS } from "@/config/gimmicks.config";
 import { DRAG_START_DISTANCE_PX } from "@/config/interaction.config";
 import { CONFETTI_PIECES_PER_BURST, EFFECT_POOL_CAPS, QUALITY_TIERS, type RenderTier } from "@/config/performance.config";
@@ -377,6 +378,11 @@ describe("NewYearPlazaFx village taps (MFW-166)", () => {
       act(() => onClick(behindPlazaFx));
       expect(behindPlazaFx.stopPropagation).not.toHaveBeenCalled();
     }
+    expect(handleRef.current!.pools.activeCount("firework")).toBe(0);
+    // Behind the sky plane the backdrop covers the disc: not a ground tap.
+    const behindSky = event({ point: new Vector3(0, 0, SKY_PLANE_Z - 0.01) });
+    act(() => onClick(behindSky));
+    expect(behindSky.stopPropagation).not.toHaveBeenCalled();
     expect(handleRef.current!.pools.activeCount("firework")).toBe(0);
     const tap = event({});
     act(() => onClick(tap));

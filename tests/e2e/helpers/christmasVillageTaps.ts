@@ -70,7 +70,7 @@ interface R3FState {
   pointer: { clone(): { set(x: number, y: number): void } };
   raycaster: {
     setFromCamera(ndc: unknown, camera: unknown): void;
-    intersectObjects(objects: unknown[], recursive: boolean): { distance: number; object: SceneObject }[];
+    intersectObjects(objects: unknown[], recursive: boolean): { distance: number; object: SceneObject; point?: { z: number } }[];
   };
   internal: { interaction: unknown[] };
 }
@@ -94,10 +94,16 @@ export async function locateVillageTargets(page: Page): Promise<VillageTargets> 
  */
 export async function locateVillageTargetsIn(
   page: Page,
-  scene: { readonly canvasSelector: string; readonly groundName: string; readonly deferPrefixes?: readonly string[] },
+  scene: {
+    readonly canvasSelector: string;
+    readonly groundName: string;
+    readonly deferPrefixes?: readonly string[];
+    /** The ground takes a tap only where its hit point's world z is at least this (the New Year sky plane); absent = anywhere. */
+    readonly groundMinZ?: number;
+  },
 ): Promise<VillageTargets> {
   return page.evaluate(
-    ({ prefixes, propPrefix, ornamentPrefix, deferPrefixes, groundName, grid, disc, canvasSelector }) => {
+    ({ prefixes, propPrefix, ornamentPrefix, deferPrefixes, groundName, groundMinZ, grid, disc, canvasSelector }) => {
       const defers = (name: string) => deferPrefixes.some((p) => name.startsWith(p));
       const none = { house: null, tree: null, lamp: null, ground: null };
       const probe = (window as unknown as ProbeWindow).__mfwProbe;
@@ -156,7 +162,8 @@ export async function locateVillageTargetsIn(
           if (!reachable(x, y)) continue;
           const hits = hitsAt(x, y);
           const clear = !hits.some((h) => h.object.name.startsWith(propPrefix) || defers(h.object.name));
-          if (hits[0]?.object.name === groundName && clear) ground = { x, y };
+          const inFront = groundMinZ === null || (hits[0]?.point?.z ?? Number.NEGATIVE_INFINITY) >= groundMinZ;
+          if (hits[0]?.object.name === groundName && clear && inFront) ground = { x, y };
         }
       }
       return { house: proxyPoint(prefixes.house), tree: proxyPoint(prefixes.tree), lamp: proxyPoint(prefixes.lamp), ground };
@@ -166,6 +173,7 @@ export async function locateVillageTargetsIn(
       propPrefix: CHRISTMAS_E2E_PROP_TAP_PREFIX,
       ornamentPrefix: CHRISTMAS_E2E_ORNAMENT_BATCH_PREFIX,
       deferPrefixes: scene.deferPrefixes ?? [],
+      groundMinZ: scene.groundMinZ ?? null,
       groundName: scene.groundName,
       grid: GROUND_GRID,
       disc: PROXY_DISC,

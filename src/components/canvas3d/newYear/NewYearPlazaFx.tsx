@@ -22,6 +22,7 @@ import {
 } from "@/config/events/newYear.fx.config";
 import { EVENT_WORLDS } from "@/config/events/eventWorld.config";
 import { NEW_YEAR_LIGHT_PRESET, NEW_YEAR_PLAZA } from "@/config/events/newYear.look.config";
+import { SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
 import type { SceneTargetKind } from "@/config/gimmicks.config";
 import { BLOB_SHADOW_TIER_GEOMETRY } from "@/config/look.config";
 import {
@@ -285,7 +286,8 @@ export function NewYearPlazaFx({
         ))}
       {enabled && <PropTapProxies targets={NEW_YEAR_VILLAGE_TAP_TARGETS} onPropTapped={tapVillage} defersTap={plazaFxDefers} />}
       {enabled && (
-        // MFW-166: the empty plaza ground. Any proxy along the ray (pad, sign, village prop) takes the tap first.
+        // MFW-166: the empty plaza ground. Any proxy along the ray (pad, sign, village prop) takes the tap first; behind the sky plane
+        // the sky backdrop covers the disc (that tap is the sky's, not the ground's).
         <mesh
           name={NEW_YEAR_PLAZA_FX_OBJECT_NAMES.groundTap}
           geometry={proxies.box}
@@ -294,7 +296,8 @@ export function NewYearPlazaFx({
           position={[0, NEW_YEAR_PLAZA.groundY - GROUND_TAP_THICKNESS / 2, 0]}
           scale={[2 * NEW_YEAR_PLAZA.groundRadius, GROUND_TAP_THICKNESS, 2 * NEW_YEAR_PLAZA.groundRadius]}
           onClick={(event: ThreeEvent<MouseEvent>) => {
-            if (!isTapClick(event) || hasAnyTapProxyHit(event.intersections) || plazaFxDefers(event)) return;
+            if (!isTapClick(event) || event.point.z < SKY_PLANE_Z) return;
+            if (hasAnyTapProxyHit(event.intersections) || plazaFxDefers(event)) return;
             event.stopPropagation();
             tapVillage("sky", 0, tapPointInParentSpace(event));
           }}
