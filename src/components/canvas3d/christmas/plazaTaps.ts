@@ -1,13 +1,9 @@
-import type { RefObject } from "react";
-import { InstancedMesh, Object3D } from "three";
-import type { SceneGimmickKind, SceneTargetKind } from "@/config/gimmicks.config";
+import { Object3D } from "three";
+import type { SceneTargetKind } from "@/config/gimmicks.config";
 import { ORNAMENT_DESIGN_IDS } from "@/config/ornamentDesigns.config";
-import type { ScenePartSpec } from "@/config/scene.config";
 import type { WorldXZ } from "@/core/coordinates";
-import type { FoliageInstance } from "@/core/world/foliageSwayShear";
 import { hasAnyTapProxyHit } from "../effects/riverHitPick";
 import { isTapClick, tapPointInParentSpace, type TapClickLike } from "../effects/tapPoint";
-import { writeFoliageSwayAndShake, type FoliageShakeInput, type FoliageSwayScratch } from "../foliageSway";
 import { christmasOrnamentBatchName } from "./christmasOrnamentBatches";
 
 /*
@@ -63,53 +59,5 @@ export function villageProxyDefers(event: { readonly distance?: unknown; readonl
   return false;
 }
 
-const LAST_GIMMICK_ATTR = "data-last-gimmick";
-const GIMMICK_COUNT_ATTR = "data-gimmick-count";
-
-/** Records a reaction on the scene section (e2e): last gimmick + count (absent → 1). Writes the DOM directly: no React re-render. */
-export function recordGimmickOn(el: HTMLElement | null, kind: SceneGimmickKind): void {
-  if (el === null) return;
-  const previous = Number(el.getAttribute(GIMMICK_COUNT_ATTR) ?? 0);
-  el.setAttribute(LAST_GIMMICK_ATTR, kind);
-  el.setAttribute(GIMMICK_COUNT_ATTR, String((Number.isFinite(previous) ? previous : 0) + 1));
-}
-
-/** One pine mesh the tap shake writes (clumps or snow caps). */
-export interface PineShakeTarget {
-  readonly mesh: RefObject<InstancedMesh | null>;
-  readonly instances: readonly FoliageInstance[];
-  readonly part: Pick<ScenePartSpec, "yOffset" | "yawOffsetRad">;
-  readonly shake: FoliageShakeInput;
-}
-
-export interface PineShakeState {
-  wasShaking: boolean;
-}
-
-/**
- * The pine tap shake (writeFoliageSwayAndShake with no sway). Idle and not shaking last frame → false, nothing written. Otherwise
- * writes every target (the frame after the last nudge writes the rest pose) and returns true while a pine still shakes.
- * Allocation-free.
- */
-export function writePineShake(
-  targets: readonly PineShakeTarget[],
-  nowMs: number,
-  reducedMotion: boolean,
-  state: PineShakeState,
-  scratch: FoliageSwayScratch,
-): boolean {
-  const first = targets[0];
-  const active = first !== undefined && first.shake.pool.activeCount > 0;
-  if (!active && !state.wasShaking) return false;
-  let nudged = false;
-  for (let i = 0; i < targets.length; i++) {
-    const t = targets[i];
-    const mesh = t.mesh.current;
-    if (!(mesh instanceof InstancedMesh)) continue;
-    t.shake.nowMs = nowMs;
-    t.shake.reducedMotion = reducedMotion;
-    nudged = writeFoliageSwayAndShake(mesh, t.instances, t.part, 0, null, t.shake, scratch) || nudged; // every target is written (no short-circuit)
-  }
-  state.wasShaking = nudged;
-  return nudged;
-}
+// MFW-166: the gimmick recorder and the pine shake moved to ../effects/villageTapEffects (the New Year village reuses them).
+export { recordGimmickOn, writePineShake, type PineShakeState, type PineShakeTarget } from "../effects/villageTapEffects";

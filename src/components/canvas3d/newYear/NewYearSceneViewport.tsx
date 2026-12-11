@@ -127,6 +127,8 @@ export function NewYearSceneViewport({
   // MFW-149: the plaza effects ride SkyCameraRig's frame (the canvas's one frame loop); the "2027" mesh for the glow.
   const sculptureRef = useRef<InstancedMesh | null>(null);
   const plazaFxTickRef = useRef<NewYearPlazaFxTick | null>(null);
+  /** MFW-166: the village pine clumps (NewYearVillage sets it; the plaza fx shake writes it). */
+  const pineClumpsRef = useRef<InstancedMesh | null>(null);
   // MFW-138: the wish-star twinkle rides the same frame; both ticks run every frame (no short-circuit).
   const starsTickRef = useRef<NewYearStarsTick | null>(null);
   // MFW-144: the Find My star mark runs last, so it beats the twinkle.
@@ -357,12 +359,13 @@ export function NewYearSceneViewport({
             sectionRef={sectionRef}
           />
         </NewYearEnvironment>
-        <NewYearVillage shadows={settings.shadows} />
+        <NewYearVillage shadows={settings.shadows} pineClumpsRef={pineClumpsRef} />
         <NewYearPlazaFx
           enabled={mode === "WORLD_EXPLORE"}
           tickRef={plazaFxTickRef}
           sectionRef={sectionRef}
           sculptureRef={sculptureRef}
+          pineClumpsRef={pineClumpsRef}
           shadows={settings.shadows}
         />
         {mode === "CUSTOMIZE" && <NewYearHeroStar design={heroDesign ?? STAR_DEFAULT_DESIGN} control={hero.control} />}

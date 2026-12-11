@@ -84,3 +84,6 @@ export const NEW_YEAR_CONFETTI_LOOK: ConfettiLook = Object.freeze({
 
 /** The confetti colours: the firework palette (DRAFT). */
 export const NEW_YEAR_CONFETTI_PALETTE = FIREWORK_LOOK.palette;
+
+/** MFW-166: the invisible ground disc whose empty-ground tap launches a firework (a flat box under the plaza). Technical. */
+export const NEW_YEAR_GROUND_TAP = Object.freeze({ thickness: 0.01 });

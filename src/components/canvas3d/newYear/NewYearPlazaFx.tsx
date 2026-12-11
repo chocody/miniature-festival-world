@@ -16,11 +16,14 @@ import type { InstancedMesh } from "three";
 import {
   NEW_YEAR_CONFETTI_LOOK,
   NEW_YEAR_CONFETTI_PALETTE,
+  NEW_YEAR_GROUND_TAP,
   NEW_YEAR_LAUNCHPAD_PART,
   NEW_YEAR_SCULPTURE_GLOW_LOOK,
 } from "@/config/events/newYear.fx.config";
 import { EVENT_WORLDS } from "@/config/events/eventWorld.config";
 import { NEW_YEAR_LIGHT_PRESET, NEW_YEAR_PLAZA } from "@/config/events/newYear.look.config";
+import { SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
+import type { SceneTargetKind } from "@/config/gimmicks.config";
 import { BLOB_SHADOW_TIER_GEOMETRY } from "@/config/look.config";
 import {
   CHIMNEY_SMOKE_PUFFS_PER_TAP,
@@ -29,16 +32,19 @@ import {
   FALLING_LEAVES_PER_TAP,
   FIREWORK_RISING_STARS_PER_LAUNCH,
   FIREWORK_SPARKS_PER_BURST,
+  FOLIAGE_TIERS,
 } from "@/config/performance.config";
-import { VILLAGE_HOUSE_WINDOW_PART, VILLAGE_HOUSE_WINDOWS, VILLAGE_LAMP_HEAD_PART } from "@/config/villageParts.config";
-import type { WorldVec3 } from "@/core/coordinates";
-import { createObjectPoolManager, type ObjectPoolManager } from "@/core/effects";
-import type { InstanceTransform } from "@/core/world/riverEnvironment";
+import { VILLAGE_FOLIAGE_PARTS, VILLAGE_HOUSE_WINDOW_PART, VILLAGE_LAMP_HEAD_PART } from "@/config/villageParts.config";
+import type { WorldXZ } from "@/core/coordinates";
+import { createNudgeFrame, createObjectPoolManager, type ObjectPoolManager } from "@/core/effects";
 import { useDeviceStore } from "@/store/useDeviceStore";
-import type { TreeLeafAnchor } from "../effects/effectAnchors";
 import { createConfettiMesh, createEffectFrameScratch, disposeEffectMesh, writeConfettiInstances } from "../effects/effectMeshes";
 import { SCENE_EFFECT_CLOCK, SceneEffects, type SceneEffectsHandle, type SceneEffectsTick } from "../effects/SceneEffects";
-import { isTapClick } from "../effects/tapPoint";
+import { PropTapProxies } from "../effects/PropTapProxies";
+import { hasAnyTapProxyHit } from "../effects/riverHitPick";
+import { isTapClick, tapPointInParentSpace } from "../effects/tapPoint";
+import { createFoliageSwayScratch } from "../foliageSway";
+import { recordGimmickOn, writePineShake, type PineShakeState, type PineShakeTarget } from "../effects/villageTapEffects";
 import { InstancedPart } from "../InstancedPart";
 import {
   createNewYearTapProxyAssets,
@@ -54,6 +60,14 @@ import {
   writeSculptureGlow,
 } from "./newYearPlazaFx";
 import { NEW_YEAR_PLAZA_FX_OBJECT_NAMES } from "./newYearSceneNames";
+import { NEW_YEAR_VILLAGE_LAYOUT } from "./newYearVillageLayout";
+import {
+  NEW_YEAR_HOUSE_SMOKE_ORIGINS,
+  NEW_YEAR_PINE_FOLIAGE,
+  NEW_YEAR_PINE_LEAF_ANCHORS,
+  NEW_YEAR_VILLAGE_TAP_TARGETS,
+  NEW_YEAR_WINDOWS_PER_HOUSE,
+} from "./newYearVillageTaps";
 
 /*
  * MFW-149 (backlog story 17-24): four firework launchpads and the glowing "2027" with confetti. The firework is the pooled one of the
@@ -61,6 +75,11 @@ import { NEW_YEAR_PLAZA_FX_OBJECT_NAMES } from "./newYearSceneNames";
  * pools.glow (SceneEffects runs with drivesLampGlow={false}); the confetti is the pooled confetti kind. No frame callback of its own:
  * the canvas's one frame loop (SkyCameraRig.onFrame) runs the tick. Taps only in WORLD_EXPLORE; the pads are drawn in every mode.
  * Every geometry, material and mesh comes from a factory and is disposed on change and unmount.
+ *
+ * MFW-166 (story 17-31): the village reacts like the Christmas one (MFW-114) — a house lights its windows and puffs smoke, a pine
+ * shakes and drops leaves, a lamp glows, an empty-ground tap launches the New Year firework where it landed. SceneEffects now drives
+ * the lamp glow from `pools`; the "2027" glow and its confetti use their own `sculpturePools`, so a lamp entry never meets the
+ * sculpture entry.
  */
 
 /** One plaza effects frame: true = an effect still runs (the frame loop requests another frame). */
@@ -71,7 +90,12 @@ export interface NewYearPlazaFxHandle {
   launchFromPad(padIndex: number): boolean;
   /** Lights the "2027" and rains confetti over it. Always true. */
   tapSculpture(): boolean;
+  /** MFW-166: a village prop (house / tree / lamp) or the ground ("sky" at a ground point) reacts; null when nothing started. */
+  tapVillage(kind: SceneTargetKind, index: number, at: WorldXZ | null): string | null;
+  /** Fireworks and the village reactions (SceneEffects). */
   readonly pools: ObjectPoolManager;
+  /** MFW-166: the "2027" glow and its confetti. */
+  readonly sculpturePools: ObjectPoolManager;
 }
 
 export interface NewYearPlazaFxProps {
@@ -83,6 +107,8 @@ export interface NewYearPlazaFxProps {
   readonly sectionRef: RefObject<HTMLElement | null>;
   /** The "2027" (NewYearEnvironment sets it). */
   readonly sculptureRef: RefObject<InstancedMesh | null>;
+  /** MFW-166: the village pine clumps (NewYearVillage sets it); the tap shake writes it. */
+  readonly pineClumpsRef?: RefObject<InstancedMesh | null>;
   readonly shadows: boolean;
   /** Tests. */
   readonly handleRef?: Ref<NewYearPlazaFxHandle>;
@@ -90,15 +116,25 @@ export interface NewYearPlazaFxProps {
   readonly now?: () => number;
 }
 
-const NO_TRANSFORMS: readonly InstanceTransform[] = Object.freeze([]);
-const NO_ORIGINS: readonly WorldVec3[] = Object.freeze([]);
-const NO_LEAF_ANCHORS: readonly TreeLeafAnchor[] = Object.freeze([]);
+const NO_PINE_MESH: RefObject<InstancedMesh | null> = { current: null };
+
+/** MFW-166: a pad or the "2027" anywhere along the ray keeps the tap (a lamp or house proxy in front of it on screen defers). */
+function plazaFxDefers(event: ThreeEvent<MouseEvent>): boolean {
+  if (!Array.isArray(event.intersections)) return false;
+  for (const hit of event.intersections) {
+    const name = hit.object.name;
+    if (name.startsWith(NEW_YEAR_PLAZA_FX_OBJECT_NAMES.launchpadTapPrefix) || name === NEW_YEAR_PLAZA_FX_OBJECT_NAMES.sculptureTap) return true;
+  }
+  return false;
+}
+const GROUND_TAP_THICKNESS = NEW_YEAR_GROUND_TAP.thickness;
 
 export function NewYearPlazaFx({
   enabled,
   tickRef,
   sectionRef,
   sculptureRef,
+  pineClumpsRef = NO_PINE_MESH,
   shadows,
   handleRef,
   now = SCENE_EFFECT_CLOCK,
@@ -107,10 +143,33 @@ export function NewYearPlazaFx({
   const reducedMotion = useDeviceStore((s) => s.reducedMotion);
   const invalidate = useThree((s) => s.invalidate);
   const pools = useMemo(() => createObjectPoolManager(EFFECT_POOL_CAPS[tier]), [tier]);
+  const sculpturePools = useMemo(() => createObjectPoolManager(EFFECT_POOL_CAPS[tier]), [tier]);
   const confettiPieces = CONFETTI_PIECES_PER_BURST[tier];
   const confetti = useMemo(
-    () => createConfettiMesh(pools.confetti.capacity, confettiPieces, NEW_YEAR_CONFETTI_PALETTE),
-    [pools.confetti.capacity, confettiPieces],
+    () => createConfettiMesh(sculpturePools.confetti.capacity, confettiPieces, NEW_YEAR_CONFETTI_PALETTE),
+    [sculpturePools.confetti.capacity, confettiPieces],
+  );
+  const swayScratch = useMemo(() => createFoliageSwayScratch(), []); // once per mount
+  const shakeState = useRef<PineShakeState>({ wasShaking: false });
+  const clumpPart = VILLAGE_FOLIAGE_PARTS[FOLIAGE_TIERS[tier].variant].leafClump;
+  const pineTargets = useMemo<readonly PineShakeTarget[]>(
+    () =>
+      Object.freeze([
+        Object.freeze({
+          mesh: pineClumpsRef,
+          instances: NEW_YEAR_PINE_FOLIAGE.clumps,
+          part: clumpPart,
+          shake: {
+            pool: pools.nudge,
+            owners: NEW_YEAR_PINE_FOLIAGE.clumpOwners,
+            nowMs: 0,
+            reducedMotion: false,
+            frame: createNudgeFrame(),
+            stretchIndex: 0,
+          },
+        }),
+      ]),
+    [pineClumpsRef, clumpPart, pools],
   );
   useEffect(() => () => disposeEffectMesh(confetti), [confetti]);
   const proxies = useMemo(() => createNewYearTapProxyAssets(), []);
@@ -133,53 +192,71 @@ export function NewYearPlazaFx({
   const tapSculpture = useCallback((): boolean => {
     const paletteIndex = sculptureTaps.current % NEW_YEAR_CONFETTI_PALETTE.length;
     sculptureTaps.current += 1;
-    startSculptureFx(pools, now(), NEW_YEAR_SCULPTURE_GLOW_LOOK.attackMs, NEW_YEAR_CONFETTI_ORIGIN, paletteIndex);
+    startSculptureFx(sculpturePools, now(), NEW_YEAR_SCULPTURE_GLOW_LOOK.attackMs, NEW_YEAR_CONFETTI_ORIGIN, paletteIndex);
     invalidate();
     recordNewYearFx(sectionRef.current, "sculpture");
     return true;
-  }, [pools, now, invalidate, sectionRef]);
+  }, [sculpturePools, now, invalidate, sectionRef]);
+  const tapVillage = useCallback(
+    (kind: SceneTargetKind, index: number, at: WorldXZ | null): string | null => {
+      // Stretch index 0 always: the plaza has no river stretches.
+      const gimmick = effectsRef.current?.react(kind, index, at, 0) ?? null;
+      if (gimmick !== null) {
+        recordGimmickOn(sectionRef.current, gimmick);
+        invalidate();
+      }
+      return gimmick;
+    },
+    [sectionRef, invalidate],
+  );
 
-  useImperativeHandle(handleRef, () => ({ launchFromPad, tapSculpture, pools }), [launchFromPad, tapSculpture, pools]);
+  useImperativeHandle(handleRef, () => ({ launchFromPad, tapSculpture, tapVillage, pools, sculpturePools }), [
+    launchFromPad,
+    tapSculpture,
+    tapVillage,
+    pools,
+    sculpturePools,
+  ]);
 
   useLayoutEffect(() => {
     const tick: NewYearPlazaFxTick = () => {
       // All three writers run every frame (no short-circuit): each releases its own expired entries.
       const a = effectsTick.current?.() ?? false;
       const t = now();
-      const b = writeSculptureGlow(sculptureRef.current, pools.glow, t, reducedMotion, NEW_YEAR_SCULPTURE_GLOW_LOOK, glowState);
-      const c = writeConfettiInstances(confetti, pools.confetti, t, reducedMotion, NEW_YEAR_CONFETTI_LOOK, scratch) > 0;
-      return a || b || c;
+      const b = writeSculptureGlow(sculptureRef.current, sculpturePools.glow, t, reducedMotion, NEW_YEAR_SCULPTURE_GLOW_LOOK, glowState);
+      const c = writeConfettiInstances(confetti, sculpturePools.confetti, t, reducedMotion, NEW_YEAR_CONFETTI_LOOK, scratch) > 0;
+      const d = writePineShake(pineTargets, t, reducedMotion, shakeState.current, swayScratch);
+      return a || b || c || d;
     };
     tickRef.current = tick;
     return () => {
       if (tickRef.current === tick) tickRef.current = null;
     };
-  }, [tickRef, sculptureRef, pools, confetti, now, reducedMotion, glowState, scratch]);
+  }, [tickRef, sculptureRef, sculpturePools, confetti, now, reducedMotion, glowState, scratch, pineTargets, swayScratch]);
 
   return (
     <>
       <SceneEffects
         handleRef={effectsRef}
         tickRef={effectsTick}
-        drivesLampGlow={false}
         pools={pools}
         reducedMotion={reducedMotion}
         now={now}
         waterSurfaceY={NEW_YEAR_PLAZA.groundY}
-        lamps={NO_TRANSFORMS}
-        houseWindows={NO_TRANSFORMS}
+        lamps={NEW_YEAR_VILLAGE_LAYOUT.lamps}
+        houseWindows={NEW_YEAR_VILLAGE_LAYOUT.houseWindows}
         lampHead={VILLAGE_LAMP_HEAD_PART}
         windowPart={VILLAGE_HOUSE_WINDOW_PART}
-        windowsPerHouse={VILLAGE_HOUSE_WINDOWS.length}
+        windowsPerHouse={NEW_YEAR_WINDOWS_PER_HOUSE}
         fireworkBaseY={NEW_YEAR_FIREWORK_BASE_Y}
         fireworkSparks={FIREWORK_SPARKS_PER_BURST[tier]}
         fireworkStyle={EVENT_WORLDS.new_year.fireworkStyle}
         risingStars={FIREWORK_RISING_STARS_PER_LAUNCH[tier]}
         skyLaunchKind="firework"
         lightPreset={NEW_YEAR_LIGHT_PRESET}
-        houseSmokeOrigins={NO_ORIGINS}
+        houseSmokeOrigins={NEW_YEAR_HOUSE_SMOKE_ORIGINS}
         smokePuffs={CHIMNEY_SMOKE_PUFFS_PER_TAP[tier]}
-        treeLeafAnchors={NO_LEAF_ANCHORS}
+        treeLeafAnchors={NEW_YEAR_PINE_LEAF_ANCHORS}
         leavesPerFall={FALLING_LEAVES_PER_TAP[tier]}
         lampGroundFan={BLOB_SHADOW_TIER_GEOMETRY[tier]}
       />
@@ -207,6 +284,25 @@ export function NewYearPlazaFx({
             }}
           />
         ))}
+      {enabled && <PropTapProxies targets={NEW_YEAR_VILLAGE_TAP_TARGETS} onPropTapped={tapVillage} defersTap={plazaFxDefers} />}
+      {enabled && (
+        // MFW-166: the empty plaza ground. Any proxy along the ray (pad, sign, village prop) takes the tap first; behind the sky plane
+        // the sky backdrop covers the disc (that tap is the sky's, not the ground's).
+        <mesh
+          name={NEW_YEAR_PLAZA_FX_OBJECT_NAMES.groundTap}
+          geometry={proxies.box}
+          material={proxies.material}
+          visible={false}
+          position={[0, NEW_YEAR_PLAZA.groundY - GROUND_TAP_THICKNESS / 2, 0]}
+          scale={[2 * NEW_YEAR_PLAZA.groundRadius, GROUND_TAP_THICKNESS, 2 * NEW_YEAR_PLAZA.groundRadius]}
+          onClick={(event: ThreeEvent<MouseEvent>) => {
+            if (!isTapClick(event) || event.point.z < SKY_PLANE_Z) return;
+            if (hasAnyTapProxyHit(event.intersections) || plazaFxDefers(event)) return;
+            event.stopPropagation();
+            tapVillage("sky", 0, tapPointInParentSpace(event));
+          }}
+        />
+      )}
       {enabled && (
         <mesh
           name={NEW_YEAR_SCULPTURE_TAP_TARGET.name}

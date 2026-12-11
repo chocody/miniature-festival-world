@@ -204,7 +204,7 @@ describe("instancing audit (backlog 8.2)", () => {
       ["src/components/canvas3d/villagerMeshes.ts", ["writeVillagerInstances"]],
       // MFW-114: the effect frame step (SceneEffects' frame callback body, also the plaza tick) and the plaza pine shake.
       ["src/components/canvas3d/effects/SceneEffects.tsx", ["stepSceneEffects"]],
-      ["src/components/canvas3d/christmas/plazaTaps.ts", ["writePineShake"]],
+      ["src/components/canvas3d/effects/villageTapEffects.ts", ["writePineShake"]] // MFW-166 moved it,
     ];
     const curves = read("src/core/effects/reactionCurves.ts");
     const curveNames = [...curves.matchAll(/export function (\w+)\(/g)].map((m) => m[1]).filter((n) => n !== "fireworkDirectionsInto" && !n.startsWith("create"));
