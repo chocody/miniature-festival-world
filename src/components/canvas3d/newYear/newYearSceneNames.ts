@@ -19,3 +19,6 @@ export const NEW_YEAR_PLAZA_FX_OBJECT_NAMES = Object.freeze({
 
 /** MFW-143: the three.js `name` of the group the sky rise moves (zone-anchored objects). Not part of the shell mesh names above. */
 export const NEW_YEAR_SKY_RISE_GROUP_NAME = "new-year-sky-rise";
+
+/** MFW-167: the three.js `name` of the group the plaza turn rotates (the sign, the village, the pads and the plaza effects). */
+export const NEW_YEAR_PLAZA_TURN_GROUP_NAME = "new-year-plaza-turn";

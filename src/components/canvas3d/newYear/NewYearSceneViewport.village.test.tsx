@@ -4,6 +4,11 @@ import type { OrthographicCamera } from "three";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useWorldStore } from "@/store/useWorldStore";
 import type { InteractionMode } from "@/core/interaction";
+import {
+  NEW_YEAR_PLAZA_FX_OBJECT_NAMES,
+  NEW_YEAR_PLAZA_TURN_GROUP_NAME,
+  NEW_YEAR_SKY_RISE_GROUP_NAME,
+} from "./newYearSceneNames";
 import { NEW_YEAR_VILLAGE_OBJECT_NAMES } from "./newYearVillageLayout";
 import { NewYearSceneViewport } from "./NewYearSceneViewport";
 
@@ -87,5 +92,19 @@ describe("NewYearSceneViewport village (MFW-136)", () => {
     act(() => useDeviceStore.setState({ qualityTier: "LOW" }));
     expect(container.querySelectorAll('[name^="new-year-village-"]')).toHaveLength(7);
     expect(container.querySelectorAll(ROOT)).toHaveLength(1);
+  });
+
+  it("NVV4 (MFW-167) the village, the pads and their tap proxies, and the sign turn together; the stars never do", () => {
+    const { container } = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    expect(container.querySelectorAll(`group[name="${NEW_YEAR_PLAZA_TURN_GROUP_NAME}"]`)).toHaveLength(1);
+    const turn = container.querySelector(`group[name="${NEW_YEAR_PLAZA_TURN_GROUP_NAME}"]`)!;
+    expect(turn.querySelectorAll(ROOT)).toHaveLength(1);
+    expect(turn.querySelectorAll(`[name="${NEW_YEAR_PLAZA_FX_OBJECT_NAMES.launchpads}"]`)).toHaveLength(1);
+    expect(turn.querySelectorAll(`[name^="${NEW_YEAR_PLAZA_FX_OBJECT_NAMES.launchpadTapPrefix}"]`).length).toBeGreaterThan(0);
+    expect(turn.querySelectorAll(`[name="${NEW_YEAR_PLAZA_FX_OBJECT_NAMES.groundTap}"]`)).toHaveLength(1);
+    // The sign itself is in the group by NE-T1; here its tap proxy.
+    expect(turn.querySelectorAll(`[name="${NEW_YEAR_PLAZA_FX_OBJECT_NAMES.sculptureTap}"]`)).toHaveLength(1);
+    expect(turn.querySelectorAll(`group[name="${NEW_YEAR_SKY_RISE_GROUP_NAME}"]`)).toHaveLength(0);
+    expect(container.querySelectorAll(`group[name="${NEW_YEAR_SKY_RISE_GROUP_NAME}"]`)).toHaveLength(1);
   });
 });
