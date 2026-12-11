@@ -3,7 +3,7 @@
 import { COUNTDOWN_HUD } from "@/config/countdownHud.config";
 import type { EventCountdownCopy } from "@/config/events/eventCopy.config";
 import { countdownState, type CountdownTimings } from "@/core/events/countdown";
-import { countdownAnnouncement, countdownChipLines, countdownHudView } from "@/core/events/countdownFormat";
+import { countdownAnnouncement, countdownHoursLeft, countdownHudView } from "@/core/events/countdownFormat";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useCountdownNow } from "./useCountdownNow";
 import { useServerClock } from "./useServerClock";
@@ -28,7 +28,7 @@ export interface NewYearCountdownProps {
 }
 
 /**
- * New Year countdown HUD (MFW-147, backlog 17.22): the chip before the last minute, big numerals in it, the greeting
+ * New Year countdown HUD (MFW-147, backlog 17.22): the chip before the last minute (MFW-168: only the hours left), big numerals in it, the greeting
  * banner after midnight, nothing after the greeting. The visible text is aria-hidden; screen readers get a polite
  * region that changes at most once a minute. Reduced motion: no pulse or scaling.
  */
@@ -39,8 +39,8 @@ export function NewYearCountdown({ copy, targetAtMs, timings, now, fetch }: NewY
   const state = countdownState(serverNowMs, targetAtMs, timings);
   const view = countdownHudView(state.phase);
   const announcement = countdownAnnouncement(copy, state, timings.finalMinuteMs);
-  // The live region re-renders every second; React leaves its text node alone unless the string changed.
-  const lines = countdownChipLines(copy.chip, state.parts);
+  // MFW-168: before the final minute the sky shows only the hours left (owner redesigns the display later).
+  const hoursLeft = countdownHoursLeft(state.parts);
 
   return (
     <div
@@ -55,11 +55,9 @@ export function NewYearCountdown({ copy, targetAtMs, timings, now, fetch }: NewY
         {announcement ?? ""}
       </p>
       {view === "chip" && (
-        <div aria-hidden="true" data-countdown-part="chip" className="flex flex-col items-center">
-          <span className="text-[1.5rem] leading-[2rem] font-semibold md:text-[2rem] md:leading-[2.5rem]">{lines.lead}</span>
-          <span className="text-[3.5rem] leading-[4rem] font-bold tabular-nums md:text-[6rem] md:leading-[6.5rem]">{lines.time}</span>
-          <span className="text-title font-semibold md:text-[1.5rem] md:leading-[2rem]">{lines.tail}</span>
-          <span className="text-body opacity-80">{copy.thaiTimeNote}</span>
+        <div aria-hidden="true" data-countdown-part="chip" data-countdown-hours={hoursLeft} className="flex flex-col items-center">
+          <span className="text-[3.5rem] leading-[4rem] font-bold tabular-nums md:text-[6rem] md:leading-[6.5rem]">{hoursLeft}</span>
+          <span className="text-title font-semibold md:text-[1.5rem] md:leading-[2rem]">{copy.hoursUnit}</span>
         </div>
       )}
       {view === "numerals" && (

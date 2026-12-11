@@ -15,34 +15,19 @@ export function msUntilNextSecond(serverNowMs: number): number {
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** "hh:mm:ss" of the parts below a day. */
-export function formatCountdownClock(parts: CountdownParts): string {
-  return `${pad2(parts.hours)}:${pad2(parts.minutes)}:${pad2(parts.seconds)}`;
+const SECONDS_PER_HOUR = 3600;
+
+/**
+ * MFW-168 (owner 2026-12-12: "ขอแค่จำนวนชมอย่างเดียวพอแล้ว"): the whole hours left, rounded up like the parts' seconds, so the
+ * sky never shows 0 before the final minute (DRAFT rounding; spec silent).
+ */
+export function countdownHoursLeft(parts: CountdownParts): number {
+  return Math.ceil(parts.totalSeconds / SECONDS_PER_HOUR);
 }
 
 /** Replaces every `{key}` that has a value; unknown placeholders stay as written. */
 export function fillCountdownTemplate(template: string, values: Readonly<Record<string, string | number>>): string {
   return template.replace(/\{(\w+)\}/g, (whole, key: string) => (key in values ? String(values[key]) : whole));
-}
-
-export interface CountdownChipLines {
-  /** Text before `{time}`, days filled ("อีก 21 วัน"). */
-  readonly lead: string;
-  /** "hh:mm:ss". */
-  readonly time: string;
-  /** Text after `{time}` ("สู่ปี 2027"). */
-  readonly tail: string;
-}
-
-/** The chip template split around `{time}` so the clock can be drawn large between the words. */
-export function countdownChipLines(chipTemplate: string, parts: CountdownParts): CountdownChipLines {
-  const [before, after = ""] = chipTemplate.split("{time}");
-  const values = { days: parts.days };
-  return {
-    lead: fillCountdownTemplate(before, values).trim(),
-    time: formatCountdownClock(parts),
-    tail: fillCountdownTemplate(after, values).trim(),
-  };
 }
 
 /** What the HUD draws in each phase; null = nothing. "show" keeps the greeting banner (spec silent; DRAFT). */

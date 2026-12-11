@@ -30,15 +30,14 @@ afterEach(() => {
 });
 
 describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
-  it("CD1 before the last minute: the chip with days, the hh:mm:ss clock, the tail and the Thai-time note", () => {
+  it("CD1 (MFW-168) before the last minute: only the hours left (rounded up) and their unit; no days, clock, tail or note", () => {
     mountAt(TARGET - (3 * 86_400 + 2 * 3600 + 5 * 60 + 9) * 1000);
     expect(hud().dataset.countdownView).toBe("chip");
-    const chip = hud().querySelector('[data-countdown-part="chip"]')!;
+    const chip = hud().querySelector('[data-countdown-part="chip"]') as HTMLElement;
     expect(chip.getAttribute("aria-hidden")).toBe("true");
-    expect(chip.textContent).toContain("อีก 3 วัน");
-    expect(chip.textContent).toContain("02:05:09");
-    expect(chip.textContent).toContain("สู่ปี 2027");
-    expect(chip.textContent).toContain(COPY.thaiTimeNote);
+    expect(chip.dataset.countdownHours).toBe(String(3 * 24 + 3));
+    expect(chip.textContent).toBe(`${3 * 24 + 3}${COPY.hoursUnit}`);
+    for (const gone of ["วัน", ":", "สู่ปี 2027", COPY.thaiTimeNote]) expect(chip.textContent).not.toContain(gone);
   });
 
   it("CD2 ticks once a second, on the second boundary", () => {
@@ -115,8 +114,8 @@ describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
     expect(hud().className).toContain("fixed");
     expect(hud().className).toContain("top-[max(28dvh,11rem)]");
     expect(hud().className).toContain("md:right-");
-    const clock = hud().querySelector('[data-countdown-part="chip"] span:nth-child(2)')!;
-    expect(clock.textContent).toBe("00:10:00");
-    expect(clock.className).toContain("text-[3.5rem]");
+    const hours = hud().querySelector('[data-countdown-part="chip"] span:nth-child(1)')!;
+    expect(hours.textContent).toBe("1");
+    expect(hours.className).toContain("text-[3.5rem]");
   });
 });

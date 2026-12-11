@@ -97,7 +97,10 @@ export interface EventCreateCopy {
 }
 /** `{days}`, `{time}` and `{seconds}` are placeholders the countdown UI (17.21) fills; this card only stores the strings. */
 export interface EventCountdownCopy {
+  /** The screen-reader line before the final minute (days and hh:mm). */
   readonly chip: string;
+  /** MFW-168: the unit under the big hours-left number in the sky (DRAFT until the owner's redesign). */
+  readonly hoursUnit: string;
   readonly finalMinute: string;
   readonly thaiTimeNote: string;
   readonly greeting: string;

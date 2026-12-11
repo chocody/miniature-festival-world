@@ -69,16 +69,14 @@ for (const [label, viewport] of [
   test.describe(`${label} ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
 
-    test(`CDE1 ${label}: before the last minute the sky shows the days, the clock and Thai time, clear of the HUD`, async ({ page }, testInfo) => {
+    test(`CDE1 ${label}: before the last minute the sky shows only the hours left (MFW-168), clear of the HUD`, async ({ page }, testInfo) => {
       await openAt(page, BEFORE_AT);
       const hud = page.locator(HUD);
       await expect(hud).toHaveAttribute("data-countdown-view", "chip");
       const chip = hud.locator('[data-countdown-part="chip"]');
       await expect(chip).toBeVisible();
-      await expect(chip).toContainText("อีก 2 วัน");
-      await expect(chip).toContainText(/07:00:00|06:59:5\d/);
-      await expect(chip).toContainText("สู่ปี 2027");
-      await expect(chip).toContainText("เวลาประเทศไทย");
+      // 2 days 7 hours before midnight = 55 hours (rounded up a few seconds early).
+      await expect(chip).toHaveText(/^55\s*ชั่วโมง$/);
       await expect(hud.getByRole("status")).toHaveText(/^อีก 2 วัน 07:00 สู่ปี 2027$/);
       await expectClearOfHud(page);
       await shoot(page, testInfo, `countdown-before-${label}.png`);
