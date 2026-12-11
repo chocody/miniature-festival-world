@@ -84,11 +84,24 @@ interface ProbeWindow {
  * ornament batch further along the ray (the proxy would defer to it); the ground point's first hit is the snow ground and its ray hits no prop tap proxy.
  */
 export async function locateVillageTargets(page: Page): Promise<VillageTargets> {
+  return locateVillageTargetsIn(page, { canvasSelector: "canvas", groundName: CHRISTMAS_E2E_GROUND_NAME });
+}
+
+/**
+ * MFW-166: the same search on any plaza scene: the canvas to search, the name of its ground (the New Year ground tap disc) and the
+ * name prefixes a prop proxy and the ground defer to further along the ray (the New Year pads and "2027"). The ornament check never
+ * matches outside Christmas (no ornament batches there).
+ */
+export async function locateVillageTargetsIn(
+  page: Page,
+  scene: { readonly canvasSelector: string; readonly groundName: string; readonly deferPrefixes?: readonly string[] },
+): Promise<VillageTargets> {
   return page.evaluate(
-    ({ prefixes, propPrefix, ornamentPrefix, groundName, grid, disc }) => {
+    ({ prefixes, propPrefix, ornamentPrefix, deferPrefixes, groundName, grid, disc, canvasSelector }) => {
+      const defers = (name: string) => deferPrefixes.some((p) => name.startsWith(p));
       const none = { house: null, tree: null, lamp: null, ground: null };
       const probe = (window as unknown as ProbeWindow).__mfwProbe;
-      const canvas = document.querySelector("canvas");
+      const canvas = document.querySelector(canvasSelector);
       if (!probe || !probe.scene || !probe.camera || !canvas) return none;
       const scene = probe.scene;
       const camera = probe.camera;
@@ -116,7 +129,7 @@ export async function locateVillageTargets(page: Page): Promise<VillageTargets> 
         const hits = hitsAt(x, y);
         const first = hits[0];
         if (!first || first.object.name !== name) return false;
-        return !hits.some((h) => h.object.name.startsWith(ornamentPrefix) && h.distance > first.distance);
+        return !hits.some((h) => (h.object.name.startsWith(ornamentPrefix) || defers(h.object.name)) && h.distance > first.distance);
       };
       // The projected centre first; else the nearest sample of the proxy's disc (at the phone framing some lamp centres sit just off
       // the canvas or behind a pine proxy while the rest of their touch disc is tappable). Every point is verified by the raycast.
@@ -142,7 +155,8 @@ export async function locateVillageTargets(page: Page): Promise<VillageTargets> 
           const y = rect.top + gy * rect.height;
           if (!reachable(x, y)) continue;
           const hits = hitsAt(x, y);
-          if (hits[0]?.object.name === groundName && !hits.some((h) => h.object.name.startsWith(propPrefix))) ground = { x, y };
+          const clear = !hits.some((h) => h.object.name.startsWith(propPrefix) || defers(h.object.name));
+          if (hits[0]?.object.name === groundName && clear) ground = { x, y };
         }
       }
       return { house: proxyPoint(prefixes.house), tree: proxyPoint(prefixes.tree), lamp: proxyPoint(prefixes.lamp), ground };
@@ -151,9 +165,11 @@ export async function locateVillageTargets(page: Page): Promise<VillageTargets> 
       prefixes: CHRISTMAS_E2E_VILLAGE_TAP_PREFIXES,
       propPrefix: CHRISTMAS_E2E_PROP_TAP_PREFIX,
       ornamentPrefix: CHRISTMAS_E2E_ORNAMENT_BATCH_PREFIX,
-      groundName: CHRISTMAS_E2E_GROUND_NAME,
+      deferPrefixes: scene.deferPrefixes ?? [],
+      groundName: scene.groundName,
       grid: GROUND_GRID,
       disc: PROXY_DISC,
+      canvasSelector: scene.canvasSelector,
     },
   );
 }

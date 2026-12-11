@@ -1,6 +1,6 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { createRef, type RefObject } from "react";
-import { BoxGeometry, BufferGeometry, InstancedMesh, Material, MeshStandardMaterial } from "three";
+import { BoxGeometry, BufferGeometry, InstancedMesh, Material, MeshStandardMaterial, Object3D, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   NEW_YEAR_CONFETTI_LOOK,
@@ -22,6 +22,7 @@ import {
 } from "./newYearPlazaFx";
 import { NewYearPlazaFx, type NewYearPlazaFxHandle, type NewYearPlazaFxTick } from "./NewYearPlazaFx";
 import { NEW_YEAR_PLAZA_FX_OBJECT_NAMES } from "./newYearSceneNames";
+import { NEW_YEAR_VILLAGE_TAP_TARGETS } from "./newYearVillageTaps";
 
 const r3f = vi.hoisted(() => ({ useFrame: vi.fn(), invalidate: vi.fn() }));
 vi.mock("@react-three/fiber", () => ({
@@ -218,7 +219,7 @@ describe("NewYearPlazaFx (MFW-149)", () => {
     const { view, handleRef, section, tickRef, material } = setup();
     const start = NOW;
     click(view.container.querySelector(SCULPTURE_SELECTOR)!);
-    const pools = handleRef.current!.pools;
+    const pools = handleRef.current!.sculpturePools; // MFW-166: the 2027's own pools
     const glow = activeEntries(pools.glow);
     expect(glow).toHaveLength(1);
     expect(glow[0].state.lampIndex).toBe(NEW_YEAR_SCULPTURE_GLOW_INDEX);
@@ -250,9 +251,10 @@ describe("NewYearPlazaFx (MFW-149)", () => {
       NOW += STEP;
     }
     const caps = EFFECT_POOL_CAPS[tier];
-    expect(h.pools.activeCount("confetti")).toBeLessThanOrEqual(caps.confetti);
+    expect(h.sculpturePools.activeCount("confetti")).toBeLessThanOrEqual(caps.confetti);
     expect(h.pools.activeCount("firework")).toBeLessThanOrEqual(caps.firework);
-    expect(h.pools.activeCount("glow")).toBe(1);
+    expect(h.sculpturePools.activeCount("glow")).toBe(1);
+    expect(h.pools.activeCount("glow")).toBe(0); // MFW-166: no lamp lit by a sculpture tap
     expect(meshNamed(SCENE_OBJECT_NAMES.confetti).count).toBe(0);
     expect(spies.meshes.filter((m) => m.name === SCENE_OBJECT_NAMES.confetti).at(-1)!.instanceMatrix.count).toBe(
       caps.confetti * CONFETTI_PIECES_PER_BURST[tier],
@@ -261,11 +263,12 @@ describe("NewYearPlazaFx (MFW-149)", () => {
 
   it("NPF7 no new object per tap: no factory runs again and every pool slot keeps its object", () => {
     const { view, handleRef, tickRef } = setup();
-    const pools = handleRef.current!.pools;
+    const { pools, sculpturePools } = handleRef.current!;
     const counts = [spies.createObjectPoolManager.length, spies.createConfettiMesh, spies.createFireworkMesh];
-    expect(counts).toEqual([1, 1, 1]);
+    expect(counts).toEqual([2, 1, 1]); // MFW-166: the village pools and the 2027's own pools
+    const poolOf = (k: "firework" | "confetti" | "glow") => (k === "firework" ? pools : sculpturePools)[k] as ObjectPool<unknown>;
     const slots = (["firework", "confetti", "glow"] as const).map((k) => {
-      const pool = pools[k] as ObjectPool<unknown>;
+      const pool = poolOf(k);
       return Array.from({ length: pool.capacity }, (_, i) => pool.entryAt(i));
     });
     const pads = view.container.querySelectorAll(PAD_SELECTOR);
@@ -277,8 +280,9 @@ describe("NewYearPlazaFx (MFW-149)", () => {
     }
     expect([spies.createObjectPoolManager.length, spies.createConfettiMesh, spies.createFireworkMesh]).toEqual(counts);
     expect(handleRef.current!.pools).toBe(pools);
+    expect(handleRef.current!.sculpturePools).toBe(sculpturePools);
     (["firework", "confetti", "glow"] as const).forEach((k, j) => {
-      const pool = pools[k] as ObjectPool<unknown>;
+      const pool = poolOf(k);
       for (let i = 0; i < pool.capacity; i++) expect(pool.entryAt(i)).toBe(slots[j][i]);
     });
   });
@@ -322,5 +326,104 @@ describe("NewYearPlazaFx (MFW-149)", () => {
     view.unmount();
     for (const d of disposed) expect(d).toHaveBeenCalledTimes(1);
     expect(meshDispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("NewYearPlazaFx village taps (MFW-166)", () => {
+  const PROP_SELECTOR = `mesh[name^="${SCENE_OBJECT_NAMES.propTapPrefix}"]`;
+  const GROUND_SELECTOR = `mesh[name="${NEW_YEAR_PLAZA_FX_OBJECT_NAMES.groundTap}"]`;
+
+  it("NVT1 WORLD_EXPLORE mounts one proxy per village target and the ground disc; none otherwise", () => {
+    const { view, rerender } = setup();
+    expect(view.container.querySelectorAll(PROP_SELECTOR)).toHaveLength(NEW_YEAR_VILLAGE_TAP_TARGETS.length);
+    expect(view.container.querySelectorAll(GROUND_SELECTOR)).toHaveLength(1);
+    rerender(false);
+    expect(view.container.querySelectorAll(PROP_SELECTOR)).toHaveLength(0);
+    expect(view.container.querySelectorAll(GROUND_SELECTOR)).toHaveLength(0);
+  });
+
+  it("NVT2 a house lights its windows and smokes; a lamp glows without touching the 2027 glow; a pine shakes", () => {
+    const { section, handleRef, tickRef } = setup();
+    const h = handleRef.current!;
+    act(() => void h.tapVillage("house", 0, null));
+    expect(section.getAttribute("data-last-gimmick")).toBe("house-lights");
+    expect(h.pools.activeCount("windowGlow")).toBeGreaterThan(0);
+    expect(h.pools.activeCount("chimneySmoke")).toBeGreaterThan(0);
+    act(() => void h.tapVillage("lamp", 2, null));
+    expect(section.getAttribute("data-last-gimmick")).toBe("lamp-glow");
+    expect(activeEntries(h.pools.glow).map((e) => e.state.lampIndex)).toEqual([2]);
+    expect(h.sculpturePools.activeCount("glow")).toBe(0);
+    act(() => void h.tapVillage("tree", 1, null));
+    expect(section.getAttribute("data-last-gimmick")).toBe("tree-shake");
+    expect(h.pools.activeCount("nudge")).toBeGreaterThan(0);
+    expect(section.getAttribute("data-gimmick-count")).toBe("3");
+    expect(tickRef.current!()).toBe(true);
+  });
+
+  it("NVT3 an empty-ground tap launches the New Year firework at the tap point; a drag or a proxy along the ray does not", () => {
+    const { view, section, handleRef } = setup();
+    const ground = view.container.querySelector(GROUND_SELECTOR)!;
+    const onClick = reactProps(ground).onClick as (e: unknown) => void;
+    const object = new Object3D();
+    const event = (extra: Record<string, unknown>) => ({ stopPropagation: vi.fn(), delta: 0, point: new Vector3(0.5, 0, 1), object, ...extra });
+    const dragged = event({ delta: DRAG_START_DISTANCE_PX + 1 });
+    act(() => onClick(dragged));
+    expect(handleRef.current!.pools.activeCount("firework")).toBe(0);
+    const behindProxy = event({ intersections: [{ object: Object.assign(new Object3D(), { name: `${SCENE_OBJECT_NAMES.propTapPrefix}house-0` }) }] });
+    act(() => onClick(behindProxy));
+    expect(handleRef.current!.pools.activeCount("firework")).toBe(0);
+    for (const name of [`${NEW_YEAR_PLAZA_FX_OBJECT_NAMES.launchpadTapPrefix}1`, NEW_YEAR_PLAZA_FX_OBJECT_NAMES.sculptureTap]) {
+      const behindPlazaFx = event({ intersections: [{ object: Object.assign(new Object3D(), { name }) }] });
+      act(() => onClick(behindPlazaFx));
+      expect(behindPlazaFx.stopPropagation).not.toHaveBeenCalled();
+    }
+    expect(handleRef.current!.pools.activeCount("firework")).toBe(0);
+    const tap = event({});
+    act(() => onClick(tap));
+    expect(tap.stopPropagation).toHaveBeenCalled();
+    expect(section.getAttribute("data-last-gimmick")).toBe("firework");
+    const fw = activeEntries(handleRef.current!.pools.firework);
+    expect(fw).toHaveLength(1);
+    expect(fw[0].state).toMatchObject({ x: 0.5, z: 1 });
+  });
+
+  it("NVT5 a village proxy in front of a pad or the 2027 lets the tap go on; alone it takes the tap", () => {
+    const { view, section } = setup();
+    const lamp = view.container.querySelector(`mesh[name^="${SCENE_OBJECT_NAMES.propTapPrefix}lamp-"]`)!;
+    const onClick = reactProps(lamp).onClick as (e: unknown) => void;
+    const hit = (name: string) => ({ object: Object.assign(new Object3D(), { name }) });
+    const event = (names: string[]) => ({ stopPropagation: vi.fn(), delta: 0, intersections: [hit(lamp.getAttribute("name")!), ...names.map(hit)] });
+    for (const behind of [`${NEW_YEAR_PLAZA_FX_OBJECT_NAMES.launchpadTapPrefix}3`, NEW_YEAR_PLAZA_FX_OBJECT_NAMES.sculptureTap]) {
+      const e = event([behind]);
+      act(() => onClick(e));
+      expect(e.stopPropagation).not.toHaveBeenCalled();
+      expect(section.getAttribute("data-last-gimmick")).toBeNull();
+    }
+    const alone = event([NEW_YEAR_PLAZA_FX_OBJECT_NAMES.groundTap]);
+    act(() => onClick(alone));
+    expect(alone.stopPropagation).toHaveBeenCalled();
+    expect(section.getAttribute("data-last-gimmick")).toBe("lamp-glow");
+  });
+
+  it("NVT4 no new object per village tap: the pools and every slot stay", () => {
+    const { handleRef, tickRef } = setup();
+    const { pools } = handleRef.current!;
+    const made = spies.createObjectPoolManager.length;
+    const slots = (["windowGlow", "chimneySmoke", "glow", "nudge"] as const).map((k) => {
+      const pool = pools[k] as ObjectPool<unknown>;
+      return Array.from({ length: pool.capacity }, (_, i) => pool.entryAt(i));
+    });
+    const kinds = ["house", "lamp", "tree"] as const;
+    for (let i = 0; i < 30; i++) {
+      NOW += STEP;
+      act(() => void handleRef.current!.tapVillage(kinds[i % 3], i % 5, null));
+      tickRef.current!();
+    }
+    expect(spies.createObjectPoolManager.length).toBe(made);
+    (["windowGlow", "chimneySmoke", "glow", "nudge"] as const).forEach((k, j) => {
+      const pool = pools[k] as ObjectPool<unknown>;
+      for (let i = 0; i < pool.capacity; i++) expect(pool.entryAt(i)).toBe(slots[j][i]);
+      expect(pool.activeCount).toBeLessThanOrEqual(pool.capacity);
+    });
   });
 });

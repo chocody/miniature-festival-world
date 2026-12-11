@@ -5,6 +5,7 @@ export const E2E_NEW_YEAR_PLAZA_FX_NAMES = {
   launchpads: "new-year-launchpads",
   launchpadTapPrefix: "new-year-launchpad-tap-",
   sculptureTap: "new-year-sculpture-tap",
+  groundTap: "new-year-ground-tap",
 } as const;
 
 /** = SCENE_OBJECT_NAMES.fireworks */

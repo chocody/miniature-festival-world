@@ -13,6 +13,8 @@ export const NEW_YEAR_PLAZA_FX_OBJECT_NAMES = Object.freeze({
   launchpads: "new-year-launchpads",
   launchpadTapPrefix: "new-year-launchpad-tap-",
   sculptureTap: "new-year-sculpture-tap",
+  /** MFW-166: the invisible ground disc whose empty-ground tap launches a firework. */
+  groundTap: "new-year-ground-tap",
 });
 
 /** MFW-143: the three.js `name` of the group the sky rise moves (zone-anchored objects). Not part of the shell mesh names above. */
