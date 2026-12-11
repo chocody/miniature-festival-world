@@ -2,6 +2,7 @@
 export const NEW_YEAR_SCENE_OBJECT_NAMES = Object.freeze({
   ground: "new-year-plaza-ground",
   ringPath: "new-year-plaza-ring-path",
+  plinth: "new-year-sculpture-plinth",
   sculpture: "new-year-sculpture-2027",
   skyGradient: "new-year-sky-gradient",
   backgroundStars: "new-year-background-stars",

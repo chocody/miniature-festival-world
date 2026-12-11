@@ -10,6 +10,7 @@ import {
   NEW_YEAR_VILLAGE_PART_SCALE,
   NEW_YEAR_VILLAGE_ROOF_MATERIAL,
   NEW_YEAR_VILLAGE_ROOF_PART,
+  NEW_YEAR_VILLAGE_SIGN_GAP,
   NEW_YEAR_VILLAGE_SKY_GAP,
 } from "./newYear.village.config";
 
@@ -25,7 +26,8 @@ describe("new year village config (MFW-136)", () => {
       pines: CHRISTMAS_VILLAGE.pines.slice(0, CHRISTMAS_INNER_RING_COUNTS.pines),
     };
     const N = NEW_YEAR_VILLAGE;
-    expect(angles(N.lamps)).toEqual(angles(C.lamps));
+    // MFW-165: the lamp behind the 2027 sign is left out.
+    expect(angles(N.lamps)).toEqual(angles(without(C.lamps, NEW_YEAR_VILLAGE_SIGN_GAP.lamps)));
     expect(angles(N.villagers)).toEqual(angles(C.villagers));
     expect(N.villagers.map((v) => v.hat)).toEqual(C.villagers.map((v) => v.hat));
     expect(angles(N.houses)).toEqual(angles(without(C.houses, NEW_YEAR_VILLAGE_SKY_GAP.houses)));
@@ -52,7 +54,7 @@ describe("new year village config (MFW-136)", () => {
     };
     close(angles(N.houses), [22.5, 67.5, 112.5, 247.5, 292.5, 337.5]);
     close(angles(N.pines), [0, 45, 90, 270, 315]);
-    close(angles(N.lamps), [0, 45, 90, 135, 180, 225, 270, 315]);
+    close(angles(N.lamps), [0, 45, 90, 135, 225, 270, 315]);
     close(angles(N.villagers), [10, 70, 130, 190, 250, 310]);
     expect(N.villagers.map((v) => v.hat)).toEqual([false, true, false, true, false, true]);
     for (const p of N.houses) expect(p.radius).toBeCloseTo(4.0, 12);

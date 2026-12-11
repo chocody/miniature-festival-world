@@ -109,10 +109,14 @@ describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
     expect(vi.getTimerCount()).toBe(1);
   });
 
-  it("CD8 never takes a touch and floats right of the HUD column (md: left of the side panel)", () => {
+  it("CD8 never takes a touch; the sky centrepiece below the HUD column (md: left of the side panel), big clock (MFW-165)", () => {
     mountAt(TARGET - 600_000);
     expect(hud().className).toContain("pointer-events-none");
     expect(hud().className).toContain("fixed");
+    expect(hud().className).toContain("top-[max(28dvh,11rem)]");
     expect(hud().className).toContain("md:right-");
+    const clock = hud().querySelector('[data-countdown-part="chip"] span:nth-child(2)')!;
+    expect(clock.textContent).toBe("00:10:00");
+    expect(clock.className).toContain("text-[3.5rem]");
   });
 });

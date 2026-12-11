@@ -6,7 +6,6 @@ import {
   NEW_YEAR_SCULPTURE_GLOW_LOOK as LOOK,
 } from "@/config/events/newYear.fx.config";
 import { NEW_YEAR_PLAZA } from "@/config/events/newYear.look.config";
-import { NEW_YEAR_SCULPTURE } from "@/config/events/newYear.scene.config";
 import { NEW_YEAR_VILLAGE } from "@/config/events/newYear.village.config";
 import { MIN_TOUCH_TARGET_WORLD_RADIUS, NO_BOUNCE, TAP_PROXY_INRADIUS_RATIO } from "@/config/gimmicks.config";
 import { EFFECT_POOL_CAPS } from "@/config/performance.config";
@@ -31,7 +30,6 @@ afterEach(() => vi.restoreAllMocks());
 
 const DEG = Math.PI / 180;
 const P = NEW_YEAR_LAUNCHPADS;
-const S = NEW_YEAR_SCULPTURE;
 
 function sculptureMesh() {
   return new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 1);
@@ -63,12 +61,13 @@ describe("New Year plaza fx helpers (MFW-149)", () => {
     expect(bases.length).toBeGreaterThan(0);
     for (const p of NEW_YEAR_LAUNCHPAD_POINTS) {
       expect(Math.hypot(p.x, p.z) + P.padRadius).toBeLessThanOrEqual(innerEdge);
-      expect(Math.abs(p.z) - P.padRadius).toBeGreaterThan(S.plinth.depth / 2);
+      // MFW-165: clear of the 2027 sign at the back of the plaza.
+      expect(p.z - P.padRadius).toBeGreaterThan(NEW_YEAR_SCULPTURE_TAP_TARGET.center.z + NEW_YEAR_SCULPTURE_TAP_TARGET.scale[2] / 2);
       for (const b of bases) expect(Math.hypot(p.x - b.x, p.z - b.z)).toBeGreaterThanOrEqual(P.clearance);
     }
   });
 
-  it("PFL3 pad proxies cover the touch target; the sky sculpture box (MFW-163) is 4.345 × 1.54 × 0.33 centred at (0, 2.27, −4.75); confetti from its top", () => {
+  it("PFL3 pad proxies cover the touch target; the 2027 sign box (MFW-165) is 2.67 × 1.08 × 0.48 centred at (0, 0.54, −1.6); confetti from its top", () => {
     expect(NEW_YEAR_LAUNCHPAD_TAP_TARGETS).toHaveLength(4);
     NEW_YEAR_LAUNCHPAD_TAP_TARGETS.forEach((t, i) => {
       expect(t.name).toBe(`${NEW_YEAR_PLAZA_FX_OBJECT_NAMES.launchpadTapPrefix}${i}`);
@@ -76,13 +75,13 @@ describe("New Year plaza fx helpers (MFW-149)", () => {
       expect(t.center.y).toBeCloseTo(NEW_YEAR_PLAZA.groundY + P.padHeight / 2, 12);
     });
     const [w, h, d] = NEW_YEAR_SCULPTURE_TAP_TARGET.scale;
-    // the text alone (no plinth): 3.95 × 1.4 × 0.3 scaled by 1.1
-    expect(w).toBeCloseTo(4.345, 9);
-    expect(h).toBeCloseTo(1.54, 9);
-    expect(d).toBeCloseTo(0.33, 9);
-    expect(NEW_YEAR_SCULPTURE_TAP_TARGET.center).toEqual({ x: 0, y: expect.closeTo(2.27, 9), z: -4.75 });
+    // the plinth (3.95 + 2 × 0.25 wide, 0.8 deep) and the text (1.4 over a 0.4 plinth), scaled by 0.6
+    expect(w).toBeCloseTo(2.67, 9);
+    expect(h).toBeCloseTo(1.08, 9);
+    expect(d).toBeCloseTo(0.48, 9);
+    expect(NEW_YEAR_SCULPTURE_TAP_TARGET.center).toEqual({ x: 0, y: expect.closeTo(0.54, 9), z: -1.6 });
     expect(NEW_YEAR_SCULPTURE_TAP_TARGET.name).toBe(NEW_YEAR_PLAZA_FX_OBJECT_NAMES.sculptureTap);
-    expect(NEW_YEAR_CONFETTI_ORIGIN).toEqual({ x: 0, y: expect.closeTo(3.04, 9), z: -4.75 });
+    expect(NEW_YEAR_CONFETTI_ORIGIN).toEqual({ x: 0, y: expect.closeTo(1.08, 9), z: -1.6 });
   });
 
   it("PFL4 writeSculptureGlow: no entry = untouched; the curve's intensity; static under reduced motion; off at durationMs", () => {

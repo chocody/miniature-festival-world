@@ -90,7 +90,7 @@ describe("new year village layout (MFW-136)", () => {
   it("NVL1 houses, pines and lamps lie outside the plaza; villagers on the ring path; on the ground; inside the ground disc", () => {
     expect(ALL.filter((f) => f.kind === "house")).toHaveLength(6);
     expect(ALL.filter((f) => f.kind === "pine")).toHaveLength(5);
-    expect(ALL.filter((f) => f.kind === "lamp")).toHaveLength(8);
+    expect(ALL.filter((f) => f.kind === "lamp")).toHaveLength(7); // MFW-165: none behind the sign
     for (const f of ALL.filter((f) => f.kind !== "villager")) {
       expect(dist(f) - f.r, `${f.kind} inner edge`).toBeGreaterThanOrEqual(NEW_YEAR_PLAZA.radius);
     }

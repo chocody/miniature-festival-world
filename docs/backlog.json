@@ -2531,6 +2531,63 @@
           "blockedBy": [
             "17.24"
           ]
+        },
+        {
+          "id": "17.30",
+          "summary": "The countdown is the sky's centrepiece; the 2027 stands as a sign in the village",
+          "goal": "Owner (2026-12-11, screen recording of the New Year world): \"บนฟ้าควรเป็นเลขนับถอยหลังก่อนจะถึงวัน บนฟ้า / 2027 ตั้งเป็นป้ายในหมู่บ้าน\".",
+          "ac": [
+            "The countdown (17.22) is drawn large in the middle of the sky where the 2027 hung, clear of the HUD and the panels at 360×640 and desktop; the chip, final-minute and banner phases stay",
+            "The 2027 sculpture stands in the village as a sign (smaller, on its plinth), never covering the plaza focus or the newest sky zone; still tappable (glow + confetti)",
+            "Unit tests for the sign placement and the countdown layout; e2e screenshots phone and desktop; no overlap with the HUD"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "3d",
+            "ui"
+          ],
+          "blockedBy": [
+            "17.22",
+            "17.28"
+          ]
+        },
+        {
+          "id": "17.31",
+          "summary": "New Year village taps: houses, pines, lamps and the ground react like the Christmas village",
+          "goal": "Owner (2026-12-11, screen recording of the New Year world): \"ไม่เห็น interact อะไรได้เลย ... กดอะไรก็ไม่ได้ ได้แค่ 2027 และ หมู่บ้านก็ด้วย\".",
+          "ac": [
+            "In WORLD_EXPLORE a tap on a New Year house lights its windows and puffs chimney smoke, a pine shakes, a lamp glows, the empty plaza ground launches the New Year (rising stars) firework, as the Christmas village does (MFW-114)",
+            "Pooled effects only (per-tier caps), no new object per tap; reduced motion: no motion or flashes",
+            "Unit tests of the tap targets and the reactions; e2e taps on each kind record their reaction"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "3d"
+          ],
+          "blockedBy": [
+            "17.24",
+            "17.29"
+          ]
+        },
+        {
+          "id": "17.32",
+          "summary": "New Year plaza turns: a sideways drag on the village rotates it",
+          "goal": "Owner (2026-12-11, screen recording of the New Year world): \"หมุนไม่ได้\".",
+          "ac": [
+            "A sideways drag that starts on the plaza or the village turns the village ring (houses, pines, lamps, pads, the 2027 sign) around the plaza centre like a turntable; a drag in the sky still scrolls the sky zones",
+            "Inertia like the Christmas orbit; reduced motion: no coast; the stars and their coordinates never move",
+            "Unit tests of the turn state; e2e: a drag on the ground turns the village, a drag in the sky does not"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "3d"
+          ],
+          "blockedBy": [
+            "17.31"
+          ]
         }
       ]
     },

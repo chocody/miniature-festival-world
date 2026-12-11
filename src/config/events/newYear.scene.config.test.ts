@@ -7,11 +7,11 @@ import { NEW_YEAR_PLAZA } from "./newYear.look.config";
 import {
   NEW_YEAR_HERO_ANCHOR,
   NEW_YEAR_SCULPTURE,
-  NEW_YEAR_SCULPTURE_SKY,
+  NEW_YEAR_SCULPTURE_SIGN,
   NEW_YEAR_SCULPTURE_TEXT_HEIGHT,
   NEW_YEAR_SHELL_VIEW,
   NEW_YEAR_SKY_BACKDROP,
-  sculptureSkyPoint,
+  sculptureSignPoint,
 } from "./newYear.scene.config";
 
 type Box = { min: readonly [number, number, number]; max: readonly [number, number, number] };
@@ -39,26 +39,34 @@ describe("newYear.scene.config (MFW-135)", () => {
     expect(NEW_YEAR_SKY_BACKDROP.groundY).toBe(NEW_YEAR_PLAZA.groundY);
   });
 
-  it("NS2 the hero at its largest zoom does not touch the sky sculpture (MFW-163)", () => {
+  it("NS2 the hero at its largest zoom touches neither the 2027 sign nor its plinth (MFW-165)", () => {
     const s = NEW_YEAR_SCULPTURE;
-    const half = segmentTextWidth(s.text, s) / 2;
-    const bottom = NEW_YEAR_PLAZA.groundY + s.plinth.height;
-    const lo = sculptureSkyPoint({ x: -half, y: bottom, z: -s.depth / 2 });
-    const hi = sculptureSkyPoint({ x: half, y: bottom + NEW_YEAR_SCULPTURE_TEXT_HEIGHT, z: s.depth / 2 });
-    const sculpture: Box = { min: [lo.x, lo.y, lo.z], max: [hi.x, hi.y, hi.z] };
+    const g = NEW_YEAR_PLAZA.groundY;
+    const halfW = segmentTextWidth(s.text, s) / 2 + s.plinth.margin;
+    const halfD = Math.max(s.plinth.depth, s.depth) / 2;
+    const lo = sculptureSignPoint({ x: -halfW, y: g, z: -halfD });
+    const hi = sculptureSignPoint({ x: halfW, y: g + s.plinth.height + NEW_YEAR_SCULPTURE_TEXT_HEIGHT, z: halfD });
+    const sign: Box = { min: [lo.x, lo.y, lo.z], max: [hi.x, hi.y, hi.z] };
     const radius = NEW_YEAR_HERO.baseScale * STAR_MODEL_RADIUS * PINCH_ZOOM_MAX;
-    expect(sphereBoxDistance(NEW_YEAR_HERO_ANCHOR, sculpture)).toBeGreaterThan(radius);
+    expect(sphereBoxDistance(NEW_YEAR_HERO_ANCHOR, sign)).toBeGreaterThan(radius);
   });
 
-  it("NS3 sculptureSkyPoint puts the text bottom centre on NEW_YEAR_SCULPTURE_SKY and scales about it (MFW-163)", () => {
-    expect(Object.isFrozen(NEW_YEAR_SCULPTURE_SKY)).toBe(true);
-    const p = NEW_YEAR_SCULPTURE_SKY;
-    const bottom = NEW_YEAR_PLAZA.groundY + NEW_YEAR_SCULPTURE.plinth.height;
-    expect(sculptureSkyPoint({ x: 0, y: bottom, z: 0 })).toEqual({ x: p.x, y: p.bottomY, z: p.z });
-    const q = sculptureSkyPoint({ x: 1, y: bottom + 2, z: -0.5 });
+  it("NS3 sculptureSignPoint puts the plinth bottom centre on the ground at NEW_YEAR_SCULPTURE_SIGN and scales about it (MFW-165)", () => {
+    expect(Object.isFrozen(NEW_YEAR_SCULPTURE_SIGN)).toBe(true);
+    const p = NEW_YEAR_SCULPTURE_SIGN;
+    const g = NEW_YEAR_PLAZA.groundY;
+    expect(sculptureSignPoint({ x: 0, y: g, z: 0 })).toEqual({ x: p.x, y: g, z: p.z });
+    const q = sculptureSignPoint({ x: 1, y: g + 2, z: -0.5 });
     expect(q.x).toBeCloseTo(p.x + p.scale, 12);
-    expect(q.y).toBeCloseTo(p.bottomY + 2 * p.scale, 12);
+    expect(q.y).toBeCloseTo(g + 2 * p.scale, 12);
     expect(q.z).toBeCloseTo(p.z - 0.5 * p.scale, 12);
+    expect(p.scale).toBeGreaterThan(0);
+    expect(p.scale).toBeLessThan(1); // a sign, smaller than the old plaza centrepiece
+    // The whole sign stands on the plaza disc, behind its centre (the plaza focus).
+    const halfW = (segmentTextWidth(NEW_YEAR_SCULPTURE.text, NEW_YEAR_SCULPTURE) / 2 + NEW_YEAR_SCULPTURE.plinth.margin) * p.scale;
+    const halfD = (NEW_YEAR_SCULPTURE.plinth.depth / 2) * p.scale;
+    expect(p.z + halfD).toBeLessThan(0);
+    expect(Math.hypot(Math.abs(p.x) + halfW, Math.abs(p.z) + halfD)).toBeLessThan(NEW_YEAR_PLAZA.radius);
     expect(NEW_YEAR_SCULPTURE_TEXT_HEIGHT).toBeCloseTo(2 * NEW_YEAR_SCULPTURE.segmentLength + NEW_YEAR_SCULPTURE.thickness, 12);
   });
 });

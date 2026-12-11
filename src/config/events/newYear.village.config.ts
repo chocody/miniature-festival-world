@@ -43,6 +43,12 @@ export const NEW_YEAR_VILLAGE_SKY_GAP = Object.freeze({
   pines: Object.freeze([3, 4, 5]),
 });
 
+/**
+ * MFW-165: the lamp left out of the 8-ring because its post would stand up through the middle of the "2027" sign at the back of the
+ * plaza (the lamp at 180 degrees). Technical (follows from the sign spot).
+ */
+export const NEW_YEAR_VILLAGE_SIGN_GAP = Object.freeze({ lamps: Object.freeze([4]) });
+
 const R = NEW_YEAR_PLAZA.radius;
 const S = NEW_YEAR_VILLAGE_PART_SCALE;
 const RINGS = NEW_YEAR_VILLAGE_RINGS;
@@ -70,7 +76,7 @@ export const NEW_YEAR_VILLAGE: RingVillageDefinition = Object.freeze({
   // The pine's top clump; New Year has no snow, so it is drawn in the foliage material together with the other clumps
   // (newYearVillageLayout.ts). DRAFT, the 16.19 values.
   pineSnowCap: Object.freeze({ y: 0.88, radius: 0.15 }),
-  lamps: evenRingPlacements(RINGS.lamps.count, RINGS.lamps.startDeg, R + OFFSETS.lamps, S),
+  lamps: withoutIndices(evenRingPlacements(RINGS.lamps.count, RINGS.lamps.startDeg, R + OFFSETS.lamps, S), NEW_YEAR_VILLAGE_SIGN_GAP.lamps),
   villagers: Object.freeze(
     evenRingPlacements(RINGS.villagers.count, RINGS.villagers.startDeg, R - NEW_YEAR_PLAZA.ringPath.width / 2, S).map(
       (p, i): RingVillagerPlacement => Object.freeze({ ...p, hat: NEW_YEAR_VILLAGER_HAT_INDICES.includes(i) }),

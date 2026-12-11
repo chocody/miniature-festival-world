@@ -22,29 +22,29 @@ export const NEW_YEAR_SCULPTURE = Object.freeze({
 });
 
 /**
- * MFW-163 (story 17.28; owner 2026-12-10: "ขยับไปไว้เป็นฉากตรงท้องฟ้า"): the "2027" hangs in the sky as the backdrop, not on the
- * plaza. The bars keep their plaza layout (bottom of the text at plinth height above groundY) and the whole sculpture is scaled by
- * `scale` about its bottom centre, which lands at (x, bottomY, z). z sits between the background stars (SKY_PLANE_Z − starDepthOffset)
- * and the gradient (SKY_PLANE_Z − gradientDepthOffset), so the wish stars and their taps stay in front. No plinth in the sky.
- * x, bottomY and scale are DRAFT (owner reviews from the PR screenshots); z is technical (draw order).
+ * MFW-165 (story 17.30; owner 2026-12-11: "2027 ตั้งเป็นป้ายในหมู่บ้าน"): the "2027" stands in the village as a sign, back on its plinth
+ * (MFW-163 had hung it in the sky; the countdown takes the sky now). The sculpture keeps its plaza layout (plinth bottom on groundY,
+ * centred on x = z = 0) and the whole sign is scaled by `scale` about that bottom centre, which lands at (x, groundY, z): the back
+ * of the plaza, in front of the newest sky zone and behind the plaza focus. x, z and scale are DRAFT (owner reviews from the PR
+ * screenshots).
  */
-export const NEW_YEAR_SCULPTURE_SKY = Object.freeze({ x: 0, bottomY: 1.5, z: -4.75, scale: 1.1 });
+export const NEW_YEAR_SCULPTURE_SIGN = Object.freeze({ x: 0, z: -1.6, scale: 0.6 });
 
 /** Height of the "2027" bars above the bottom of the text, before `scale` (two segments plus one bar thickness). */
 export const NEW_YEAR_SCULPTURE_TEXT_HEIGHT = 2 * NEW_YEAR_SCULPTURE.segmentLength + NEW_YEAR_SCULPTURE.thickness;
 
 /**
- * Maps a point of the plaza-layout sculpture (text bottom at groundY + plinth height, centred on x = z = 0) to the world: the
- * text bottom centre goes to NEW_YEAR_SCULPTURE_SKY (x, bottomY, z), scaled by its `scale`. Pure, allocates the result.
+ * Maps a point of the plaza-layout sculpture (plinth bottom at groundY, centred on x = z = 0) to the world: that bottom centre goes
+ * to NEW_YEAR_SCULPTURE_SIGN (x, groundY, z), scaled by its `scale`. Pure, allocates the result.
  */
-export function sculptureSkyPoint(local: { readonly x: number; readonly y: number; readonly z: number }): {
+export function sculptureSignPoint(local: { readonly x: number; readonly y: number; readonly z: number }): {
   x: number;
   y: number;
   z: number;
 } {
-  const p = NEW_YEAR_SCULPTURE_SKY;
-  const textBottomY = NEW_YEAR_PLAZA.groundY + NEW_YEAR_SCULPTURE.plinth.height;
-  return { x: p.x + p.scale * local.x, y: p.bottomY + p.scale * (local.y - textBottomY), z: p.z + p.scale * local.z };
+  const p = NEW_YEAR_SCULPTURE_SIGN;
+  const g = NEW_YEAR_PLAZA.groundY;
+  return { x: p.x + p.scale * local.x, y: g + p.scale * (local.y - g), z: p.z + p.scale * local.z };
 }
 
 /** The sky backdrop: SkyBackdropSpec plus the star size and the height of the gradient's middle row above groundY. */
