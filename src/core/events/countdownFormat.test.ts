@@ -4,10 +4,9 @@ import { NEW_YEAR_COPY } from "@/config/events/newYear.copy";
 import { countdownParts, countdownState } from "./countdown";
 import {
   countdownAnnouncement,
-  countdownChipLines,
+  countdownHoursLeft,
   countdownHudView,
   fillCountdownTemplate,
-  formatCountdownClock,
   msUntilNextSecond,
 } from "./countdownFormat";
 
@@ -22,18 +21,16 @@ describe("countdown HUD formatting (MFW-147)", () => {
     expect(msUntilNextSecond(TARGET + 999)).toBe(1);
   });
 
-  it("CF2 the clock is hh:mm:ss, zero-padded", () => {
-    expect(formatCountdownClock(countdownParts(3_723_000))).toBe("01:02:03");
-    expect(formatCountdownClock(countdownParts(0))).toBe("00:00:00");
+  it("CF2 (MFW-168) the hours left are whole hours rounded up: never 0 before the end", () => {
+    expect(countdownHoursLeft(countdownParts((19 * 86_400 + 18 * 3600 + 41 * 60 + 27) * 1000))).toBe(19 * 24 + 19);
+    expect(countdownHoursLeft(countdownParts(3 * 3_600_000))).toBe(3);
+    expect(countdownHoursLeft(countdownParts(3 * 3_600_000 + 1))).toBe(4);
+    expect(countdownHoursLeft(countdownParts(61_000))).toBe(1);
+    expect(countdownHoursLeft(countdownParts(0))).toBe(0);
   });
 
   it("CF3 templates fill known keys and leave unknown ones", () => {
     expect(fillCountdownTemplate("อีก {days} วัน {x}", { days: 3 })).toBe("อีก 3 วัน {x}");
-  });
-
-  it("CF4 the chip splits around {time}: lead with days, the clock, the tail", () => {
-    const parts = countdownParts((2 * 86_400 + 3 * 3600 + 4 * 60 + 5) * 1000);
-    expect(countdownChipLines(COPY.chip, parts)).toEqual({ lead: "อีก 2 วัน", time: "03:04:05", tail: "สู่ปี 2027" });
   });
 
   it("CF5 each phase has one view: chip, numerals, banner (show and greeting), nothing after", () => {

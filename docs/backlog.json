@@ -2588,6 +2588,23 @@
           "blockedBy": [
             "17.31"
           ]
+        },
+        {
+          "id": "17.33",
+          "summary": "New Year sky countdown shows only the hours left",
+          "goal": "Owner (2026-12-12, screenshot of the sky countdown): \"ขอแค่จำนวนชมอย่างเดียวพอแล้วเดี๋ยว design วิธีแสดงใหม่\".",
+          "ac": [
+            "Before the final minute the sky countdown shows only the number of hours left until midnight Thai time (no days line, no hh:mm:ss clock, no tail or Thai-time note); the final-minute numerals and the greeting banner are unchanged",
+            "The hours count is whole hours rounded up (never 0 before the final minute) and is pinned by unit tests; layout stays DRAFT until the owner's redesign"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "ui"
+          ],
+          "blockedBy": [
+            "17.30"
+          ]
         }
       ]
     },

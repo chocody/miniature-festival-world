@@ -117,6 +117,7 @@ export const NEW_YEAR_COPY: EventCopy = Object.freeze({
   }),
   countdown: Object.freeze({
     chip: "อีก {days} วัน {time} สู่ปี 2027",
+    hoursUnit: "ชั่วโมง", // MFW-168, DRAFT
     finalMinute: "อีก {seconds} วินาทีสู่ปี 2027",
     thaiTimeNote: "เวลาประเทศไทย",
     greeting: "สวัสดีปีใหม่ 2027",
