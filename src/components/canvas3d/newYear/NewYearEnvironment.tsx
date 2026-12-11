@@ -10,7 +10,7 @@ import {
   applyNewYearSkyBackdrop,
   createNewYearEnvironmentAssets,
 } from "./newYearEnvironmentMeshes";
-import { NEW_YEAR_SKY_RISE_GROUP_NAME } from "./newYearSceneNames";
+import { NEW_YEAR_PLAZA_TURN_GROUP_NAME, NEW_YEAR_SKY_RISE_GROUP_NAME } from "./newYearSceneNames";
 
 export interface NewYearEnvironmentProps {
   readonly tier: RenderTier;
@@ -22,6 +22,10 @@ export interface NewYearEnvironmentProps {
   readonly riseGroupRef?: Ref<Group>;
   /** MFW-143: zone-anchored children (wish stars, send ghost) that rise with the sky. */
   readonly children?: ReactNode;
+  /** MFW-167: the group the plaza turn rotates (the "2027" sign, its plinth and `plaza`). */
+  readonly turnGroupRef?: Ref<Group>;
+  /** MFW-167: the plaza objects that turn with the sign (the village and the plaza effects). */
+  readonly plaza?: ReactNode;
 }
 
 /**
@@ -29,8 +33,19 @@ export interface NewYearEnvironmentProps {
  * stars (6 primitives, 6 draw calls). No useFrame, no pool: nothing animates, so reduced motion needs no branch. One asset set per tier, disposed on a tier
  * change and on unmount; a sky layout change only rewrites the gradient and the star matrices.
  * MFW-143: the background stars and the children sit in one rise group (the sky springs up when a zone is added); the gradient, the plaza and the "2027" stay put.
+ * MFW-167: the "2027" sign, its plinth and `plaza` sit in one turn group (the plaza turntable); the ground disc and ring path are
+ * round about the plaza centre, so they stay out of it.
  */
-export function NewYearEnvironment({ tier, shadows, layout, sculptureRef, riseGroupRef, children }: NewYearEnvironmentProps): JSX.Element {
+export function NewYearEnvironment({
+  tier,
+  shadows,
+  layout,
+  sculptureRef,
+  riseGroupRef,
+  children,
+  turnGroupRef,
+  plaza,
+}: NewYearEnvironmentProps): JSX.Element {
   const assets = useMemo(() => createNewYearEnvironmentAssets(tier), [tier]);
   useEffect(() => () => assets.dispose(), [assets]);
   const invalidate = useThree((s) => s.invalidate);
@@ -63,8 +78,11 @@ export function NewYearEnvironment({ tier, shadows, layout, sculptureRef, riseGr
       </group>
       <primitive object={assets.ground} />
       <primitive object={assets.ringPath} />
-      <primitive object={assets.plinth} />
-      <primitive object={assets.sculpture} />
+      <group name={NEW_YEAR_PLAZA_TURN_GROUP_NAME} ref={turnGroupRef}>
+        <primitive object={assets.plinth} />
+        <primitive object={assets.sculpture} />
+        {plaza}
+      </group>
     </>
   );
 }

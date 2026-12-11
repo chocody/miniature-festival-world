@@ -11,7 +11,7 @@ import { skyBackdropLayout } from "@/core/world/skyBackdrop";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { NewYearEnvironment } from "./NewYearEnvironment";
 import type { NewYearEnvironmentAssets } from "./newYearEnvironmentMeshes";
-import { NEW_YEAR_SCENE_OBJECT_NAMES, NEW_YEAR_SKY_RISE_GROUP_NAME } from "./newYearSceneNames";
+import { NEW_YEAR_PLAZA_TURN_GROUP_NAME, NEW_YEAR_SCENE_OBJECT_NAMES, NEW_YEAR_SKY_RISE_GROUP_NAME } from "./newYearSceneNames";
 
 const r3f = vi.hoisted(() => ({ invalidate: vi.fn(), useFrame: vi.fn() }));
 vi.mock("@react-three/fiber", () => ({
@@ -185,5 +185,31 @@ describe("NewYearEnvironment (MFW-135)", () => {
       expect(group.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES[key]}"]`), key).toHaveLength(0);
       expect(container.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES[key]}"]`), key).toHaveLength(1);
     }
+  });
+
+  it("NE-T1 (MFW-167) the turn group holds the sign, its plinth and the plaza children; the ground, ring path, sky and rise group stay outside", () => {
+    const { container } = render(
+      <NewYearEnvironment
+        tier="HIGH"
+        shadows
+        layout={layoutOf(6)}
+        riseGroupRef={createRef()}
+        turnGroupRef={createRef()}
+        plaza={<mesh name="ne-t1-plaza" />}
+      >
+        <mesh name="ne-t1-star" />
+      </NewYearEnvironment>,
+    );
+    const turn = container.querySelector(`group[name="${NEW_YEAR_PLAZA_TURN_GROUP_NAME}"]`)!;
+    expect(turn).not.toBeNull();
+    for (const key of ["plinth", "sculpture"] as const) {
+      expect(turn.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES[key]}"]`), key).toHaveLength(1);
+    }
+    expect(turn.querySelectorAll('mesh[name="ne-t1-plaza"]')).toHaveLength(1);
+    for (const key of ["skyGradient", "ground", "ringPath", "backgroundStars"] as const) {
+      expect(turn.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES[key]}"]`), key).toHaveLength(0);
+    }
+    expect(turn.querySelectorAll(`group[name="${NEW_YEAR_SKY_RISE_GROUP_NAME}"]`)).toHaveLength(0);
+    expect(turn.querySelectorAll('mesh[name="ne-t1-star"]')).toHaveLength(0);
   });
 });

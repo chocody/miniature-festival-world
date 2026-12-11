@@ -41,6 +41,7 @@ import { useOpenSkyZone, useSkySend } from "./useSkySend";
 import { NewYearStarMarkContext } from "./NewYearStarMark";
 import type { NewYearStarMarkProps, NewYearStarMarkTick } from "./starMark";
 import { useNewYearFindMy } from "./useNewYearFindMy";
+import { usePlazaTurn } from "./usePlazaTurn";
 
 /*
  * The New Year 3D viewport, its own lazy chunk (FlowRoot; MFW-140). MFW-135 (story 17-10): a static night scene shell — the
@@ -136,16 +137,23 @@ export function NewYearSceneViewport({
   // MFW-142: the star flight (rise, trail, twinkle) and the handle of the ghost mesh it moves.
   const starFlightTickRef = useRef<NewYearStarFlightTick | null>(null);
   const sendGhostHandleRef = useRef<NewYearSendGhostHandle | null>(null);
+  const zoneCountRef = useRef(view.zoneCount);
+  const requestFrame = useCallback(() => invalidateRef.current?.(), []);
+  const getZoom = useCallback(() => cameraRef.current?.zoom ?? SCENE_CAMERA_ZOOM, []);
+  const getCamera = useCallback(() => cameraRef.current, []);
+  // MFW-167: a sideways pan that starts on the plaza turns it (stepped in the scene frame below).
+  const turn = usePlazaTurn({ mode, getCamera, getZoom, requestFrame, sectionRef });
+  const turnTick = turn.tick;
+  const turnAction = turn.onAction;
+  const turnDown = turn.pointerDown;
   const onSceneFrame = useCallback(() => {
+    const turning = turnTick();
     const fx = plazaFxTickRef.current?.() ?? false;
     const stars = starsTickRef.current?.() ?? false;
     const flight = starFlightTickRef.current?.() ?? false;
     const mark = starMarkTickRef.current?.() ?? false;
-    return fx || stars || flight || mark;
-  }, []);
-  const zoneCountRef = useRef(view.zoneCount);
-  const requestFrame = useCallback(() => invalidateRef.current?.(), []);
-  const getZoom = useCallback(() => cameraRef.current?.zoom ?? SCENE_CAMERA_ZOOM, []);
+    return turning || fx || stars || flight || mark;
+  }, [turnTick]);
   const sky = useSkyCamera({
     mode,
     sceneShown,
@@ -173,16 +181,17 @@ export function NewYearSceneViewport({
     (action: InteractionAction) => {
       heroAction(action);
       findMyAction(action);
-      skyAction(action);
+      // A pan that started on the plaza turns it with its sideways part; the sky still scrolls with the vertical part.
+      if (turnAction(action) && action.type === "PAN_RIVER") skyAction({ ...action, deltaX: 0 });
+      else skyAction(action);
       const el = sectionRef.current;
       if (el) el.dataset.sceneInput = action.type; // e2e hook: the last gesture action (direct DOM write)
     },
-    [heroAction, findMyAction, skyAction],
+    [heroAction, findMyAction, skyAction, turnAction],
   );
   const pointer = useHeroPointerInput(mode, onAction);
 
   // MFW-141: send mode (ghost, tap, flick); the world points of a tap stay in the hook (A).
-  const getCamera = useCallback(() => cameraRef.current, []);
   const getPanX = useCallback(() => getSkyRig().panX, [getSkyRig]);
   const send = useSkySend({
     sectionRef,
@@ -204,9 +213,10 @@ export function NewYearSceneViewport({
   const onPointerDown = useCallback(
     (e: PointerEvent<HTMLElement>) => {
       sendDown(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      turnDown(e.clientX, e.clientY);
       heroDown(e);
     },
-    [sendDown, heroDown],
+    [sendDown, turnDown, heroDown],
   );
   const onPointerUp = useCallback(
     (e: PointerEvent<HTMLElement>) => {
@@ -333,6 +343,20 @@ export function NewYearSceneViewport({
           layout={skyLayout}
           sculptureRef={sculptureRef}
           riseGroupRef={sky.riseGroupRef}
+          turnGroupRef={turn.groupRef}
+          plaza={
+            <>
+              <NewYearVillage shadows={settings.shadows} pineClumpsRef={pineClumpsRef} />
+              <NewYearPlazaFx
+                enabled={mode === "WORLD_EXPLORE"}
+                tickRef={plazaFxTickRef}
+                sectionRef={sectionRef}
+                sculptureRef={sculptureRef}
+                pineClumpsRef={pineClumpsRef}
+                shadows={settings.shadows}
+              />
+            </>
+          }
         >
           <NewYearStars
             zoneCount={view.zoneCount}
@@ -359,15 +383,6 @@ export function NewYearSceneViewport({
             sectionRef={sectionRef}
           />
         </NewYearEnvironment>
-        <NewYearVillage shadows={settings.shadows} pineClumpsRef={pineClumpsRef} />
-        <NewYearPlazaFx
-          enabled={mode === "WORLD_EXPLORE"}
-          tickRef={plazaFxTickRef}
-          sectionRef={sectionRef}
-          sculptureRef={sculptureRef}
-          pineClumpsRef={pineClumpsRef}
-          shadows={settings.shadows}
-        />
         {mode === "CUSTOMIZE" && <NewYearHeroStar design={heroDesign ?? STAR_DEFAULT_DESIGN} control={hero.control} />}
       </Canvas>
     </section>
