@@ -149,7 +149,7 @@ describe("river placement strategy", () => {
   });
 
   it("registry", () => {
-    expect(getCreationPlacementStrategy("new_year")).toBeNull();
+    expect(getCreationPlacementStrategy("chinese_new_year")).toBeNull();
     expect(getCreationPlacementStrategy("loy_krathong")).toBe(getCreationPlacementStrategy("loy_krathong"));
   });
 

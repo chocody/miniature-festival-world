@@ -2193,7 +2193,7 @@
           "summary": "Sky placement on the server write path",
           "goal": "POST /api/creations stores a star in the right constellation zone and free slot, also in the midnight rush.",
           "ac": [
-            "A sky placement strategy registered for new_year: only PLANAR_ZONE; zone = first below capacity (hidden rows counted) else N+1, capped by the max zone count (then a calm 409); nearest free slot to the candidate (u, v), projected onto the open zone when the candidate names a full one; written with the slot-keyed guarded insert (16.34); New Year retention (17.2)",
+            "A sky placement strategy registered for new_year: only PLANAR_ZONE; zone = first below capacity (hidden rows counted) else N+1, capped by the max zone count (then a calm 409); nearest free slot to the candidate (u, v), projected onto the open zone when the candidate names a full one; written with the occupant-set guarded insert that Christmas uses, no migration (owner, 2026-12-22; the slot-keyed insert stays in 16.34); New Year retention (17.2)",
             "Route and strategy tests: exact free slot → 201 same coord; slot taken by a visible or hidden row → nearest free slot; full zone → next zone; off-slot candidate snapped; non-planar coord or u, v out of range → 400; a race for one slot → one wins, the other gets the nearest free slot; PII wish → 422 (G); no private keys in responses (C); privacy-auditor"
           ],
           "labels": [
@@ -2202,7 +2202,6 @@
           ],
           "blockedBy": [
             "16.11",
-            "16.34",
             "17.4",
             "17.6"
           ]
