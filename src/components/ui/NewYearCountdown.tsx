@@ -5,6 +5,7 @@ import {
   COUNTDOWN_COMPACT_SCALE,
   COUNTDOWN_DIGIT_HEIGHTS,
   COUNTDOWN_DIGIT_LOOKS,
+  COUNTDOWN_FAINT_OPACITY,
   COUNTDOWN_GROUP_GAP,
   COUNTDOWN_HUD,
   COUNTDOWN_VEIL,
@@ -33,7 +34,7 @@ import { useShowReplay } from "./useShowReplay";
  * visitor's own star is behind it. DRAFT look.
  */
 export const NEW_YEAR_COUNTDOWN_SKY_CLASS =
-  "pointer-events-none fixed inset-0 -z-10 motion-safe:transition-opacity motion-safe:duration-300 [:root:has([data-sky-zoom=in])_&]:opacity-25";
+  "pointer-events-none fixed inset-0 -z-10 motion-safe:transition-opacity motion-safe:duration-300 [:root:has([data-sky-zoom=in])_&]:opacity-60";
 
 /**
  * Where the countdown floats (MFW-147, MFW-165, MFW-171): the sky's centrepiece, a size container its digits fit into. It never
@@ -55,6 +56,17 @@ export const NEW_YEAR_COUNTDOWN_CLASS = [
   "[--cd-compact-top:max(6dvh,calc(max(var(--spacing-gutter),env(safe-area-inset-top))+0.75rem))] lg:[--cd-compact-top:max(10dvh,4.25rem)]",
   "[[data-flow-state^=CUSTOMIZE]_&]:[--cd-top:var(--cd-compact-top)] [[data-flow-state^=RITUAL]_&]:[--cd-top:var(--cd-compact-top)] [@media(max-height:30rem)]:[--cd-top:calc(var(--cd-compact-top)+var(--cd-replay-room,0rem))]",
 ].join(" ");
+
+/**
+ * MFW-180: in the shared world the clock (not the final minute or the greeting) is centred over the village. Below xl the zone navigator and
+ * the panel are in the way there, so it hangs just under the navigator (its place, then two buttons, their gaps and the gauge), in one row.
+ * Low landscape screens have no room under it and keep the place beside the panel.
+ */
+const CLOCK_PLACE_CLASS = [
+  "max-xl:[@media(min-height:30.01rem)]:[[data-flow-state^=SHARED]_&]:left-[calc(max(var(--spacing-gutter),env(safe-area-inset-left))+0.5rem)]! max-xl:[@media(min-height:30.01rem)]:[[data-flow-state^=SHARED]_&]:right-[calc(max(var(--spacing-gutter),env(safe-area-inset-right))+0.5rem)]!",
+  "max-xl:[@media(min-height:30.01rem)]:[[data-flow-state^=SHARED]_&]:[--cd-top:calc(max(var(--spacing-gutter),env(safe-area-inset-top))+min(28dvh,12rem)+8rem)]",
+].join(" ");
+const CLOCK_ROW_CLASS = "[@media(min-height:30.01rem)]:[[data-flow-state^=SHARED]_&]:flex [@media(min-height:30.01rem)]:[[data-flow-state^=SHARED]_&]:items-start";
 
 /** The wish dialog replaces the sky and covers this place, so nothing may stick out around its card. */
 const PART_CLASS = "relative [[data-flow-state^=WRITE]_&]:hidden";
@@ -124,9 +136,9 @@ const heightVars = {
 const REPLAY_HEIGHT_VARS = { ...heightVars, "--cd-replay-room": "3rem" };
 const DIGIT_GAP = `calc(var(--cd-h) * ${(DIGIT_ADVANCE - 1) / DIGIT_BOX_HEIGHT})`;
 const HOURS_HEIGHT_CLASS =
-  "[--cd-h:min(calc(var(--cd-hours)*var(--cd-scale)),calc(100cqw/var(--cd-fit)))] lg:[--cd-h:min(calc(var(--cd-row)*var(--cd-scale)),calc(100cqw/var(--cd-fit-row)))]";
+  "[--cd-h:min(calc(var(--cd-hours)*var(--cd-scale)),calc(100cqw/var(--cd-fit)))] lg:[--cd-h:min(calc(var(--cd-row)*var(--cd-scale)),calc(100cqw/var(--cd-fit-row)))] [@media(min-height:30.01rem)]:[[data-flow-state^=SHARED]_&]:[--cd-h:min(calc(var(--cd-row)*var(--cd-scale)),calc(100cqw/var(--cd-fit-row)))]";
 const MINOR_HEIGHT_CLASS =
-  "[--cd-h:min(calc(var(--cd-minor)*var(--cd-scale)),calc(100cqw/var(--cd-fit-minor)))] lg:[--cd-h:min(calc(var(--cd-row)*var(--cd-scale)),calc(100cqw/var(--cd-fit-row)))]";
+  "[--cd-h:min(calc(var(--cd-minor)*var(--cd-scale)),calc(100cqw/var(--cd-fit-minor)))] lg:[--cd-h:min(calc(var(--cd-row)*var(--cd-scale)),calc(100cqw/var(--cd-fit-row)))] [@media(min-height:30.01rem)]:[[data-flow-state^=SHARED]_&]:[--cd-h:min(calc(var(--cd-row)*var(--cd-scale)),calc(100cqw/var(--cd-fit-row)))]";
 const FINAL_HEIGHT_CLASS =
   "[--cd-h:min(calc(var(--cd-final)*var(--cd-scale)),calc(100cqw/var(--cd-fit)))] lg:[--cd-h:min(calc(var(--cd-final-wide)*var(--cd-scale)),calc(100cqw/var(--cd-fit)))]";
 
@@ -262,7 +274,7 @@ export function NewYearCountdown({ copy, targetAtMs, timings, onPhase, replay, s
           data-countdown-seconds={left}
           data-countdown-synced={clock.synced ? "true" : "false"}
           data-countdown-replay={playing ? "playing" : undefined}
-          className={NEW_YEAR_COUNTDOWN_CLASS}
+          className={view === "chip" ? `${NEW_YEAR_COUNTDOWN_CLASS} ${CLOCK_PLACE_CLASS}` : NEW_YEAR_COUNTDOWN_CLASS}
           style={(replayAllowed ? REPLAY_HEIGHT_VARS : heightVars) as CSSProperties}
         >
           <p role="status" aria-live="polite" className="sr-only">
@@ -274,9 +286,10 @@ export function NewYearCountdown({ copy, targetAtMs, timings, onPhase, replay, s
               aria-hidden="true"
               data-countdown-part="chip"
               data-countdown-hours={hours}
-              className={`${PART_CLASS} grid grid-cols-[auto_auto_auto] justify-center justify-items-center gap-y-3 lg:flex lg:items-start`}
+              className={`${PART_CLASS} grid grid-cols-[auto_auto_auto] justify-center justify-items-center gap-y-3 lg:flex lg:items-start ${CLOCK_ROW_CLASS}`}
               style={
                 {
+                  opacity: COUNTDOWN_FAINT_OPACITY,
                   "--cd-fit": digitRowRatio([hoursLength], 0),
                   "--cd-fit-minor": digitRowRatio([2, 2], COUNTDOWN_GROUP_GAP),
                   "--cd-fit-row": digitRowRatio([hoursLength, 2, 2], COUNTDOWN_GROUP_GAP),
@@ -292,7 +305,7 @@ export function NewYearCountdown({ copy, targetAtMs, timings, onPhase, replay, s
                 glide={glide}
                 twinkle={twinkle}
               />
-              <StarColon className="hidden lg:flex" />
+              <StarColon className="hidden lg:flex [@media(min-height:30.01rem)]:[[data-flow-state^=SHARED]_&]:flex" />
               <DigitGroup
                 name="minutes"
                 value={minutes}

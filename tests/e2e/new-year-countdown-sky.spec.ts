@@ -20,8 +20,6 @@ const FINAL_MINUTE_AT = "2026-12-31T16:59:01.000Z";
 /** Any point will do: the camera is orthographic, so the whole sky moves by the same number of px. */
 const SKY_POINT = { x: 0, y: 6, z: 0 };
 const TOLERANCE_PX = 0.5;
-/** A star of the newest zone that is behind the digits in the plaza view, on both screens. */
-const SLOT_BEHIND_DIGITS = 8;
 /** Longer than the drag's velocity window: the sky stops where the finger does. */
 const HOLD_MS = 150;
 
@@ -61,9 +59,10 @@ async function goTo(page: Page, zone: number): Promise<void> {
 test.describe.configure({ timeout: 120_000 });
 
 for (const view of [
-  { label: "phone", size: { width: 390, height: 844 }, tier: "LOW" },
-  { label: "desktop", size: { width: 1440, height: 900 }, tier: "MEDIUM" },
+  { label: "phone", size: { width: 390, height: 844 }, tier: "LOW", slotBehindDigits: 6 },
+  { label: "desktop", size: { width: 1440, height: 900 }, tier: "MEDIUM", slotBehindDigits: 8 },
 ] as const) {
+  // slotBehindDigits: a star slot of the newest zone that is behind the digits in the plaza view.
   test.describe(`${view.label} ${view.size.width}x${view.size.height}`, () => {
     test.use({ viewport: view.size });
 
@@ -111,14 +110,14 @@ for (const view of [
     test(`CDS3 ${view.label}: Find My on a star behind the digits: they are dimmed while it is zoomed in, and back after a drag`, async ({
       page,
     }, testInfo) => {
-      await seedNewYearOwnStars(page, [{ zoneId: ZONE_COUNT, slot: SLOT_BEHIND_DIGITS }]);
+      await seedNewYearOwnStars(page, [{ zoneId: ZONE_COUNT, slot: view.slotBehindDigits }]);
       await openNewYearShowAt(page, BEFORE_AT, { zoneCount: ZONE_COUNT, tier: view.tier });
       const layer = page.getByTestId("new-year-countdown-sky");
       await expect(layer).toHaveCSS("opacity", "1");
       await page.getByRole("button", { name: E2E_FIND_MY_BUTTON_NAME }).click();
       await expect(page.locator(SCENE)).toHaveAttribute("data-sky-zoom", "in");
       await waitForCameraRest(page);
-      await expect(layer).toHaveCSS("opacity", "0.25");
+      await expect(layer).toHaveCSS("opacity", "0.6");
       await shootNewYear(page, testInfo, `countdown-sky-4-find-my-${view.label}.png`);
       await dragSky(page, 0, 40);
       await expect(layer).toHaveCSS("opacity", "1");

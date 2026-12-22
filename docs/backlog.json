@@ -2821,6 +2821,25 @@
           "blockedBy": [
             "17.38"
           ]
+        },
+        {
+          "id": "17.40",
+          "summary": "The countdown digits are faint and centred over the village",
+          "goal": "Owner (2026-12-22): \"เป็นแบบจางๆตรงกับตรงกลางหมู่บ้านสิ\".",
+          "ac": [
+            "In the New Year shared world the hours, minutes and seconds are a faint part of the sky, clearly weaker than the wish stars and still readable",
+            "They are centred over the 2027 sign on phones, tablets and desktops, also when the zone navigator shows, and neither the navigator, a button nor a panel covers them in the plaza view",
+            "The final minute and the midnight greeting keep their full brightness and size",
+            "Customizing and sending keep their layout; low landscape screens keep the place beside the panel; unit tests and an e2e cover the place on phone, tablet and desktop"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "ui"
+          ],
+          "blockedBy": [
+            "17.39"
+          ]
         }
       ]
     },

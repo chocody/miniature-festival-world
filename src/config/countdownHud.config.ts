@@ -25,7 +25,7 @@ export const COUNTDOWN_DIGIT_HEIGHTS = Object.freeze({
   /** Stacked layout (below lg): the hours, and the minutes and seconds under them. */
   hours: "min(17dvh, 7.375rem)",
   minor: "min(8.5dvh, 4.125rem)",
-  /** One row (lg and up). */
+  /** One row (lg and up, and everywhere in the shared world). */
   row: "min(16dvh, 6.5rem)",
   final: "min(27dvh, 11rem)",
   finalWide: "min(26dvh, 14rem)",
@@ -33,6 +33,9 @@ export const COUNTDOWN_DIGIT_HEIGHTS = Object.freeze({
 
 /** While customizing and sending, the visitor's own star needs the lower sky: the digits shrink by this. */
 export const COUNTDOWN_COMPACT_SCALE = Object.freeze({ stacked: 0.66, row: 0.85 });
+
+/** MFW-180: hours, minutes and seconds are a faint part of the sky (DRAFT). The final minute and the greeting are at full strength. */
+export const COUNTDOWN_FAINT_OPACITY = 0.5;
 
 /** Space between two groups (it holds the colon of two small stars), as a fraction of the digit height. */
 export const COUNTDOWN_GROUP_GAP = 0.6;

@@ -14,6 +14,7 @@ import { waitForSendGhost } from "./helpers/newYearSend";
 const HUD = '[data-testid="new-year-countdown"]';
 const PHONE = { width: 360, height: 640 } as const;
 const LARGE_PHONE = { width: 390, height: 844 } as const;
+const TABLET = { width: 800, height: 1000 } as const;
 const DESKTOP = { width: 1440, height: 900 } as const;
 /** The 2027 sign starts below this fraction of the screen height at every tested size (measured on the plaza view). */
 const SIGN_TOP_FRACTION = 0.645;
@@ -102,6 +103,7 @@ test.describe.configure({ timeout: 90_000 });
 for (const [label, viewport] of [
   ["phone", PHONE],
   ["large-phone", LARGE_PHONE],
+  ["tablet", TABLET],
   ["desktop", DESKTOP],
 ] as const) {
   test.describe(`${label} ${viewport.width}x${viewport.height}`, () => {
@@ -128,13 +130,10 @@ for (const [label, viewport] of [
       const minutes = (await group("minutes").boundingBox())!;
       const seconds = (await group("seconds").boundingBox())!;
       expect(seconds.x).toBeGreaterThan(minutes.x + minutes.width);
-      if (viewport.width < 1024) {
-        expect(minutes.y).toBeGreaterThan(hours.y + hours.height);
-        expect(hours.height).toBeGreaterThan(minutes.height);
-      } else {
-        expect(minutes.y).toBe(hours.y);
-        expect(minutes.x).toBeGreaterThan(hours.x + hours.width);
-      }
+      expect(minutes.y).toBe(hours.y);
+      expect(minutes.x).toBeGreaterThan(hours.x + hours.width);
+      // MFW-180: a faint part of the sky.
+      expect(Number(await chip.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.6);
       await shoot(page, testInfo, `countdown-before-${label}.png`);
     });
 
@@ -181,6 +180,8 @@ for (const [label, viewport] of [
       await expect(chip).toHaveAttribute("data-countdown-hours", /^2\d\d$/);
       const drawn = await expectClearOfHud(page);
       expect(drawn.y + drawn.height).toBeLessThan(viewport.height * SIGN_TOP_FRACTION);
+      // MFW-180: centred over the village, also beside the navigator.
+      expect(Math.abs(drawn.x + drawn.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(1);
       await shoot(page, testInfo, `countdown-three-digits-${label}.png`);
 
       const root = page.locator("[data-flow-state]");
