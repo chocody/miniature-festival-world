@@ -32,6 +32,8 @@ export interface NewYearStarBatches {
   readonly creationIds: Readonly<Record<StarDesignId, string[]>>;
   /** [i] = twinkle phase of instance i (length STAR_BATCH_CAPACITY). */
   readonly phases: Readonly<Record<StarDesignId, Float32Array>>;
+  /** [i] = rest scale of instance i: SKY_STAR_WORLD_SCALE × the star's own size (length STAR_BATCH_CAPACITY). */
+  readonly restScales: Readonly<Record<StarDesignId, Float32Array>>;
   /** Disposes the three InstancedMeshes, once per call (no latch); never the assets' geometry or material. */
   dispose(): void;
 }
@@ -49,6 +51,7 @@ export function createNewYearStarBatches(assets: StarAssets): NewYearStarBatches
   const meshes = {} as Record<StarDesignId, InstancedMesh>;
   const creationIds = {} as Record<StarDesignId, string[]>;
   const phases = {} as Record<StarDesignId, Float32Array>;
+  const restScales = {} as Record<StarDesignId, Float32Array>;
   for (const d of STAR_DESIGN_IDS) {
     const mesh = new InstancedMesh(assets.fallbackGeometry, assets.fallbackMaterial(d), STAR_BATCH_CAPACITY);
     mesh.count = 0;
@@ -62,11 +65,13 @@ export function createNewYearStarBatches(assets: StarAssets): NewYearStarBatches
     creationIds[d] = [];
     mesh.userData[STAR_IDS_USERDATA_KEY] = creationIds[d];
     phases[d] = new Float32Array(STAR_BATCH_CAPACITY);
+    restScales[d] = new Float32Array(STAR_BATCH_CAPACITY);
   }
   return {
     meshes: Object.freeze(meshes),
     creationIds: Object.freeze(creationIds),
     phases: Object.freeze(phases),
+    restScales: Object.freeze(restScales),
     dispose() {
       for (const d of STAR_DESIGN_IDS) meshes[d].dispose();
     },
@@ -75,7 +80,7 @@ export function createNewYearStarBatches(assets: StarAssets): NewYearStarBatches
 
 /**
  * Rewrites every design batch from the plan: the design geometry at `lod` with the shared vertex-colour material, or the fallback
- * sphere with its tint; one instance matrix per star (at skyCoordToWorld, rest scale SKY_STAR_WORLD_SCALE). Called when items, N,
+ * sphere with its tint; one instance matrix per star (at skyCoordToWorld, rest scale SKY_STAR_WORLD_SCALE × its size). Called when items, N,
  * zones, tier or a load change; never per frame. More stars of one design than the batch capacity → RangeError.
  */
 export function applyNewYearStars(b: NewYearStarBatches, assets: StarAssets, input: NewYearStarsInput): void {
@@ -102,11 +107,13 @@ export function applyNewYearStars(b: NewYearStarBatches, assets: StarAssets, inp
     const array = mesh.instanceMatrix.array as Float32Array;
     const ids = b.creationIds[d];
     const phases = b.phases[d];
+    const restScales = b.restScales[d];
     ids.length = placements.length;
     for (let i = 0; i < placements.length; i++) {
       const p = placements[i];
       const w = skyCoordToWorld(sky, p.coord, p.zoneId, zoneCount);
-      writeSkyStarMatrix(array, i * MATRIX_FLOATS, w.x, w.y, w.z, SKY_STAR_WORLD_SCALE);
+      restScales[i] = SKY_STAR_WORLD_SCALE * p.size;
+      writeSkyStarMatrix(array, i * MATRIX_FLOATS, w.x, w.y, w.z, restScales[i]);
       ids[i] = p.id;
       phases[i] = p.twinklePhase;
     }
@@ -117,7 +124,7 @@ export function applyNewYearStars(b: NewYearStarBatches, assets: StarAssets, inp
 }
 
 /**
- * Per frame, allocation-free: sets the scale diagonal of every drawn star to SKY_STAR_WORLD_SCALE × twinkleScale(now, phase) and flags
+ * Per frame, allocation-free: sets the scale diagonal of every drawn star to its rest scale × twinkleScale(now, phase) and flags
  * the non-empty instance buffers for upload. Never touches the translation.
  */
 export function writeNewYearStarTwinkle(b: NewYearStarBatches, nowMs: number, spec: StarTwinkleSpec): void {
@@ -128,8 +135,9 @@ export function writeNewYearStarTwinkle(b: NewYearStarBatches, nowMs: number, sp
     if (count === 0) continue;
     const array = mesh.instanceMatrix.array as Float32Array;
     const phases = b.phases[d];
+    const restScales = b.restScales[d];
     for (let i = 0; i < count; i++) {
-      const s = SKY_STAR_WORLD_SCALE * twinkleScale(nowMs, phases[i], spec);
+      const s = restScales[i] * twinkleScale(nowMs, phases[i], spec);
       const o = i * MATRIX_FLOATS;
       array[o] = s;
       array[o + 5] = s;

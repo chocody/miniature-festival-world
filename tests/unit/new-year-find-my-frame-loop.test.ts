@@ -8,11 +8,13 @@ const DIR = "src/components/canvas3d/newYear";
 const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
 
 describe("new year Find My frame loop (MFW-144)", () => {
-  it("NFL1 the new files have no useFrame; the viewport runs the mark tick and passes the pan flight; the rig steps it", () => {
+  it("NFL1 the new files have no useFrame; the viewport runs the mark tick and passes the pan flight and the zoom; the rig steps them", () => {
     for (const f of ["NewYearStarMark.tsx", "useNewYearFindMy.ts", "starMark.ts"]) expect(read(`${DIR}/${f}`), f).not.toContain("useFrame");
     const viewport = read(`${DIR}/NewYearSceneViewport.tsx`);
     expect(viewport).toContain("starMarkTickRef.current?.()");
-    expect(viewport).toContain("getPanFlight={findMy.getPanFlight}");
+    expect(viewport).toContain("getPanFlight={getPanFlight}");
+    expect(viewport).toContain("getSkyZoom={getSkyZoom}");
     expect(read(`${DIR}/SkyCameraRig.tsx`)).toContain("stepSkyPanFlight(");
+    expect(read(`${DIR}/SkyCameraRig.tsx`)).toContain("stepSkyZoom(");
   });
 });

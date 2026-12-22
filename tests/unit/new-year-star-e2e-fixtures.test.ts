@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { NEW_YEAR_STAR_TIERS, SKY_STAR_WORLD_SCALE } from "../../src/config/events/newYear.stars.config";
+import { NEW_YEAR_SKY } from "../../src/config/events/newYear.sky.config";
 import { NEW_YEAR_STAR_RENDER_BUDGETS } from "../../src/config/performance.config";
 import { STAR_DESIGN_IDS } from "../../src/config/starDesigns.config";
 import {
@@ -12,13 +13,13 @@ import {
   STAR_SOURCE_USERDATA_KEY,
   STAR_ZONES_USERDATA_KEY,
 } from "../../src/components/canvas3d/newYear/newYearStarBatches";
-import { skyStarZones } from "../../src/core/world/skyStars";
+import { skyStarSize, skyStarZones } from "../../src/core/world/skyStars";
 import { E2E_NEW_YEAR_LOW_MAX_DRAW_CALLS } from "../e2e/fixtures/newYearSceneFixtures";
 import {
   E2E_NEW_YEAR_ALL_ZONES,
   E2E_NEW_YEAR_STAR_BATCH_PREFIX,
   E2E_NEW_YEAR_STAR_LOD_KEY,
-  E2E_NEW_YEAR_STAR_REST_SCALE,
+  E2E_NEW_YEAR_STAR_REST_SCALES,
   E2E_NEW_YEAR_STAR_SOURCE_KEY,
   E2E_NEW_YEAR_STAR_VIEWS,
   E2E_NEW_YEAR_STAR_ZONES_KEY,
@@ -29,7 +30,7 @@ import {
   E2E_NEW_YEAR_STARS_READY_TIMEOUT_MS,
   E2E_NEW_YEAR_STARS_TRAVEL_ZONE,
 } from "../e2e/fixtures/newYearStarFixtures";
-import { NEW_YEAR_E2E_ZONE_COUNT } from "../e2e/fixtures/newYearFixtures";
+import { makeNewYearFullZoneBody, NEW_YEAR_E2E_ZONE_COUNT } from "../e2e/fixtures/newYearFixtures";
 
 describe("new year star e2e fixtures (MFW-138)", () => {
   it("WSTF1 each literal equals its app constant", () => {
@@ -38,7 +39,14 @@ describe("new year star e2e fixtures (MFW-138)", () => {
     expect(E2E_NEW_YEAR_STAR_ZONES_KEY).toBe(STAR_ZONES_USERDATA_KEY);
     expect(E2E_NEW_YEAR_STAR_SOURCE_KEY).toBe(STAR_SOURCE_USERDATA_KEY);
     expect(E2E_NEW_YEAR_STAR_LOD_KEY).toBe(STAR_LOD_USERDATA_KEY);
-    expect(E2E_NEW_YEAR_STAR_REST_SCALE).toBe(SKY_STAR_WORLD_SCALE);
+    expect(E2E_NEW_YEAR_STAR_REST_SCALES).toEqual(
+      Object.fromEntries(
+        STAR_DESIGN_IDS.map((d) => {
+          const item = makeNewYearFullZoneBody(6).items.find((x) => x.appearance.design === d)!;
+          return [newYearStarBatchName(d), Math.fround(SKY_STAR_WORLD_SCALE * skyStarSize(NEW_YEAR_SKY, 6, item.coord))];
+        }),
+      ),
+    );
     expect(E2E_NEW_YEAR_STAR_VIEWS.HIGH.lod).toBe(NEW_YEAR_STAR_TIERS.HIGH.lod);
     expect(E2E_NEW_YEAR_STAR_VIEWS.LOW.lod).toBe(NEW_YEAR_STAR_TIERS.LOW.lod);
     expect(E2E_NEW_YEAR_STARS_LOW_DRAW_CALLS).toBe(NEW_YEAR_STAR_RENDER_BUDGETS.LOW.maxDrawCalls);

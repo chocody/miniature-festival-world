@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
-import { STAR_TWINKLE, STAR_TWINKLE_PHASE_STEP } from "@/config/events/newYear.stars.config";
+import { STAR_SIZE_RANGE, STAR_TWINKLE, STAR_TWINKLE_PHASE_STEP } from "@/config/events/newYear.stars.config";
 import { STAR_DESIGN_IDS, type StarDesignId } from "@/config/starDesigns.config";
 import { planarSurfaceNormal } from "@/core/coordinates/PlanarGridCoord";
 import type { PersistableCoord } from "@/core/coordinates/types";
@@ -9,6 +9,7 @@ import type { PublicCreation } from "@/services/api/creationTypes";
 import { skyCoordToWorld, skySlots, skyWorldToCoord, skyZoneRect } from "./constellationSky";
 import {
   collectSkyStars,
+  skyStarSize,
   skyStarTwinklePhase,
   skyStarZones,
   twinkleScale,
@@ -74,7 +75,7 @@ describe("skyStars (MFW-138)", () => {
   });
 
   it("WSTK3 the twinkle phase follows the zone and slot index; a coord near a slot gets its phase", () => {
-    expect(Math.abs(skyStarTwinklePhase(SKY, 6, SLOTS[0]) - frac(6 * 64 * STAR_TWINKLE_PHASE_STEP))).toBeLessThan(1e-12);
+    expect(Math.abs(skyStarTwinklePhase(SKY, 6, SLOTS[0]) - frac(6 * 56 * STAR_TWINKLE_PHASE_STEP))).toBeLessThan(1e-12);
     expect(skyStarTwinklePhase(SKY, 6, SLOTS[0])).not.toBe(skyStarTwinklePhase(SKY, 6, SLOTS[1]));
     for (const zone of [1, 2, 6, 300]) {
       for (const s of SLOTS) {
@@ -87,9 +88,25 @@ describe("skyStars (MFW-138)", () => {
     expect(skyStarTwinklePhase(SKY, 6, near)).toBe(skyStarTwinklePhase(SKY, 6, SLOTS[5]));
   });
 
+  it("WSTK8 the size of a star (MFW-178): in STAR_SIZE_RANGE, spread over it, fixed by the zone and the stored coord", () => {
+    const sizes = [1, 2, 6].flatMap((zone) => SLOTS.map((s) => skyStarSize(SKY, zone, s)));
+    for (const s of sizes) {
+      expect(s).toBeGreaterThanOrEqual(STAR_SIZE_RANGE.min);
+      expect(s).toBeLessThanOrEqual(STAR_SIZE_RANGE.max);
+    }
+    const third = (STAR_SIZE_RANGE.max - STAR_SIZE_RANGE.min) / 3;
+    for (let k = 0; k < 3; k++) {
+      const from = STAR_SIZE_RANGE.min + k * third;
+      expect(sizes.filter((s) => s >= from && s < from + third).length).toBeGreaterThan(sizes.length / 5);
+    }
+    const [placed] = zoneStarPlacements(SKY, 2, [slotItem(2, 7)]);
+    expect(placed.size).toBe(skyStarSize(SKY, 2, { ...SLOTS[7] }));
+    expect(skyStarSize(SKY, 3, SLOTS[7])).not.toBe(placed.size);
+  });
+
   it("WSTK4 collectSkyStars groups by design, zone order first; a missing zone adds nothing", () => {
     const plan = collectSkyStars(SKY, [6, 5, 4], { 6: fullZone(6), 5: fullZone(5) });
-    expect(plan.total).toBe(128);
+    expect(plan.total).toBe(112);
     expect(plan.zones).toEqual([6, 5, 4]);
     for (const d of STAR_DESIGN_IDS) {
       const list = plan.byDesign[d];

@@ -5,12 +5,13 @@ import { forceTier } from "./stage";
 
 /** MFW-137 (17.12): helpers of the New Year sky camera spec. No `src/` imports: the constants mirror the config (a unit test pins them). */
 
-/** = SKY_ZONE_WIDTH / 2 (the horizontal pan clamp: the focus x stays within the zone width). */
-export const NEW_YEAR_E2E_SKY_PAN_HALF_WIDTH = 3.1;
+/** = (SKY_ZONE_WIDTH - NEW_YEAR_SKY_FRAME_VIEW_SIZE.width) / 2 (MFW-178: at the pan clamp a phone sees the side of the zone). */
+export const NEW_YEAR_E2E_SKY_PAN_HALF_WIDTH = 4;
 /** Test only: CSS px of one vertical stroke. */
 export const NEW_YEAR_E2E_SKY_STROKE_PX = 100;
-/** Test only: CSS px of one horizontal stroke (three of them always reach the clamp). */
+/** Test only: CSS px of one horizontal stroke, and how many cross from one clamp to the other (NEL1 proves it). */
 export const NEW_YEAR_E2E_SKY_PAN_STROKE_PX = 200;
+export const NEW_YEAR_E2E_SKY_PAN_STROKES = 4;
 /** Test only: most strokes the vertical-travel check makes (NEL2 proves it is enough). */
 export const NEW_YEAR_E2E_SKY_MAX_STROKES = 12;
 /** Test only: mouse-move steps per stroke. */

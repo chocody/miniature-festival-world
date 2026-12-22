@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { Group, OrthographicCamera } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
-import { NEW_YEAR_SKY, SKY_ROW_PITCH } from "@/config/events/newYear.sky.config";
+import { NEW_YEAR_SKY, NEW_YEAR_SKY_FRAME_VIEW_SIZE, SKY_ROW_PITCH } from "@/config/events/newYear.sky.config";
 import { skyRigBounds } from "@/core/camera/skyRig";
 import { createTreeRiseState, startTreeRise, type TreeRiseState } from "@/core/camera/treeGrowth";
 import { bandFocusDepth, createTreeRigState, treeTopY, type TreeRigState } from "@/core/camera/treeRig";
@@ -22,7 +22,7 @@ const M = NEW_YEAR_SKY_RIG_METRICS;
 const P = SKY_ROW_PITCH;
 const PHI = (NEW_YEAR_SKY_RIG.elevationDeg * Math.PI) / 180;
 const N = 6;
-const bounds = skyRigBounds(M, N, NEW_YEAR_SKY);
+const bounds = skyRigBounds(M, N, NEW_YEAR_SKY, NEW_YEAR_SKY_FRAME_VIEW_SIZE.width);
 
 let rig: TreeRigState;
 let flight = createTreeRiseState();

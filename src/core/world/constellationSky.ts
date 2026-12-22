@@ -30,6 +30,7 @@ export interface ConstellationSkyConfig {
   readonly centerX: number; // zone rects are centred on this x
   readonly planeZ: number; // z of the sky plane
   readonly maxZones: number; // largest N
+  readonly starClearance: number; // world units: a slot this near (or nearer) to a star of the zone is not free
 }
 
 /** Integer in [ZONE_ID_MIN, ZONE_ID_MIN + maxZones − 1]. Never throws. */
@@ -83,6 +84,13 @@ export function skySlotKey(coord: PlanarZoneCoord): string {
   return `${coord.u}|${coord.v}`;
 }
 
+/** Squared distance between two coords of one zone, in world units. */
+function slotDistance2(sky: ConstellationSkyConfig, a: PlanarZoneCoord, b: PlanarZoneCoord): number {
+  const du = (a.u - b.u) * sky.zoneWidth;
+  const dv = (a.v - b.v) * sky.zoneHeight;
+  return du * du + dv * dv;
+}
+
 /** Lowest-index slot with the strictly smallest squared distance in zone world units; null when no slot is accepted. */
 function nearestSlot(
   sky: ConstellationSkyConfig,
@@ -115,9 +123,53 @@ export function snapToSkySlot(sky: ConstellationSkyConfig, coord: PlanarZoneCoor
 }
 
 /**
- * Nearest untaken slot of one zone to `candidate` (u and v clamped to [0, 1]; a ghost may be dragged past an edge). The
- * caller passes the occupants of that zone; each is snapped and occupants that snap to null are ignored. Null when every
- * slot is taken. Throws RangeError for a non-finite candidate u or v.
+ * The keys of the taken slots of one zone: the slot each occupant snaps to, and every slot closer to it than `starClearance`. A star
+ * stored on a slot of this table takes only its own slot (the table's spacing is wider); one stored with an older table (MFW-178)
+ * lies between the slots and takes each one it would touch. Occupants outside [0, 1] are ignored.
+ */
+function takenSkySlots(sky: ConstellationSkyConfig, occupied: Iterable<PlanarZoneCoord>): ReadonlySet<string> {
+  const taken = new Set<string>();
+  const clearance2 = sky.starClearance * sky.starClearance;
+  for (const o of occupied) {
+    const own = snapToSkySlot(sky, o);
+    if (own === null) continue;
+    taken.add(skySlotKey(own));
+    for (const slot of skySlots(sky)) {
+      if (slotDistance2(sky, o, slot) < clearance2) taken.add(skySlotKey(slot));
+    }
+  }
+  return taken;
+}
+
+/** The slots of one zone that no occupant takes, in table order. */
+export function freeSkySlots(sky: ConstellationSkyConfig, occupied: Iterable<PlanarZoneCoord>): readonly PlanarZoneCoord[] {
+  const taken = takenSkySlots(sky, occupied);
+  return skySlots(sky).filter((s) => !taken.has(skySlotKey(s)));
+}
+
+/**
+ * MFW-178: a free slot far from the zone's other stars, for a visitor who chose none. Of the free slots that `accept` allows, those
+ * whose distance to the nearest occupant is at least `spread` times the best one qualify, and `roll` in [0, 1) picks one: two visitors
+ * at the same time rarely get the same slot, and the zone fills evenly. The same input gives the same slot. Null when none qualifies.
+ */
+export function spreadFreeSkySlot(
+  sky: ConstellationSkyConfig,
+  occupied: readonly PlanarZoneCoord[],
+  roll: number,
+  spread: number,
+  accept: (slot: PlanarZoneCoord) => boolean = () => true,
+): PlanarZoneCoord | null {
+  const free = freeSkySlots(sky, occupied).filter(accept);
+  const room = free.map((s) => Math.sqrt(occupied.reduce((d, o) => Math.min(d, slotDistance2(sky, o, s)), Number.POSITIVE_INFINITY)));
+  const least = Math.max(...room) * spread;
+  const roomy = free.filter((_, i) => room[i] >= least);
+  if (roomy.length === 0) return null;
+  return roomy[Math.min(roomy.length - 1, Math.floor(clamp01(roll) * roomy.length))];
+}
+
+/**
+ * Nearest free slot (freeSkySlots) of one zone to `candidate` (u and v clamped to [0, 1]; a ghost may be dragged past an edge). The
+ * caller passes the occupants of that zone. Null when every slot is taken. Throws RangeError for a non-finite candidate u or v.
  */
 export function nearestFreeSkySlot(
   sky: ConstellationSkyConfig,
@@ -127,11 +179,7 @@ export function nearestFreeSkySlot(
   if (!Number.isFinite(candidate.u) || !Number.isFinite(candidate.v)) {
     throw new RangeError("candidate u and v must be finite");
   }
-  const taken = new Set<string>();
-  for (const o of occupied) {
-    const s = snapToSkySlot(sky, o);
-    if (s) taken.add(skySlotKey(s));
-  }
+  const taken = takenSkySlots(sky, occupied);
   return nearestSlot(sky, clamp01(candidate.u), clamp01(candidate.v), (s) => !taken.has(skySlotKey(s)));
 }
 

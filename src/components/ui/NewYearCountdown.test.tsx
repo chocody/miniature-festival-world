@@ -222,6 +222,8 @@ describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
     mountAt(TARGET - 600_000);
     const veil = () => part("chip").querySelector("[data-countdown-veil]") as HTMLElement;
     expect(veil().dataset.countdownVeil).toBe("horizon");
+    // MFW-178: it goes while Find My is zoomed in (the scene section carries data-sky-zoom).
+    expect(veil().parentElement!.className).toContain("[:root:has([data-sky-zoom=in])_&]:opacity-0!");
     act(() => useWorldStore.setState({ currentZoneId: 4 }));
     expect(veil().dataset.countdownVeil).toBe("zenith");
     expect(veil().className).toContain("opacity-0");

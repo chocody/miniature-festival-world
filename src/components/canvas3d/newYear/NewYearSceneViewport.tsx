@@ -12,6 +12,7 @@ import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
 import type { CustomizeViewControl, InteractionAction, InteractionMode } from "@/core/interaction";
 import { getCanvasDprRange } from "@/core/performance/renderPixelRatio";
+import { skyZoomFactor } from "@/core/camera/skyFindMy";
 import { skyRigView } from "@/core/camera/skyRig";
 import type { SkySlot } from "@/core/ritual/ritualStateMachine";
 import { sendMeshWanted, sendView, skyGhostKey } from "@/core/world/skySend";
@@ -134,6 +135,7 @@ export function NewYearSceneViewport({
   // MFW-149: the plaza effects ride SkyCameraRig's frame (the canvas's one frame loop); the "2027" mesh for the glow.
   const sculptureRef = useRef<InstancedMesh | null>(null);
   const lampPoolsRef = useRef<InstancedMesh | null>(null);
+  const backgroundStarsRef = useRef<InstancedMesh | null>(null);
   const plazaFxTickRef = useRef<NewYearPlazaFxTick | null>(null);
   /** MFW-166: the village pine clumps (NewYearVillage sets it; the plaza fx shake writes it). */
   const pineClumpsRef = useRef<InstancedMesh | null>(null);
@@ -146,6 +148,9 @@ export function NewYearSceneViewport({
   const sendGhostHandleRef = useRef<NewYearSendGhostHandle | null>(null);
   const zoneCountRef = useRef(view.zoneCount);
   const requestFrame = useCallback(() => invalidateRef.current?.(), []);
+  /** The framed zoom of the current pose; the Find My zoom multiplies it. */
+  const framedZoomRef = useRef(SCENE_CAMERA_ZOOM);
+  const getFramedZoom = useCallback(() => framedZoomRef.current, []);
   const getZoom = useCallback(() => cameraRef.current?.zoom ?? SCENE_CAMERA_ZOOM, []);
   const getCamera = useCallback(() => cameraRef.current, []);
   const getSkyLift = useCallback(() => newYearSkyLift(cameraRef.current, poseRef.current), []);
@@ -154,14 +159,6 @@ export function NewYearSceneViewport({
   const turnTick = turn.tick;
   const turnAction = turn.onAction;
   const turnDown = turn.pointerDown;
-  const onSceneFrame = useCallback(() => {
-    const turning = turnTick();
-    const fx = plazaFxTickRef.current?.() ?? false;
-    const stars = starsTickRef.current?.() ?? false;
-    const flight = starFlightTickRef.current?.() ?? false;
-    const mark = starMarkTickRef.current?.() ?? false;
-    return turning || fx || stars || flight || mark;
-  }, [turnTick]);
   const sky = useSkyCamera({
     mode,
     sceneShown,
@@ -172,30 +169,53 @@ export function NewYearSceneViewport({
     getZoom,
   });
   const skyAction = sky.onAction;
-  const getSkyRig = sky.getRig;
-  // MFW-144: Find My pans to the star and marks it (the world store is only read).
-  const findMy = useNewYearFindMy({ mode, sceneShown, zoneCount: view.zoneCount, getRig: getSkyRig, getFlight: sky.getFlight, requestFrame });
-  const findMyAction = findMy.onAction;
+  const { getRig: getSkyRig, getPanFlight, getSkyZoom, releaseZoom } = sky;
+  const onSceneFrame = useCallback(() => {
+    // Direct DOM write: the countdown's veil (NewYearCountdown) follows it, and the e2e read it.
+    const el = sectionRef.current;
+    const skyZoom = getSkyZoom().held ? "in" : "out";
+    if (el && el.dataset.skyZoom !== skyZoom) el.dataset.skyZoom = skyZoom;
+    const turning = turnTick();
+    const fx = plazaFxTickRef.current?.() ?? false;
+    const stars = starsTickRef.current?.() ?? false;
+    const flight = starFlightTickRef.current?.() ?? false;
+    const mark = starMarkTickRef.current?.() ?? false;
+    return turning || fx || stars || flight || mark;
+  }, [turnTick, getSkyZoom]);
+  // MFW-144: Find My flies to the star, zooms in on it (MFW-178) and marks it (the world store is only read).
+  const findMy = useNewYearFindMy({
+    mode,
+    sceneShown,
+    zoneCount: view.zoneCount,
+    getRig: getSkyRig,
+    getFlight: sky.getFlight,
+    getPanFlight,
+    getSkyZoom,
+    requestFrame,
+  });
   const { markedId, requestId, isFlying } = findMy;
   const starMark = useMemo<NewYearStarMarkProps>(
     () => ({ markedId, requestId, tickRef: starMarkTickRef, isFlying }),
     [markedId, requestId, isFlying],
   );
   const getSkyRise = sky.getRise;
+  // MFW-178: the midnight show (and its replay) is made for the normal view.
+  useEffect(() => {
+    if (fireworkShowAtMs !== null) releaseZoom();
+  }, [fireworkShowAtMs, releaseZoom]);
 
   const hero = useHeroView(mode, viewControlRef);
   const heroAction = hero.handleAction;
   const onAction = useCallback(
     (action: InteractionAction) => {
       heroAction(action);
-      findMyAction(action);
       // A pan that started on the plaza turns it with its sideways part; the sky still scrolls with the vertical part.
       if (turnAction(action) && action.type === "PAN_RIVER") skyAction({ ...action, deltaX: 0 });
       else skyAction(action);
       const el = sectionRef.current;
       if (el) el.dataset.sceneInput = action.type; // e2e hook: the last gesture action (direct DOM write)
     },
-    [heroAction, findMyAction, skyAction, turnAction],
+    [heroAction, skyAction, turnAction],
   );
   const pointer = useHeroPointerInput(mode, onAction);
 
@@ -208,6 +228,7 @@ export function NewYearSceneViewport({
     displayZoneCount: view.zoneCount,
     getCamera,
     getPanX,
+    panTo: sky.panTo,
     ghostRef: sendGhostRef,
     onSend,
     onGhostReady: onSendGhostReady,
@@ -245,14 +266,15 @@ export function NewYearSceneViewport({
   const reframe = useCallback(() => {
     const p = poseRef.current;
     const zoom = lastBoxRef.current ? getFramedCameraZoom(lastBoxRef.current, p.frameViewSize) : SCENE_CAMERA_ZOOM;
+    framedZoomRef.current = zoom;
     const el = sectionRef.current;
     if (el) el.dataset.cameraZoom = String(zoom); // direct DOM write: no React re-render per resize (e2e hook)
     const camera = cameraRef.current;
     if (!camera) return;
     if (p.id === "HERO") applyNewYearCameraPose(camera, p, zoom);
-    else applyNewYearSkyPose(camera, getSkyRig(), zoneCountRef.current, zoom, getSkyRise());
+    else applyNewYearSkyPose(camera, getSkyRig(), zoneCountRef.current, zoom * skyZoomFactor(getSkyZoom()), getSkyRise());
     invalidateRef.current?.();
-  }, [getSkyRig, getSkyRise]);
+  }, [getSkyRig, getSkyRise, getSkyZoom]);
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -335,7 +357,10 @@ export function NewYearSceneViewport({
         <SkyCameraRig
           getRig={sky.getRig}
           getFlight={sky.getFlight}
-          getPanFlight={findMy.getPanFlight}
+          getPanFlight={getPanFlight}
+          getSkyZoom={getSkyZoom}
+          getFramedZoom={getFramedZoom}
+          backgroundStarsRef={backgroundStarsRef}
           bounds={sky.bounds}
           zoneCount={view.zoneCount}
           zone={view.zone}
@@ -353,6 +378,7 @@ export function NewYearSceneViewport({
           layout={skyLayout}
           sculptureRef={sculptureRef}
           lampPoolsRef={lampPoolsRef}
+          backgroundStarsRef={backgroundStarsRef}
           riseGroupRef={sky.riseGroupRef}
           turnGroupRef={turn.groupRef}
           plaza={

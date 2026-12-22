@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import { LIVING_WORLD_TIERS, QUALITY_TIERS } from "@/config/performance.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { skySlots } from "@/core/world/constellationSky";
+import { NEW_YEAR_SKY_BACKDROP } from "./newYear.scene.config";
 import { NEW_YEAR_SKY, SKY_STAR_HIT_RADIUS } from "./newYear.sky.config";
 import {
   NEW_YEAR_STAR_TIERS,
+  SKY_STAR_GLOW,
   SKY_STAR_WORLD_RADIUS,
   SKY_STAR_WORLD_SCALE,
   STAR_BATCH_CAPACITY,
+  STAR_SIZE_RANGE,
   STAR_TWINKLE,
   STAR_TWINKLE_PHASE_STEP,
 } from "./newYear.stars.config";
@@ -37,8 +40,13 @@ describe("newYear.stars.config (MFW-138)", () => {
     expect(STAR_BATCH_CAPACITY).toBe(400);
   });
 
-  it("WSTC3 the world radius is the hit radius and at most half the smallest slot spacing; the scale is 0.3125", () => {
-    expect(SKY_STAR_WORLD_RADIUS).toBe(SKY_STAR_HIT_RADIUS);
+  it("WSTC3 a small star inside its hit area (MFW-178): the largest is at most half the smallest slot spacing; the scale is 0.140625", () => {
+    expect(SKY_STAR_WORLD_RADIUS).toBe(SKY_STAR_HIT_RADIUS * 0.45);
+    expect(STAR_SIZE_RANGE).toEqual({ min: 0.8, max: 1.25 });
+    expect(Object.isFrozen(STAR_SIZE_RANGE)).toBe(true);
+    expect(SKY_STAR_WORLD_RADIUS * STAR_SIZE_RANGE.max).toBeLessThan(SKY_STAR_HIT_RADIUS);
+    // The smallest star is still several times the largest background star.
+    expect(SKY_STAR_WORLD_RADIUS * STAR_SIZE_RANGE.min).toBeGreaterThan(4 * NEW_YEAR_SKY_BACKDROP.starRadius);
     const slots = skySlots(NEW_YEAR_SKY);
     let min = Number.POSITIVE_INFINITY;
     for (let i = 0; i < slots.length; i++) {
@@ -49,8 +57,13 @@ describe("newYear.stars.config (MFW-138)", () => {
         min = Math.min(min, Math.hypot(dx, dy + NEW_YEAR_SKY.rowPitch)); // the zone above
       }
     }
-    expect(SKY_STAR_WORLD_RADIUS).toBeLessThanOrEqual(min / 2);
-    expect(SKY_STAR_WORLD_SCALE).toBe(0.3125);
+    expect(SKY_STAR_HIT_RADIUS).toBeLessThanOrEqual(min / 2);
+    expect(SKY_STAR_WORLD_SCALE).toBe(0.140625);
+  });
+
+  it("WSTC5 the glow is the DRAFT value (MFW-178)", () => {
+    expect(SKY_STAR_GLOW).toEqual({ brightness: 1.7, emissive: "#FFDFA0", emissiveIntensity: 0.3 });
+    expect(Object.isFrozen(SKY_STAR_GLOW)).toBe(true);
   });
 
   it("WSTC4 the twinkle is 2300 ms down to 0.55; the phase step is the golden-ratio conjugate", () => {

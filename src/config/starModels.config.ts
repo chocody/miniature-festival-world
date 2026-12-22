@@ -35,6 +35,13 @@ export const STAR_MODEL_PUBLIC_PATH = "/models/new-year";
 /** The one vertex-colour design-body material per canvas (one program with the krathong and ornament designs). */
 export const STAR_DESIGN_BODY_MATERIAL = ORNAMENT_DESIGN_BODY_MATERIAL;
 
+/** MFW-178: how a star shines at night: its colours times `brightness`, plus a light of its own. */
+export interface StarGlowSpec {
+  readonly brightness: number;
+  readonly emissive: string;
+  readonly emissiveIntensity: number;
+}
+
 /** Where a star design's geometry comes from: a committed glb, or the procedural builder. fallbackColor = main colour. */
 export type StarDesignSource = OrnamentDesignSource | Readonly<{ kind: "procedural"; fallbackColor: string }>;
 

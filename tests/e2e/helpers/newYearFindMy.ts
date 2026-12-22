@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { E2E_MY_CREATIONS_STORAGE_KEY } from "../fixtures/findMyFixtures";
 import { newYearE2eItemId } from "../fixtures/newYearFixtures";
-import { E2E_NEW_YEAR_STAR_BATCH_PREFIX, E2E_NEW_YEAR_STAR_REST_SCALE } from "../fixtures/newYearStarFixtures";
+import { E2E_NEW_YEAR_STAR_BATCH_PREFIX } from "../fixtures/newYearStarFixtures";
 import { E2E_NEW_YEAR_STAR_IDS_KEY } from "../fixtures/newYearFindMyFixtures";
 
 /** MFW-144 e2e helpers: this device's own stars in the vault and where a drawn star is on screen. No src/ imports. */
@@ -61,8 +61,8 @@ interface ProbeWindow {
   };
 }
 
-/** Browser side (three is not importable here): where star `id` is on screen and how big. Null before a render or when it is not drawn. */
-export function readFoundStar(page: Page, id: string): Promise<FoundStar | null> {
+/** Browser side (three is not importable here): where star `id` (own rest scale `restScale`) is on screen and how big. Null before a render or when it is not drawn. */
+export function readFoundStar(page: Page, id: string, restScale: number): Promise<FoundStar | null> {
   return page.evaluate(
     ({ target, prefix, idsKey, sceneSelector, rest }) => {
       const probe = (window as unknown as ProbeWindow).__mfwProbe;
@@ -89,6 +89,6 @@ export function readFoundStar(page: Page, id: string): Promise<FoundStar | null>
       const top = inView ? document.elementFromPoint(x, y) : null;
       return { inView, hit: top instanceof HTMLCanvasElement && section.contains(top), markRatio, x, y };
     },
-    { target: id, prefix: E2E_NEW_YEAR_STAR_BATCH_PREFIX, idsKey: E2E_NEW_YEAR_STAR_IDS_KEY, sceneSelector: SCENE, rest: E2E_NEW_YEAR_STAR_REST_SCALE },
+    { target: id, prefix: E2E_NEW_YEAR_STAR_BATCH_PREFIX, idsKey: E2E_NEW_YEAR_STAR_IDS_KEY, sceneSelector: SCENE, rest: restScale },
   );
 }

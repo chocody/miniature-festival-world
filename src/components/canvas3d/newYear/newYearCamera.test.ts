@@ -13,7 +13,7 @@ import {
   NEW_YEAR_SKY_BACKDROP,
   sculptureSignPoint,
 } from "@/config/events/newYear.scene.config";
-import { NEW_YEAR_SKY, NEW_YEAR_SKY_CAMERA_ELEVATION_DEG, SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
+import { NEW_YEAR_SKY, NEW_YEAR_SKY_FRAME_VIEW_SIZE, NEW_YEAR_SKY_CAMERA_ELEVATION_DEG, SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { skyRigBounds } from "@/core/camera/skyRig";
 import { bandFocusDepth, createTreeRigState, treeTopY } from "@/core/camera/treeRig";
@@ -213,7 +213,7 @@ describe("newYearCamera (MFW-135)", () => {
       const hw = size.width / 2 / zoom(size);
       const hh = size.height / 2 / zoom(size);
       for (const [n, zones] of cases) {
-        const bounds = skyRigBounds(NEW_YEAR_SKY_RIG_METRICS, n, NEW_YEAR_SKY);
+        const bounds = skyRigBounds(NEW_YEAR_SKY_RIG_METRICS, n, NEW_YEAR_SKY, NEW_YEAR_SKY_FRAME_VIEW_SIZE.width);
         for (const z of zones) {
           const l = skyBackdropLayout(NEW_YEAR_SKY, NEW_YEAR_SKY_BACKDROP, n, z, ZONE_STREAM_LOAD_RADIUS);
           const fy = treeTopY(NEW_YEAR_SKY_RIG_METRICS, n) - bandFocusDepth(NEW_YEAR_SKY_RIG_METRICS, n, z);

@@ -3,7 +3,7 @@ import { CHRISTMAS_E2E_DROP_TO_LOW_FPS, recordsFpsOnly } from "./fixtures/christ
 import { E2E_MAX_SHADER_PROGRAMS, E2E_PERF_TEST_TIMEOUT_MS } from "./fixtures/perfAudit";
 import {
   E2E_NEW_YEAR_ALL_ZONES,
-  E2E_NEW_YEAR_STAR_REST_SCALE,
+  E2E_NEW_YEAR_STAR_REST_SCALES,
   E2E_NEW_YEAR_STAR_VIEWS,
   E2E_NEW_YEAR_STARS_LOW_DRAW_CALLS,
   E2E_NEW_YEAR_STARS_LOW_MAX_DRAW_CALLS,
@@ -61,17 +61,17 @@ test.describe("reduced motion", () => {
     expect(travelled).toBeGreaterThan(CHRISTMAS_E2E_DROP_TO_LOW_FPS);
   });
 
-  test("WSTE4 HIGH under reduced motion: every star stays at the rest scale", async ({ page }) => {
+  test("WSTE4 HIGH under reduced motion: every star stays at its rest scale", async ({ page }) => {
     test.slow();
     await page.setViewportSize(PHONE);
     const high = E2E_NEW_YEAR_STAR_VIEWS.HIGH;
     await openNewYearStarSky(page, { tier: "HIGH", fullZoneIds: HIGH_FULL_ZONES });
     const first = await waitForStars(page, { zones: high.newest, lod: high.lod });
-    expect(first.batches.map((b) => b.scale0)).toEqual(first.batches.map(() => E2E_NEW_YEAR_STAR_REST_SCALE));
+    expect(first.batches.map((b) => b.scale0)).toEqual(first.batches.map((b) => E2E_NEW_YEAR_STAR_REST_SCALES[b.name]));
     await page.waitForTimeout(E2E_NEW_YEAR_STATIC_WAIT_MS);
     await twoFrames(page);
     const again = await readStarState(page);
-    expect(again.batches.map((b) => b.scale0)).toEqual(again.batches.map(() => E2E_NEW_YEAR_STAR_REST_SCALE));
+    expect(again.batches.map((b) => b.scale0)).toEqual(again.batches.map((b) => E2E_NEW_YEAR_STAR_REST_SCALES[b.name]));
   });
 
   for (const tier of ["HIGH", "LOW"] as const) {
@@ -127,13 +127,13 @@ test("WSTE3 HIGH with motion: the stars twinkle (a star shrinks below the rest s
   await openNewYearStarSky(page, { tier: "HIGH", fullZoneIds: HIGH_FULL_ZONES });
   await waitForStars(page, { zones: high.newest, lod: high.lod });
   await expect
-    .poll(async () => (await readStarState(page)).batches.some((b) => b.scale0 !== null && b.scale0 < E2E_NEW_YEAR_STAR_REST_SCALE), {
+    .poll(async () => (await readStarState(page)).batches.some((b) => b.scale0 !== null && b.scale0 < E2E_NEW_YEAR_STAR_REST_SCALES[b.name]), {
       timeout: E2E_NEW_YEAR_TWINKLE_TIMEOUT_MS,
     })
     .toBe(true);
   const s = await readStarState(page);
   for (const b of s.batches) {
     expect(b.scale0, b.name).not.toBeNull();
-    expect(b.scale0!, b.name).toBeLessThanOrEqual(E2E_NEW_YEAR_STAR_REST_SCALE);
+    expect(b.scale0!, b.name).toBeLessThanOrEqual(E2E_NEW_YEAR_STAR_REST_SCALES[b.name]);
   }
 });

@@ -10,8 +10,15 @@ export const E2E_NEW_YEAR_STAR_ZONES_KEY = "starZones";
 export const E2E_NEW_YEAR_STAR_SOURCE_KEY = "starSource";
 /** = STAR_LOD_USERDATA_KEY */
 export const E2E_NEW_YEAR_STAR_LOD_KEY = "starLod";
-/** = SKY_STAR_WORLD_SCALE (the rest scale of every star instance) */
-export const E2E_NEW_YEAR_STAR_REST_SCALE = 0.3125;
+/**
+ * Each star has its own rest scale (MFW-178): SKY_STAR_WORLD_SCALE x skyStarSize, Float32 as in the instance buffer. These are the first
+ * instance of each batch while zone 6 is the current zone: slots 0, 1 and 2 of zone 6 (the fixture cycles the designs over the slots).
+ */
+export const E2E_NEW_YEAR_STAR_REST_SCALES: Readonly<Record<string, number>> = Object.freeze({
+  "new-year-stars-star_classic_01": 0.12470493465662003,
+  "new-year-stars-star_sparkle_01": 0.13611933588981628,
+  "new-year-stars-star_comet_01": 0.13865111768245697,
+});
 /** = NEW_YEAR_STAR_TIERS[t].lod and skyStarZones({ zoneCount: 6, zone: 6 | 3 }, renderedZoneMax).join(",") */
 export const E2E_NEW_YEAR_STAR_VIEWS = {
   HIGH: { lod: "medium", newest: "6,5,4", travelled: "3,2,4,1,5" },

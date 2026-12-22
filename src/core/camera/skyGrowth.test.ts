@@ -64,6 +64,19 @@ describe("skyGrowth (MFW-143)", () => {
     expect(Math.abs(focusY(rig, rise, 4) - before)).toBeLessThanOrEqual(EPS);
   });
 
+  it("SG3b (MFW-178) keepPlace: a newest-zone viewer zoomed in on a star keeps the place below the top and rides the rise", () => {
+    const rig = createTreeRigState(bandFocusDepth(M, 3, 3));
+    const depth = rig.depth;
+    const rise = createTreeRiseState();
+    const before = focusY(rig, rise, 3);
+    expect(applySkyGrowth(rig, rise, M, 3, 4, false, true)).toEqual(NO_GROWTH);
+    expect(rig.depth).toBe(depth);
+    expect(rise.cameraRides).toBe(true);
+    expect(Math.abs(focusY(rig, rise, 4) - before)).toBeLessThanOrEqual(EPS);
+    rest(rise);
+    expect(Math.abs(focusY(rig, rise, 4) - (before + P))).toBeLessThanOrEqual(EPS);
+  });
+
   it("SG4 anyone else keeps their place below the top: the camera rides the rise", () => {
     const rig = createTreeRigState(bandFocusDepth(M, 3, 2));
     const depth = rig.depth;

@@ -9,6 +9,7 @@ import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { NEW_YEAR_STAR_TIERS, SKY_STAR_WORLD_SCALE } from "@/config/events/newYear.stars.config";
 import { skyCoordToWorld, skySlots } from "@/core/world/constellationSky";
 import { skyGhostKey, type SkyGhost } from "@/core/world/skySend";
+import { skyStarSize } from "@/core/world/skyStars";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { loadStarGlbFromDisk } from "../../../../tests/unit/fixtures/starGlbLoader";
 import { STAR_SOURCE_USERDATA_KEY } from "./newYearStarBatches";
@@ -65,7 +66,8 @@ function expectPosed(mesh: Mesh) {
   expect(Math.abs(mesh.position.x - p.x)).toBeLessThan(1e-9);
   expect(Math.abs(mesh.position.y - p.y)).toBeLessThan(1e-9);
   expect(Math.abs(mesh.position.z - p.z)).toBeLessThan(1e-9);
-  expect(mesh.scale.toArray()).toEqual([SKY_STAR_WORLD_SCALE, SKY_STAR_WORLD_SCALE, SKY_STAR_WORLD_SCALE]);
+  const scale = SKY_STAR_WORLD_SCALE * skyStarSize(NEW_YEAR_SKY, 6, S[11]);
+  expect(mesh.scale.toArray()).toEqual([scale, scale, scale]);
   expect(mesh.rotation.toArray().slice(0, 3)).toEqual([0, 0, 0]);
   expect(mesh.userData[SEND_GHOST_USERDATA_KEY]).toBe(skyGhostKey(GHOST));
   expect(mesh.name).toBe(NEW_YEAR_SEND_GHOST_NAME);
@@ -165,7 +167,8 @@ describe("NewYearSendGhost (MFW-141)", () => {
     expect(mesh.position.x).toBeCloseTo(p12.x, 12);
     handle.setMotion(null);
     expect(mesh.position.y).toBeCloseTo(p12.y, 12);
-    expect(mesh.scale.x).toBeCloseTo(SKY_STAR_WORLD_SCALE, 12);
+    const rest12 = SKY_STAR_WORLD_SCALE * skyStarSize(NEW_YEAR_SKY, 6, S[12]);
+    expect(mesh.scale.x).toBeCloseTo(rest12, 12);
     // A move blend and the twinkle scale.
     const mv = createHangMotionFrame<SkyGhost>();
     mv.from = GHOST;
@@ -173,7 +176,7 @@ describe("NewYearSendGhost (MFW-141)", () => {
     mv.swingRad = 0.5;
     handle.setMotion(mv);
     expect(mesh.position.x).toBeCloseTo(p.x, 12);
-    expect(mesh.scale.x).toBeCloseTo(SKY_STAR_WORLD_SCALE * 1.5, 12);
+    expect(mesh.scale.x).toBeCloseTo(rest12 * 1.5, 12);
     handle.setMotion(null);
     rerender(ui(null));
     const before = mesh.position.clone();

@@ -89,6 +89,10 @@ function diagonals(b: NewYearStarBatches): number[] {
   }
   return out;
 }
+/** The same list for stars at rest: each has its own size (MFW-178; the sizes: newYearStarBatches.test.ts WSTB3). */
+function restDiagonals(b: NewYearStarBatches): number[] {
+  return STAR_DESIGN_IDS.flatMap((d) => Array.from(b.restScales[d].subarray(0, b.meshes[d].count)).flatMap((s) => [s, s, s]));
+}
 
 let loader: ReturnType<typeof vi.fn<StarDesignLoad>>;
 let tickRef: RefObject<NewYearStarsTick | null>;
@@ -129,7 +133,7 @@ describe("NewYearStars (MFW-138)", () => {
     expect(primitives(container)).toBe(3);
     expect(container.querySelector('group[name="new-year-stars"]')).not.toBeNull();
     const b = lastBatches();
-    expect(totalCount(b)).toBe(192);
+    expect(totalCount(b)).toBe(168);
     for (const d of STAR_DESIGN_IDS) expect(b.meshes[d].userData[STAR_LOD_USERDATA_KEY]).toBe("medium");
     expect(created.batches).toHaveLength(1);
     expect(r3f.invalidate).toHaveBeenCalled();
@@ -185,7 +189,7 @@ describe("NewYearStars (MFW-138)", () => {
         before.set(id, [m[i * 16 + 12], m[i * 16 + 13], m[i * 16 + 14]]);
       });
     }
-    expect(before.size).toBe(64);
+    expect(before.size).toBe(56);
     rerender(view({ zoneCount: 7, zone: 6 }));
     expect(lastApplied().zoneCount).toBe(7);
     let seen = 0;
@@ -200,7 +204,7 @@ describe("NewYearStars (MFW-138)", () => {
         expect(Math.abs(m[i * 16 + 13] - (prev[1] + 5.625))).toBeLessThan(1e-5);
       });
     }
-    expect(seen).toBe(64);
+    expect(seen).toBe(56);
     expect(created.batches).toHaveLength(1);
   });
 
@@ -211,12 +215,12 @@ describe("NewYearStars (MFW-138)", () => {
     await flushLoads();
     expect(starZones()).toBe("6");
     const b = lastBatches();
-    expect(totalCount(b)).toBe(64);
+    expect(totalCount(b)).toBe(56);
     for (const d of STAR_DESIGN_IDS) expect(b.meshes[d].userData[STAR_LOD_USERDATA_KEY]).toBe("low");
     expect(tickRef.current).toBeNull();
     expect(idleArgs().length).toBeGreaterThan(0);
     expect(idleArgs().every((ms) => ms === null)).toBe(true);
-    expect(diagonals(b).every((s) => s === 0.3125)).toBe(true);
+    expect(diagonals(b)).toEqual(restDiagonals(b));
     expect(loader.mock.calls.every(([, lod]) => lod === "low")).toBe(true);
   });
 
@@ -232,7 +236,7 @@ describe("NewYearStars (MFW-138)", () => {
     await flushLoads();
     expect(tickRef.current).toBeNull();
     expect(idleArgs().every((ms) => ms === null)).toBe(true);
-    expect(diagonals(lastBatches()).every((s) => s === 0.3125)).toBe(true);
+    expect(diagonals(lastBatches())).toEqual(restDiagonals(lastBatches()));
     expect(reduced.container.innerHTML).toBe(html);
   });
 
@@ -245,10 +249,13 @@ describe("NewYearStars (MFW-138)", () => {
     expect(tickRef.current).not.toBeNull();
     const b = lastBatches();
     const classic = b.meshes.star_classic_01;
-    expect(classic.instanceMatrix.array[0]).toBe(0.3125);
+    const rest = b.restScales.star_classic_01[0];
+    expect(rest).toBeGreaterThanOrEqual(Math.fround(0.140625 * 0.8));
+    expect(rest).toBeLessThanOrEqual(Math.fround(0.140625 * 1.25));
+    expect(classic.instanceMatrix.array[0]).toBe(rest);
     expect(tickRef.current!()).toBe(false);
-    expect(classic.instanceMatrix.array[0]).toBe(Math.fround(0.3125 * twinkleScale(1150, b.phases.star_classic_01[0], STAR_TWINKLE)));
-    expect(classic.instanceMatrix.array[0]).not.toBe(0.3125);
+    expect(classic.instanceMatrix.array[0]).toBe(Math.fround(rest * twinkleScale(1150, b.phases.star_classic_01[0], STAR_TWINKLE)));
+    expect(classic.instanceMatrix.array[0]).not.toBe(rest);
 
     rerender(view({ now, mode: "CUSTOMIZE" }));
     expect(tickRef.current).not.toBeNull();
@@ -264,10 +271,10 @@ describe("NewYearStars (MFW-138)", () => {
     render(view({ now: () => 1150 }));
     await flushLoads();
     tickRef.current!();
-    expect(diagonals(lastBatches()).some((s) => s !== 0.3125)).toBe(true);
+    expect(diagonals(lastBatches())).not.toEqual(restDiagonals(lastBatches()));
     act(() => useDeviceStore.setState({ reducedMotion: true }));
     expect(tickRef.current).toBeNull();
-    expect(diagonals(lastBatches()).every((s) => s === 0.3125)).toBe(true);
+    expect(diagonals(lastBatches())).toEqual(restDiagonals(lastBatches()));
     act(() => useDeviceStore.setState({ reducedMotion: false }));
     expect(tickRef.current).not.toBeNull();
   });
@@ -276,15 +283,15 @@ describe("NewYearStars (MFW-138)", () => {
     setStreamed(stream([1, 2, 3, 4, 5, 6]));
     const { rerender } = render(view());
     await flushLoads();
-    expect(totalCount(lastBatches())).toBe(192);
+    expect(totalCount(lastBatches())).toBe(168);
     rerender(view({ zone: 3 }));
     expect(starZones()).toBe("3,2,4,1,5");
     const b = lastBatches();
-    expect(totalCount(b)).toBe(320);
+    expect(totalCount(b)).toBe(280);
     for (const d of STAR_DESIGN_IDS) expect(b.creationIds[d].some((id) => id.startsWith("z6-"))).toBe(false);
     const withoutThree = stream([1, 2, 4, 5, 6]);
     setStreamed(withoutThree);
-    expect(totalCount(b)).toBe(256);
+    expect(totalCount(b)).toBe(224);
     for (const d of STAR_DESIGN_IDS) expect(b.creationIds[d].some((id) => id.startsWith("z3-"))).toBe(false);
     expect(created.batches).toHaveLength(1);
   });
@@ -316,7 +323,7 @@ describe("NewYearStars (MFW-138)", () => {
     const kept = created.batches.filter((b) => totalCount(b) > 0);
     expect(kept.length).toBeGreaterThanOrEqual(1);
     const set = kept[kept.length - 1];
-    expect(totalCount(set)).toBe(128);
+    expect(totalCount(set)).toBe(112);
     expect(set.meshes.star_classic_01.userData.starSource).toBe("body");
     const counts = STAR_DESIGN_IDS.map(() => 0);
     STAR_DESIGN_IDS.forEach((d, i) => set.meshes[d].addEventListener("dispose", () => (counts[i] += 1)));

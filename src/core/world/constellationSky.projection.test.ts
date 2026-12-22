@@ -9,7 +9,9 @@ import {
 import { MIN_TOUCH_TARGET_PX } from "@/config/customizer.config";
 import type { WorldVec3 } from "@/core/coordinates/types";
 import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
-import { skyCoordToWorld, skySlotKey, skySlots } from "./constellationSky";
+import type { PlanarZoneCoord } from "@/core/coordinates/PlanarGridCoord";
+import { SKY_SLOT_TABLE_V1 } from "../../../tests/unit/fixtures/skySlotsV1";
+import { freeSkySlots, skyCoordToWorld, skySlotKey, skySlots } from "./constellationSky";
 
 /*
  * Pure orthographic projection (no three), copied from growingTree.projection.test.ts: yaw ψ, elevation φ, focus at the
@@ -109,8 +111,25 @@ describe("constellation sky tap separation at the DRAFT New Year framing (MFW-12
 
   it("SP4 every pair across the boundary of zones 1 and 2 of N = 2 is ≥ MIN_TOUCH_TARGET_PX apart", () => {
     const stars = [...starsOf(1, 2), ...starsOf(2, 2)];
-    expect(stars.length).toBe(128);
+    expect(stars.length).toBe(112);
     for (const size of SIZES) assertTapSeparated(stars, size);
+  });
+
+  it("SP6 (MFW-178) a star of the old slot table and every slot still free beside it, in its zone and the zones around, are ≥ MIN_TOUCH_TARGET_PX apart", () => {
+    const at = (c: PlanarZoneCoord, zone: number) => {
+      const w = skyCoordToWorld(NEW_YEAR_SKY, c, zone, 3);
+      return project([w.x, w.y, w.z], YAW, ELEV, getFramedCameraZoom(SIZES[1], NEW_YEAR_SKY_FRAME_VIEW_SIZE));
+    };
+    for (const [uq, vq] of SKY_SLOT_TABLE_V1) {
+      const old: PlanarZoneCoord = { mode: "PLANAR_ZONE", u: uq / 4096, v: vq / 4096 };
+      const [x, y] = at(old, 2);
+      for (const [zone, slots] of [[1, SLOTS], [2, freeSkySlots(NEW_YEAR_SKY, [old])], [3, SLOTS]] as const) {
+        for (const s of slots) {
+          const [sx, sy] = at(s, zone);
+          expect(Math.hypot(sx - x, sy - y), `${skySlotKey(old)} zone ${zone} ${skySlotKey(s)}`).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
+        }
+      }
+    }
   });
 
   it("SP5 the star hit radius covers half a touch target", () => {

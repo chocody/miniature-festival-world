@@ -1,4 +1,5 @@
 import { MIN_TOUCH_TARGET_PX } from "@/config/customizer.config";
+import type { SkySendHudRect } from "@/core/world/skySend";
 import { SKY_STAR_HIT_RADIUS } from "./newYear.sky.config";
 
 /*
@@ -30,6 +31,22 @@ export const NEW_YEAR_FLICK: FlickConfig = Object.freeze({
 
 /** World slack of a tap just past the open zone's edge (the star hit radius). Technical. */
 export const SKY_SEND_TAP_TOLERANCE = SKY_STAR_HIT_RADIUS;
+
+/**
+ * MFW-178: the default spot. DRAFT.
+ * - spread: of the free slots, those with at least this share of the best distance to the other stars may be picked.
+ * - margins: how far inside the sides of the view the spot should lie (world units), the wished one first.
+ */
+export const SKY_SEND_DEFAULT_SPOT = Object.freeze({ spread: 0.7, margins: Object.freeze([1, 0.4]) });
+
+/** From this width (CSS px, Tailwind lg) the countdown is one row and the send panel sits top right. Technical. */
+export const SKY_SEND_WIDE_FROM_PX = 1024;
+
+/** The parts of the view the countdown digits and the send panel cover (measured in the send step). Technical. */
+export const SKY_SEND_HUD: Readonly<Record<"stacked" | "wide", readonly SkySendHudRect[]>> = Object.freeze({
+  stacked: Object.freeze([Object.freeze({ left: 0.22, right: 0.78, bottom: 0.33 })]),
+  wide: Object.freeze([Object.freeze({ left: 0.3, right: 0.7, bottom: 0.26 }), Object.freeze({ left: 0.7, right: 1, bottom: 0.2 })]),
+});
 
 /** Object name of the send ghost mesh (e2e / tests). Technical. */
 export const NEW_YEAR_SEND_GHOST_NAME = "new-year-send-ghost";

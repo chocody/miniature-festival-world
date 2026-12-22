@@ -4,6 +4,7 @@ import {
   NEW_YEAR_E2E_SKY_MAX_STROKES,
   NEW_YEAR_E2E_SKY_PAN_HALF_WIDTH,
   NEW_YEAR_E2E_SKY_PAN_STROKE_PX,
+  NEW_YEAR_E2E_SKY_PAN_STROKES,
   NEW_YEAR_E2E_SKY_STROKE_PX,
   openNewYearSky,
   skyStroke,
@@ -49,11 +50,11 @@ test.describe("reduced motion", () => {
     expect((await cameraNow(page)).y).toBeGreaterThan(before.y);
   });
 
-  test("NSC2 a horizontal drag pans to the zone width and no further; the zone and the height are kept", async ({ page }) => {
+  test("NSC2 a horizontal drag pans to the side of the zone and no further; the zone and the height are kept", async ({ page }) => {
     await openNewYearSky(page, { zoneCount: ZONE_COUNT, tier: "LOW" });
     const scene = page.locator(SCENE);
     const before = await cameraNow(page);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < NEW_YEAR_E2E_SKY_PAN_STROKES; i++) {
       await skyStroke(page, NEW_YEAR_E2E_SKY_PAN_STROKE_PX, 0);
       await twoFrames(page);
     }
@@ -62,7 +63,7 @@ test.describe("reduced motion", () => {
     expect(Math.abs(left.x + NEW_YEAR_E2E_SKY_PAN_HALF_WIDTH)).toBeLessThanOrEqual(PAN_TOLERANCE);
     expect(Math.abs(left.y - before.y)).toBeLessThanOrEqual(PAN_TOLERANCE);
     await expect(scene).toHaveAttribute("data-sky-current-zone", "6");
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < NEW_YEAR_E2E_SKY_PAN_STROKES; i++) {
       await skyStroke(page, -NEW_YEAR_E2E_SKY_PAN_STROKE_PX, 0);
       await twoFrames(page);
     }

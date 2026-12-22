@@ -19,7 +19,7 @@ const NO_GROWTH: TreeGrowthCameraOutcome = Object.freeze({ followsNewest: false,
 /**
  * Call once per change of the display zone count prevN → nextN. A growth applies the 16.23 camera rule to `rig` and starts the rise
  * (the camera rides it unless the viewer follows the newest zone; instant under reduced motion). A shrink cuts the rise. A repeat or
- * a non-finite count changes nothing.
+ * a non-finite count changes nothing. MFW-178: `keepPlace` (zoomed in on a star) rides the rise from any zone and never follows the newest.
  */
 export function applySkyGrowth(
   rig: TreeRigState,
@@ -28,13 +28,14 @@ export function applySkyGrowth(
   prevN: number,
   nextN: number,
   reducedMotion: boolean,
+  keepPlace = false,
 ): TreeGrowthCameraOutcome {
   if (!Number.isFinite(prevN) || !Number.isFinite(nextN) || nextN === prevN) return NO_GROWTH;
   if (nextN < prevN) {
     cutTreeRise(rise);
     return NO_GROWTH;
   }
-  const outcome = applyTreeGrowthToRig(rig, m, prevN, nextN);
+  const outcome = keepPlace ? NO_GROWTH : applyTreeGrowthToRig(rig, m, prevN, nextN);
   startTreeRise(rise, treeGrowthRise(m, prevN, nextN), !outcome.followsNewest, reducedMotion);
   return outcome;
 }

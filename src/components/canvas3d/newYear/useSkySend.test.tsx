@@ -3,6 +3,7 @@ import { createRef, type RefObject } from "react";
 import { OrthographicCamera, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SCENE_CAMERA_FAR, SCENE_CAMERA_NEAR } from "@/config/camera.config";
+import { SKY_SEND_DEFAULT_SPOT } from "@/config/events/newYear.send.config";
 import { NEW_YEAR_SKY, SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
 import { bandFocusDepth, createTreeRigState } from "@/core/camera/treeRig";
 import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
@@ -10,11 +11,11 @@ import type { PersistableCoord } from "@/core/coordinates/types";
 import type { InteractionMode } from "@/core/interaction";
 import { INITIAL_RITUAL_STATE, type RitualPhase, type SkySlot } from "@/core/ritual/ritualStateMachine";
 import { skyCoordToWorld, skySlots } from "@/core/world/constellationSky";
-import type { OpenSkyZone } from "@/core/world/skySend";
+import { skyDefaultSpot, skyFocusY, type OpenSkyZone } from "@/core/world/skySend";
 import type { PublicCreation } from "@/services/api/creationTypes";
 import { useUIStore } from "@/store/useUIStore";
 import { useWorldStore } from "@/store/useWorldStore";
-import { applyNewYearSkyPose, NEW_YEAR_SHELL_POSE, NEW_YEAR_SKY_RIG_METRICS } from "./newYearCamera";
+import { applyNewYearSkyPose, NEW_YEAR_SHELL_POSE, NEW_YEAR_SKY_RIG_METRICS, newYearSendView } from "./newYearCamera";
 import { skyPlaneHitInto, useOpenSkyZone, useSkySend } from "./useSkySend";
 
 const zones = vi.hoisted(() => ({ setCurrentStretch: vi.fn(), setStreamRadius: vi.fn() }));
@@ -25,6 +26,7 @@ const S = skySlots(SKY);
 const M = NEW_YEAR_SKY_RIG_METRICS;
 const W = 390;
 const H = 844;
+const getPanX0 = () => 0;
 const RECT = { left: 0, top: 0, width: W, height: H };
 
 function star(id: string, zoneId: number, coord: unknown): PublicCreation {
@@ -56,6 +58,14 @@ function pixelOf(camera: OrthographicCamera, p: { x: number; y: number; z: numbe
   return { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
 }
 
+/** The spot a visitor who chose none gets (MFW-178): Math.random is fixed below. */
+const ROLL = 0.4;
+const occupied = (streamed: readonly PublicCreation[]) => streamed.map((c) => c.coord as SkySlot);
+const defaultSpot = (open: OpenSkyZone, n: number, streamed: readonly PublicCreation[] = [], panX = 0) =>
+  skyDefaultSpot(SKY, open, n, newYearSendView({ width: W, height: H }, panX, skyFocusY(M, n, open.zone)), occupied(streamed), ROLL, SKY_SEND_DEFAULT_SPOT)!;
+const OPEN6: OpenSkyZone = { zone: 6, virtual: false };
+const SPOT = defaultSpot(OPEN6, 6);
+
 interface HookProps {
   mode: InteractionMode | null;
   open: OpenSkyZone | null;
@@ -70,6 +80,7 @@ function setup(initial: Partial<HookProps> = {}) {
   const ghostRef = createRef<SkySlot | null>() as RefObject<SkySlot | null>;
   const onSend = vi.fn<(slot: SkySlot) => void>();
   const onGhostReady = vi.fn<(ready: boolean) => void>();
+  const panTo = vi.fn<(panX: number) => void>();
   const props: HookProps = { mode: "RITUAL_RELEASE", open: { zone: 6, virtual: false }, n: 6, ...initial };
   const hook = renderHook(
     ({ mode, open, n }: HookProps) =>
@@ -79,7 +90,8 @@ function setup(initial: Partial<HookProps> = {}) {
         open,
         displayZoneCount: n,
         getCamera: () => camera,
-        getPanX: () => 0,
+        getPanX: getPanX0,
+        panTo,
         ghostRef,
         onSend,
         onGhostReady,
@@ -91,7 +103,7 @@ function setup(initial: Partial<HookProps> = {}) {
       hook.result.current.pointerDown(id, x0, y0, t0);
       hook.result.current.pointerUp(id, x1, y1, t1);
     });
-  return { ...hook, section, camera, ghostRef, onSend, onGhostReady, gesture };
+  return { ...hook, section, camera, ghostRef, onSend, onGhostReady, panTo, gesture };
 }
 
 const dispatch = (e: Parameters<ReturnType<typeof useUIStore.getState>["dispatchRitual"]>[0]) =>
@@ -101,15 +113,23 @@ beforeEach(() => {
   zones.setCurrentStretch.mockClear();
   useWorldStore.setState({ ...useWorldStore.getInitialState(), streamedZoneItems: { 6: [] } }, true);
   useUIStore.setState({ ritual: INITIAL_RITUAL_STATE });
+  vi.spyOn(Math, "random").mockReturnValue(ROLL);
+  vi.stubGlobal("innerWidth", W);
+  vi.stubGlobal("innerHeight", H);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("useSkySend (MFW-141)", () => {
-  it("US1 open zone 6, empty → the centre ghost S[11]; the ref holds it; ready fired once", () => {
-    const { result, ghostRef, onGhostReady, rerender } = setup();
-    expect(result.current.ghost).toEqual({ zone: 6, slot: S[11] });
-    expect(result.current.meshGhost).toEqual({ zone: 6, slot: S[11] });
-    expect(ghostRef.current).toEqual(S[11]);
+  it("US1 open zone 6, empty → the default ghost, a spread-out slot the camera pans to; the ref holds it; ready fired once", () => {
+    const { result, ghostRef, onGhostReady, panTo, rerender } = setup();
+    expect(result.current.ghost).toEqual(SPOT.ghost);
+    expect(result.current.meshGhost).toEqual(SPOT.ghost);
+    expect(ghostRef.current).toEqual(SPOT.ghost.slot);
+    expect(panTo.mock.calls).toEqual([[SPOT.panX]]);
     rerender({ mode: "RITUAL_RELEASE", open: { zone: 6, virtual: false }, n: 6 });
     expect(onGhostReady.mock.calls).toEqual([[true]]);
   });
@@ -128,7 +148,7 @@ describe("useSkySend (MFW-141)", () => {
     const { result, camera, gesture } = setup();
     const px = pixelOf(camera, skyCoordToWorld(SKY, { mode: "PLANAR_ZONE", u: 0.5, v: 0.5 }, 5, 6));
     gesture(px.x, px.y, 0, px.x, px.y, 50);
-    expect(result.current.ghost).toEqual({ zone: 6, slot: S[11] });
+    expect(result.current.ghost).toEqual(SPOT.ghost);
     expect(useUIStore.getState().ritual.hint).toBe("FLICK_TO_SKY");
   });
 
@@ -136,7 +156,7 @@ describe("useSkySend (MFW-141)", () => {
     const { section, onSend, gesture } = setup();
     gesture(195, 600, 0, 195, 400, 100);
     expect(section.dataset.sendGesture).toBe("FLICK_UP");
-    expect(onSend.mock.calls).toEqual([[S[11]]]);
+    expect(onSend.mock.calls).toEqual([[SPOT.ghost.slot]]);
   });
 
   it("US5 sideways or too slow → no send", () => {
@@ -173,6 +193,35 @@ describe("useSkySend (MFW-141)", () => {
       result.current.pointerUp(3, 195, 400, 300);
     });
     expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("US13 (MFW-178) the default ghost holds while its slot is free, even when others land; it moves only when the slot is taken", () => {
+    const { result, panTo } = setup();
+    const others = S.filter((s) => s !== SPOT.ghost.slot).slice(0, 12).map((s, i) => star(`o${i}`, 6, { ...s }));
+    for (let i = 1; i <= others.length; i++) {
+      act(() => useWorldStore.setState({ streamedZoneItems: { 6: others.slice(0, i) } }));
+      expect(result.current.ghost).toEqual(SPOT.ghost);
+    }
+    expect(panTo).toHaveBeenCalledTimes(1);
+    const taken = [...others, star("t", 6, { ...SPOT.ghost.slot })];
+    act(() => useWorldStore.setState({ streamedZoneItems: { 6: taken } }));
+    expect(result.current.ghost).toEqual(defaultSpot(OPEN6, 6, taken).ghost);
+    expect(result.current.ghost).not.toEqual(SPOT.ghost);
+  });
+
+  it("US14 (MFW-178) a tapped spot wins over the default and the camera does not move for it", () => {
+    const { result, camera, panTo, gesture } = setup();
+    const px = pixelOf(camera, skyCoordToWorld(SKY, S[30], 6, 6));
+    gesture(px.x, px.y, 0, px.x, px.y, 50);
+    act(() => useWorldStore.setState({ streamedZoneItems: { 6: [star("t", 6, { ...SPOT.ghost.slot })] } }));
+    expect(result.current.ghost).toEqual({ zone: 6, slot: S[30] });
+    expect(panTo).toHaveBeenCalledTimes(1);
+  });
+
+  it("US15 (MFW-178) a virtual zone 7 gets a default ghost of its own", () => {
+    const open: OpenSkyZone = { zone: 7, virtual: true };
+    const { result } = setup({ open, n: 7 });
+    expect(result.current.ghost).toEqual(defaultSpot(open, 7).ghost);
   });
 
   it("US8 WORLD_EXPLORE → no ghost, no mesh ghost, no gesture write", () => {

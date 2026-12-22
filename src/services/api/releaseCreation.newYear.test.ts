@@ -76,7 +76,8 @@ describe("new_year release", () => {
     expect(b.eventId).toBe("new_year");
     expect(b.appearance).toEqual({ design: "star_comet_01" });
     expect(Object.keys(b.coord).sort()).toEqual(COORD_KEYS);
-    expect(b.coord).toEqual(slot(0));
+    // MFW-178: a spread-out slot, not always the first one.
+    expect(skySlots(NEW_YEAR_SKY)).toContainEqual(b.coord);
   });
 
   it("RN2: a send origin sends its slot", async () => {
@@ -91,7 +92,7 @@ describe("new_year release", () => {
       useUIStore.setState({ ritual: useUIStore.getInitialState().ritual });
       useBuilderStore.setState({ wish: { ...WISH } });
     };
-    await harness({}, () => ({ coord: slot(1), zoneId: 1 })).releaser.release(PIER);
+    await harness({}, () => ({ coord: slot(1), zoneId: 1 })).releaser.release({ kind: "send", candidate: slot(0) });
     expect(useUIStore.getState().ritual.saved?.movedByServer).toBe(true);
 
     again();
@@ -157,7 +158,7 @@ describe("new_year release", () => {
       zoneItems: [creationFor({ coord: slot(0) } as CreateCreationRequestBody)],
     });
     const { releaser, bodies } = harness();
-    await releaser.release(PIER);
+    await releaser.release({ kind: "send", candidate: slot(0) });
     expect(bodies[0].coord).toEqual(nearestFreeSkySlot(NEW_YEAR_SKY, slot(0), [slot(0)]));
     expect(useUIStore.getState().ritual.collided).toBe(true);
   });

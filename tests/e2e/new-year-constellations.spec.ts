@@ -1,100 +1,60 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  E2E_NEW_YEAR_CONSTELLATION_FULL_SEGMENTS,
   E2E_NEW_YEAR_CONSTELLATION_HALF_COUNT,
   E2E_NEW_YEAR_CONSTELLATION_PREFIX,
-  E2E_NEW_YEAR_CONSTELLATION_SEGMENTS_KEY,
   E2E_NEW_YEAR_CONSTELLATIONS_GROUP_NAME,
 } from "./fixtures/newYearConstellationFixtures";
 import { E2E_NEW_YEAR_STAR_VIEWS } from "./fixtures/newYearStarFixtures";
 import { openNewYearStarSky, waitForStars } from "./helpers/newYearStars";
 
 /**
- * MFW-150 (backlog 17-25): the constellation lines of the sky zones. Reduced motion keeps the stars at rest for the shots. Every
- * check polls the scene probe; nothing waits on time.
+ * MFW-150 (backlog 17-25): the constellation lines of the sky zones. MFW-178 turned them off on every tier: the scattered stars
+ * read as a night sky, the lines made them a net again. Reduced motion keeps the stars at rest for the shots. Every check polls the scene probe; nothing waits on time.
  */
 const PHONE = { name: "phone", width: 390, height: 844 } as const;
 const DESKTOP = { name: "desktop", width: 1440, height: 900 } as const;
 
 /** Browser-side structural type (three is not importable from the test runner). */
-interface ProbeObject {
-  name: string;
-  visible: boolean;
-  userData: Record<string, unknown>;
-}
-interface ProbeScene {
-  traverse(visit: (object: ProbeObject) => void): void;
-}
 interface ProbeWindow {
-  __mfwProbe?: { scene: ProbeScene | null };
-}
-interface LineState {
-  readonly segments: number;
-  readonly visible: boolean;
+  __mfwProbe?: { scene: { traverse(visit: (object: { name: string }) => void): void } | null };
 }
 
 const twoFrames = (page: Page) =>
   page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 
-/** The constellation line meshes by zone id, and whether the group exists. */
-async function readConstellations(page: Page): Promise<{ group: boolean; lines: Record<string, LineState> }> {
+/** The names of every constellation object (the group and the line meshes) in the rendered scene; null before the first render. */
+async function readConstellations(page: Page): Promise<string[] | null> {
   return page.evaluate(
-    ({ group, prefix, key }) => {
-      const out = { group: false, lines: {} as Record<string, LineState> };
+    ({ group, prefix }) => {
       const scene = (window as unknown as ProbeWindow).__mfwProbe?.scene;
-      if (!scene) return out;
+      if (!scene) return null;
+      const names: string[] = [];
       scene.traverse((o) => {
-        if (o.name === group) out.group = true;
-        else if (o.name.startsWith(prefix)) {
-          out.lines[o.name.slice(prefix.length)] = { segments: Number(o.userData[key] ?? 0), visible: o.visible };
-        }
+        if (o.name === group || o.name.startsWith(prefix)) names.push(o.name);
       });
-      return out;
+      return names;
     },
-    {
-      group: E2E_NEW_YEAR_CONSTELLATIONS_GROUP_NAME,
-      prefix: E2E_NEW_YEAR_CONSTELLATION_PREFIX,
-      key: E2E_NEW_YEAR_CONSTELLATION_SEGMENTS_KEY,
-    },
+    { group: E2E_NEW_YEAR_CONSTELLATIONS_GROUP_NAME, prefix: E2E_NEW_YEAR_CONSTELLATION_PREFIX },
   );
 }
-
-const HALF_SEGMENTS = E2E_NEW_YEAR_CONSTELLATION_HALF_COUNT - 1;
 
 test.describe("constellations", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("NYCE1 HIGH: one line mesh per zone of the star window, linking each star to an earlier one", async ({ page }) => {
-    test.slow();
-    await page.setViewportSize(PHONE);
-    await openNewYearStarSky(page, {
-      tier: "HIGH",
-      fullZoneIds: [6],
-      partialZones: { 5: E2E_NEW_YEAR_CONSTELLATION_HALF_COUNT },
+  for (const [name, tier] of [
+    ["NYCE1", "HIGH"],
+    ["NYCE2", "LOW"],
+  ] as const) {
+    test(`${name} ${tier}: no constellation object is in the scene`, async ({ page }) => {
+      test.slow();
+      await page.setViewportSize(PHONE);
+      const v = E2E_NEW_YEAR_STAR_VIEWS[tier];
+      await openNewYearStarSky(page, { tier, fullZoneIds: [6], partialZones: { 5: E2E_NEW_YEAR_CONSTELLATION_HALF_COUNT } });
+      await waitForStars(page, { zones: v.newest, lod: v.lod });
+      await twoFrames(page);
+      expect(await readConstellations(page)).toEqual([]);
     });
-    await expect
-      .poll(async () => {
-        const { lines } = await readConstellations(page);
-        return ["6", "5", "4"].map((z) => lines[z] ?? null);
-      })
-      .toEqual([
-        { segments: E2E_NEW_YEAR_CONSTELLATION_FULL_SEGMENTS, visible: true },
-        { segments: HALF_SEGMENTS, visible: true },
-        { segments: 0, visible: false },
-      ]);
-  });
-
-  test("NYCE2 LOW: no constellation object is in the scene", async ({ page }) => {
-    test.slow();
-    await page.setViewportSize(PHONE);
-    const v = E2E_NEW_YEAR_STAR_VIEWS.LOW;
-    await openNewYearStarSky(page, { tier: "LOW", fullZoneIds: [6] });
-    await waitForStars(page, { zones: v.newest, lod: v.lod });
-    await twoFrames(page);
-    const state = await readConstellations(page);
-    expect(state.group).toBe(false);
-    expect(Object.keys(state.lines)).toEqual([]);
-  });
+  }
 
   for (const fill of ["half", "full"] as const) {
     for (const size of [PHONE, DESKTOP]) {
@@ -109,9 +69,6 @@ test.describe("constellations", () => {
             : { tier: "HIGH", fullZoneIds: [6] },
         );
         await waitForStars(page, { zones: v.newest, lod: v.lod });
-        await expect
-          .poll(async () => (await readConstellations(page)).lines["6"]?.segments)
-          .toBe(fill === "half" ? HALF_SEGMENTS : E2E_NEW_YEAR_CONSTELLATION_FULL_SEGMENTS);
         await page.addStyleTag({ content: '[data-testid="overlay-layer"] { visibility: hidden !important; }' });
         await twoFrames(page);
         const file = `new-year-constellations-${fill}-${size.name}.png`;

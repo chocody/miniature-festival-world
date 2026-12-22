@@ -179,6 +179,8 @@ export function createNewYearEnvironmentAssets(tier: RenderTier): NewYearEnviron
   const skyGradientGeometry = createNightSkyGeometry(tier);
   const starGeometry = new CircleGeometry(NEW_YEAR_SKY_BACKDROP.starRadius, STAR_SEGMENTS, Math.PI / 2);
   starGeometry.setIndex(STAR_INDEX);
+  starGeometry.userData.restPositions = Float32Array.from(starGeometry.getAttribute("position").array);
+  starGeometry.userData.scale = 1;
 
   const ground = new Mesh(groundGeometry, plazaMaterial);
   ground.name = NEW_YEAR_SCENE_OBJECT_NAMES.ground;
@@ -273,6 +275,20 @@ export function applyNewYearSkyBackdrop(assets: NewYearEnvironmentAssets, layout
   stars.count = count;
   stars.instanceMatrix.needsUpdate = true;
   stars.computeBoundingSphere();
+}
+
+/**
+ * MFW-178: the size of every small background star as a factor of its own (the shared shape is rewritten, a few vertices). The Find My zoom
+ * passes 1 / zoom, so they stay the same small points on screen and do not grow into triangles. No-op when unchanged; no allocation.
+ */
+export function scaleNewYearBackgroundStars(stars: InstancedMesh, scale: number): void {
+  const { geometry } = stars;
+  if (geometry.userData.scale === scale) return;
+  geometry.userData.scale = scale;
+  const rest = geometry.userData.restPositions as Float32Array;
+  const position = geometry.getAttribute("position") as BufferAttribute;
+  for (let i = 0; i < rest.length; i++) position.array[i] = rest[i] * scale;
+  position.needsUpdate = true;
 }
 
 /** Shadow flags of the tier: the plinth and the "2027" cast; the ground receives. Set on the objects (R3F does not own primitives). */
