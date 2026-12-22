@@ -25,7 +25,7 @@ import { useDeviceStore } from "@/store/useDeviceStore";
 import { createShootingStarMesh, writeShootingStar } from "./shootingStarMesh";
 
 /*
- * MFW-176 (backlog 17.36): now and then a shooting star crosses the free part of the sky; a tap on it opens someone's public wish. This
+ * MFW-176: now and then a shooting star crosses the free part of the sky; a tap on it opens someone's public wish. This
  * side draws it, waits for the next one with a timer (no frames in between) and tells a tap. What the tap opens, and when a star may
  * come at all, is FlowRoot's (useShootingStarWish): nothing is looked for before the tap. No useFrame: the tick rides SkyCameraRig's frame.
  */
