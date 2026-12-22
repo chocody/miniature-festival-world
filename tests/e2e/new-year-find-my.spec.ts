@@ -8,7 +8,6 @@ import {
   NEW_YEAR_E2E_FIND_MY_FOUND,
 } from "./fixtures/newYearFindMyFixtures";
 import { E2E_NEW_YEAR_ALL_ZONES, E2E_NEW_YEAR_STARS_READY_TIMEOUT_MS } from "./fixtures/newYearStarFixtures";
-import { E2E_NEW_YEAR_SCENE_OBJECT_NAMES } from "./fixtures/newYearSceneFixtures";
 import { E2E_FIND_MY_BUTTON_NAME } from "./helpers/hud";
 import { readFoundStar, seedNewYearOwnStars } from "./helpers/newYearFindMy";
 import { openNewYearStarSky } from "./helpers/newYearStars";
@@ -64,8 +63,8 @@ async function expectFoundAndMarked(page: Page, timeout?: number): Promise<void>
       { timeout },
     )
     .toEqual({ inView: true, hit: true, marked: true });
-  // No ring or halo marks the star; the plaza's own ring path (a static shell mesh) is the only ring in the scene.
-  await expect.poll(async () => (await listRingAndHaloMeshes(page))?.filter((n) => n !== E2E_NEW_YEAR_SCENE_OBJECT_NAMES.ringPath)).toEqual([]);
+  // No ring or halo marks the star (the plaza's ring path is part of the ground mesh since MFW-172).
+  await expect.poll(async () => await listRingAndHaloMeshes(page)).toEqual([]);
   // Find My focuses; it never opens the wish bubble or the popup.
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId(E2E_WISH_BUBBLE_TESTID)).toHaveCount(0);

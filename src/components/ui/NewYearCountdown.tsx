@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type CSSProperties } from "react";
+import { Fragment, useEffect, type CSSProperties } from "react";
 import {
   COUNTDOWN_COMPACT_SCALE,
   COUNTDOWN_DIGIT_HEIGHTS,
@@ -10,10 +10,16 @@ import {
   COUNTDOWN_VEIL,
 } from "@/config/countdownHud.config";
 import type { EventCountdownCopy } from "@/config/events/eventCopy.config";
-import { countdownState, type CountdownTimings } from "@/core/events/countdown";
+import { NEW_YEAR_HERO } from "@/config/events/newYear.hero.config";
+import { NEW_YEAR_NIGHT_SKY } from "@/config/events/newYear.night.config";
+import { NEW_YEAR_HERO_ANCHOR, NEW_YEAR_SHELL_VIEW, NEW_YEAR_SKY_BACKDROP } from "@/config/events/newYear.scene.config";
+import { NEW_YEAR_SKY_CAMERA_ELEVATION_DEG, SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
+import { countdownState, type CountdownPhase, type CountdownTimings } from "@/core/events/countdown";
 import { countdownClock, DIGIT_ADVANCE, DIGIT_BOX_HEIGHT, DIGIT_SHAPES, digitRowRatio, splitDigits } from "@/core/events/countdownDigits";
 import { countdownAnnouncement, countdownHudView } from "@/core/events/countdownFormat";
+import { nightSkyVeil, nightSkyViewCss } from "@/core/world/nightSky";
 import { useDeviceStore } from "@/store/useDeviceStore";
+import { useWorldStore } from "@/store/useWorldStore";
 import { StarDigit, StarGlowDefs } from "./StarDigit";
 import { useCountdownNow } from "./useCountdownNow";
 import { useServerClock } from "./useServerClock";
@@ -28,7 +34,7 @@ import { useServerClock } from "./useServerClock";
 export const NEW_YEAR_COUNTDOWN_CLASS = [
   "pointer-events-none fixed @container flex flex-col items-center text-center text-sky-glow",
   "[text-shadow:0_0_12px_var(--color-sky-halo),0_1px_2px_rgb(0_0_0/0.45)]",
-  "top-[max(18dvh,calc(max(var(--spacing-gutter),env(safe-area-inset-top))+6.5rem))] left-[max(var(--spacing-gutter),env(safe-area-inset-left))] right-[max(var(--spacing-gutter),env(safe-area-inset-right))]",
+  "[--cd-top:max(18dvh,calc(max(var(--spacing-gutter),env(safe-area-inset-top))+6.5rem))] top-[var(--cd-top)] left-[max(var(--spacing-gutter),env(safe-area-inset-left))] right-[max(var(--spacing-gutter),env(safe-area-inset-right))]",
   "max-xl:[[data-overlay-slot=top]:has(nav:not([hidden]))~&]:left-[calc(max(var(--spacing-gutter),env(safe-area-inset-left))+6.5rem+2*var(--spacing-gutter))]",
   "max-xl:[[data-overlay-slot=top]:has(nav:not([hidden])_p)~&]:left-[calc(max(var(--spacing-gutter),env(safe-area-inset-left))+11rem+2*var(--spacing-gutter))]",
   "md:right-[calc(max(var(--spacing-gutter),env(safe-area-inset-right))+24rem+var(--spacing-gutter))]",
@@ -36,20 +42,65 @@ export const NEW_YEAR_COUNTDOWN_CLASS = [
   "[--cd-scale:1] [[data-flow-state^=CUSTOMIZE]_&]:[--cd-scale:var(--cd-compact)] [[data-flow-state^=RITUAL]_&]:[--cd-scale:var(--cd-compact)]",
   "[--cd-compact:var(--cd-compact-stacked)] lg:[--cd-compact:var(--cd-compact-row)]",
   "[--cd-compact-top:max(6dvh,calc(max(var(--spacing-gutter),env(safe-area-inset-top))+0.75rem))] lg:[--cd-compact-top:max(10dvh,4.25rem)]",
-  "[[data-flow-state^=CUSTOMIZE]_&]:top-[var(--cd-compact-top)] [[data-flow-state^=RITUAL]_&]:top-[var(--cd-compact-top)] [@media(max-height:30rem)]:top-[var(--cd-compact-top)]",
+  "[[data-flow-state^=CUSTOMIZE]_&]:[--cd-top:var(--cd-compact-top)] [[data-flow-state^=RITUAL]_&]:[--cd-top:var(--cd-compact-top)] [@media(max-height:30rem)]:[--cd-top:var(--cd-compact-top)]",
 ].join(" ");
 
 /** The wish dialog replaces the sky and covers this place, so nothing may stick out around its card. */
 const PART_CLASS = "relative [[data-flow-state^=WRITE]_&]:hidden";
 /** The greeting is wider than the digits: while customizing and sending it stays below the festival button. */
 const BANNER_TOP_CLASS = "max-lg:[[data-flow-state^=CUSTOMIZE]_&]:mt-12 max-lg:[[data-flow-state^=RITUAL]_&]:mt-12";
-/** A soft veil in the night sky's own blue (COUNTDOWN_VEIL): it fades the wish stars behind the digits, not the sky. */
+/** A soft veil in the night sky's own colours (COUNTDOWN_VEIL): it fades the wish stars behind the digits, not the sky. */
 const VEIL_CLASS = [
   "absolute -inset-x-3 -top-8 -bottom-4 -z-10 xl:-inset-x-6 xl:-inset-y-8 [--veil-fade:1.25rem] xl:[--veil-fade:2rem]",
   "[mask-image:linear-gradient(to_right,transparent,black_var(--veil-fade),black_calc(100%-var(--veil-fade)),transparent),linear-gradient(transparent,black_var(--veil-fade),black_calc(100%-var(--veil-fade)),transparent)] [mask-composite:intersect]",
 ].join(" ");
 
+const elevationDeg = NEW_YEAR_SKY_CAMERA_ELEVATION_DEG;
+const WORLD_VIEW = nightSkyViewCss({ elevationDeg, ...NEW_YEAR_SHELL_VIEW });
+const HERO_VIEW = nightSkyViewCss({ elevationDeg, target: NEW_YEAR_HERO_ANCHOR, frameViewSize: NEW_YEAR_HERO.frameViewSize });
+/** The veil starts 2rem above its part (VEIL_CLASS -top-8 and xl:-inset-y-8). */
+const VEIL_SKY = nightSkyVeil(
+  NEW_YEAR_NIGHT_SKY,
+  {
+    elevationDeg,
+    groundY: NEW_YEAR_SKY_BACKDROP.groundY,
+    skyZ: SKY_PLANE_Z - NEW_YEAR_SKY_BACKDROP.gradientDepthOffset,
+    centre: "var(--cd-view-centre)",
+    unit: "var(--cd-view-unit)",
+    elementTop: "(var(--cd-top) - 2rem)",
+  },
+  COUNTDOWN_VEIL.heights,
+);
+const VEIL_ZENITH = NEW_YEAR_NIGHT_SKY.stops[NEW_YEAR_NIGHT_SKY.stops.length - 1].color;
+/** The camera shows the plaza while customizing, wherever the visitor was in the sky (NEW_YEAR_HERO_POSE). */
+const VEIL_SKY_CLASS = [
+  "absolute inset-0 [--cd-view-centre:var(--cd-world-centre)] [--cd-view-unit:var(--cd-world-unit)]",
+  "[[data-flow-state^=CUSTOMIZE]_&]:[--cd-view-centre:var(--cd-hero-centre)] [[data-flow-state^=CUSTOMIZE]_&]:[--cd-view-unit:var(--cd-hero-unit)]",
+  "[[data-flow-state^=CUSTOMIZE]_&]:opacity-100",
+].join(" ");
+
+function SkyVeil() {
+  const reducedMotion = useDeviceStore((s) => s.reducedMotion);
+  const higherUp = useWorldStore((s) => s.currentZoneId !== null && s.zoneCount !== null && s.currentZoneId < s.zoneCount);
+  return (
+    <span className={VEIL_CLASS} style={{ background: VEIL_ZENITH, opacity: COUNTDOWN_VEIL.opacity }}>
+      <span
+        data-countdown-veil={higherUp ? "zenith" : "horizon"}
+        className={`${VEIL_SKY_CLASS} ${higherUp ? "opacity-0" : "opacity-100"}`}
+        style={{
+          background: VEIL_SKY,
+          transition: reducedMotion ? undefined : `opacity ${COUNTDOWN_VEIL.fadeMs}ms ease-out`,
+        }}
+      />
+    </span>
+  );
+}
+
 const heightVars = {
+  "--cd-world-centre": WORLD_VIEW.centre,
+  "--cd-world-unit": WORLD_VIEW.unit,
+  "--cd-hero-centre": HERO_VIEW.centre,
+  "--cd-hero-unit": HERO_VIEW.unit,
   "--cd-compact-stacked": COUNTDOWN_COMPACT_SCALE.stacked,
   "--cd-compact-row": COUNTDOWN_COMPACT_SCALE.row,
   "--cd-hours": COUNTDOWN_DIGIT_HEIGHTS.hours,
@@ -142,6 +193,8 @@ export interface NewYearCountdownProps {
   /** Epoch ms of midnight (Thai time); from page.tsx, so a rehearsal override reaches it. */
   readonly targetAtMs: number;
   readonly timings: CountdownTimings;
+  /** MFW-172: called with the phase on mount and on each change: the scene follows this clock and starts none of its own. */
+  readonly onPhase?: (phase: CountdownPhase) => void;
   /** Tests: device clock and fetch for the server-clock sync. */
   readonly now?: () => number;
   readonly fetch?: typeof fetch;
@@ -152,13 +205,15 @@ export interface NewYearCountdownProps {
  * minute, one large gold number in it, the greeting banner after midnight, nothing after the greeting. The visible digits are
  * aria-hidden; screen readers get a polite region that changes at most once a minute. Reduced motion: no glide, twinkle or burst.
  */
-export function NewYearCountdown({ copy, targetAtMs, timings, now, fetch }: NewYearCountdownProps) {
+export function NewYearCountdown({ copy, targetAtMs, timings, onPhase, now, fetch }: NewYearCountdownProps) {
   const clock = useServerClock({ fetch, now });
   const reducedMotion = useDeviceStore((s) => s.reducedMotion);
   const qualityTier = useDeviceStore((s) => s.qualityTier);
   const serverNowMs = useCountdownNow(clock.offsetMs, true, { now });
   const state = countdownState(serverNowMs, targetAtMs, timings);
-  const view = countdownHudView(state.phase);
+  const { phase } = state;
+  useEffect(() => onPhase?.(phase), [onPhase, phase]);
+  const view = countdownHudView(phase);
   const announcement = countdownAnnouncement(copy, state, timings.finalMinuteMs);
   const { hours, minutes, seconds } = countdownClock(state.parts);
   const hoursLength = splitDigits(hours).length;
@@ -195,7 +250,7 @@ export function NewYearCountdown({ copy, targetAtMs, timings, now, fetch }: NewY
             } as CSSProperties
           }
         >
-          <div className={VEIL_CLASS} style={{ background: COUNTDOWN_VEIL }} />
+          <SkyVeil />
           <DigitGroup
             name="hours"
             value={hours}
@@ -233,7 +288,7 @@ export function NewYearCountdown({ copy, targetAtMs, timings, now, fetch }: NewY
           className={`${PART_CLASS} flex flex-col items-center text-sky-gold ${FINAL_HEIGHT_CLASS}`}
           style={{ "--cd-fit": digitRowRatio([2], 0) } as CSSProperties}
         >
-          <div className={VEIL_CLASS} style={{ background: COUNTDOWN_VEIL }} />
+          <SkyVeil />
           <div
             className="flex"
             style={{
@@ -261,7 +316,7 @@ export function NewYearCountdown({ copy, targetAtMs, timings, now, fetch }: NewY
           data-countdown-part="banner"
           className={`${PART_CLASS} ${BANNER_TOP_CLASS} text-[2.5rem] leading-[3rem] font-bold text-balance text-sky-gold md:text-[4rem] md:leading-[4.5rem]`}
         >
-          <span className={VEIL_CLASS} style={{ background: COUNTDOWN_VEIL }} />
+          <SkyVeil />
           {/* Thai has no spaces inside a word: keep each part whole, so a narrow column breaks before the year. */}
           {copy.greeting.split(" ").map((word, i) => (
             <Fragment key={i}>

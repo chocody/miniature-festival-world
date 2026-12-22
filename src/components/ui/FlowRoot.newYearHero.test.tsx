@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { newYearCountdownConfig } from "@/config/events/newYear.config";
 import { NEW_YEAR_COPY } from "@/config/events/newYear.copy";
 import { WORLD_VIEW_ROTATE_BUTTON_COPY } from "@/config/interaction.config";
 import { useBuilderStore } from "@/store/useBuilderStore";
@@ -31,10 +32,11 @@ vi.mock("@/components/canvas3d/christmas/ChristmasSceneViewport", async () => {
 vi.mock("@/components/canvas3d/newYear/NewYearSceneViewport", async () => {
   const React = await import("react");
   return {
-    NewYearSceneViewport: ({ heroDesign, viewControlRef }: { heroDesign?: string; viewControlRef?: unknown }) =>
+    NewYearSceneViewport: ({ heroDesign, viewControlRef, signLit }: { heroDesign?: string; viewControlRef?: unknown; signLit?: boolean }) =>
       React.createElement("div", {
         "data-testid": "new-year-scene-viewport",
         "data-hero-design": heroDesign ?? "",
+        "data-sign-lit": String(signLit),
         "data-has-view-ref": String(typeof viewControlRef === "object" && viewControlRef !== null),
       }),
   };
@@ -142,5 +144,21 @@ describe("FlowRoot New Year countdown (MFW-147)", () => {
     render(<FlowRoot eventId="christmas" countdownTargetAtMs={TARGET} />);
     await screen.findByTestId("christmas-scene-viewport");
     expect(screen.queryByTestId("new-year-countdown")).toBeNull();
+  });
+
+  it("FCD2 (MFW-172) the 2027 sign follows the countdown's phase: dim before, lit in show and greeting, dim after and without a target", async () => {
+    const signAt = async (sinceMs: number | null) => {
+      const view = render(<FlowRoot eventId="new_year" countdownTargetAtMs={sinceMs === null ? undefined : Date.now() - sinceMs} />);
+      const lit = (await screen.findByTestId("new-year-scene-viewport")).getAttribute("data-sign-lit");
+      view.unmount();
+      return lit;
+    };
+    const { showMs, greetingEndMs, finalMinuteMs } = newYearCountdownConfig;
+    expect(await signAt(-2 * finalMinuteMs)).toBe("false");
+    expect(await signAt(-finalMinuteMs / 2)).toBe("false");
+    expect(await signAt(showMs / 2)).toBe("true");
+    expect(await signAt((showMs + greetingEndMs) / 2)).toBe("true");
+    expect(await signAt(greetingEndMs + 1_000)).toBe("false");
+    expect(await signAt(null)).toBe("false");
   });
 });

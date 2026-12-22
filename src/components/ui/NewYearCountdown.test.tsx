@@ -5,6 +5,7 @@ import { newYearCountdownConfig } from "@/config/events/newYear.config";
 import { NEW_YEAR_COPY } from "@/config/events/newYear.copy";
 import { digitLine, digitStars } from "@/core/events/countdownDigits";
 import { useDeviceStore } from "@/store/useDeviceStore";
+import { INITIAL_WORLD_STATE, useWorldStore } from "@/store/useWorldStore";
 import { NewYearCountdown } from "./NewYearCountdown";
 
 const TARGET = Date.parse(newYearCountdownConfig.countdownTargetAt);
@@ -202,13 +203,40 @@ describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
     expect(vi.getTimerCount()).toBe(1);
   });
 
+  it("CD9 (MFW-172) reports its phase on mount and on each change only", () => {
+    vi.setSystemTime(TARGET - 61_000);
+    const onPhase = vi.fn();
+    render(<NewYearCountdown copy={COPY} targetAtMs={TARGET} timings={newYearCountdownConfig} onPhase={onPhase} fetch={pendingFetch} />);
+    expect(onPhase.mock.calls).toEqual([["before"]]);
+    tick(1_100);
+    expect(onPhase.mock.calls).toEqual([["before"], ["final_minute"]]);
+    tick(newYearCountdownConfig.finalMinuteMs);
+    expect(onPhase.mock.calls.at(-1)).toEqual(["show"]);
+    tick(newYearCountdownConfig.showMs);
+    tick(newYearCountdownConfig.greetingEndMs);
+    expect(onPhase.mock.calls.map((c) => c[0])).toEqual(["before", "final_minute", "show", "greeting", "after"]);
+  });
+
+  it("CD10 (MFW-172) the veil copies the horizon sky at the newest zone and the plain zenith higher up", () => {
+    useWorldStore.setState({ ...INITIAL_WORLD_STATE, zoneCount: 6, currentZoneId: 6 });
+    mountAt(TARGET - 600_000);
+    const veil = () => part("chip").querySelector("[data-countdown-veil]") as HTMLElement;
+    expect(veil().dataset.countdownVeil).toBe("horizon");
+    act(() => useWorldStore.setState({ currentZoneId: 4 }));
+    expect(veil().dataset.countdownVeil).toBe("zenith");
+    expect(veil().className).toContain("opacity-0");
+    act(() => useWorldStore.setState({ ...INITIAL_WORLD_STATE }));
+    expect(veil().dataset.countdownVeil).toBe("horizon");
+  });
+
   it("CD8 never takes a touch; below the HUD column, clear of the zone navigator and the side panel; hidden under the wish dialog", () => {
     mountAt(TARGET - 600_000);
     const root = hud().className;
     expect(root).toContain("pointer-events-none");
     expect(root).toContain("fixed");
     expect(root).toContain("@container");
-    expect(root).toContain("top-[max(18dvh,");
+    expect(root).toContain("[--cd-top:max(18dvh,");
+    expect(root).toContain("top-[var(--cd-top)]");
     expect(root).toContain("md:right-");
     expect(root).toContain("xl:left-");
     expect(root).toContain("[data-overlay-slot=top]:has(nav:not([hidden]))~&");

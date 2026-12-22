@@ -18,6 +18,8 @@ export interface NewYearEnvironmentProps {
   readonly layout: SkyBackdropLayout;
   /** MFW-149: set to the clay "2027" InstancedMesh (the plaza effects write its emissive glow); cleared on unmount. */
   readonly sculptureRef?: RefObject<InstancedMesh | null>;
+  /** MFW-172: set to the light pools (the plaza effects light the one in front of the "2027"); cleared on unmount. */
+  readonly lampPoolsRef?: RefObject<InstancedMesh | null>;
   /** MFW-143: the group SkyCameraRig moves after a zone-count growth (the sky rise). */
   readonly riseGroupRef?: Ref<Group>;
   /** MFW-143: zone-anchored children (wish stars, send ghost) that rise with the sky. */
@@ -31,16 +33,18 @@ export interface NewYearEnvironmentProps {
 /**
  * MFW-135: the static New Year shell — plaza, clay "2027" on its plinth (a village sign since MFW-165), sky gradient and background
  * stars (6 primitives, 6 draw calls). No useFrame, no pool: nothing animates, so reduced motion needs no branch. One asset set per tier, disposed on a tier
- * change and on unmount; a sky layout change only rewrites the gradient and the star matrices.
+ * change and on unmount; a sky layout change only moves the top of the sky and rewrites the star matrices.
  * MFW-143: the background stars and the children sit in one rise group (the sky springs up when a zone is added); the gradient, the plaza and the "2027" stay put.
- * MFW-167: the "2027" sign, its plinth and `plaza` sit in one turn group (the plaza turntable); the ground disc and ring path are
- * round about the plaza centre, so they stay out of it.
+ * MFW-167: the "2027" sign, its plinth and `plaza` sit in one turn group (the plaza turntable); the ground disc with its
+ * ring path is round about the plaza centre, so it stays out of it.
+ * MFW-172: the lamps' light pools turn with the lamps; the sky, the horizon glow and the hills never turn or rise.
  */
 export function NewYearEnvironment({
   tier,
   shadows,
   layout,
   sculptureRef,
+  lampPoolsRef,
   riseGroupRef,
   children,
   turnGroupRef,
@@ -69,6 +73,15 @@ export function NewYearEnvironment({
     };
   }, [assets, sculptureRef]);
 
+  useLayoutEffect(() => {
+    if (lampPoolsRef === undefined) return;
+    const mesh = assets.lampPools;
+    lampPoolsRef.current = mesh;
+    return () => {
+      if (lampPoolsRef.current === mesh) lampPoolsRef.current = null;
+    };
+  }, [assets, lampPoolsRef]);
+
   return (
     <>
       <primitive object={assets.skyGradient} />
@@ -77,10 +90,10 @@ export function NewYearEnvironment({
         {children}
       </group>
       <primitive object={assets.ground} />
-      <primitive object={assets.ringPath} />
       <group name={NEW_YEAR_PLAZA_TURN_GROUP_NAME} ref={turnGroupRef}>
         <primitive object={assets.plinth} />
         <primitive object={assets.sculpture} />
+        <primitive object={assets.lampPools} />
         {plaza}
       </group>
     </>

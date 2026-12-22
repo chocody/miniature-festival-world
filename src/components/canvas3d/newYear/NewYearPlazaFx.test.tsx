@@ -7,6 +7,7 @@ import {
   NEW_YEAR_SCULPTURE_GLOW_INDEX,
   NEW_YEAR_SCULPTURE_GLOW_LOOK,
 } from "@/config/events/newYear.fx.config";
+import { NEW_YEAR_SIGN_LIGHT } from "@/config/events/newYear.night.config";
 import { SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
 import { FIREWORK_MIN_LAUNCH_INTERVAL_MS } from "@/config/gimmicks.config";
 import { DRAG_START_DISTANCE_PX } from "@/config/interaction.config";
@@ -20,6 +21,7 @@ import {
   NEW_YEAR_LAUNCHPAD_POINTS,
   NEW_YEAR_LAUNCHPAD_TAP_TARGETS,
   NEW_YEAR_SCULPTURE_TAP_TARGET,
+  signBaseIntensity,
 } from "./newYearPlazaFx";
 import { NewYearPlazaFx, type NewYearPlazaFxHandle, type NewYearPlazaFxTick } from "./NewYearPlazaFx";
 import { NEW_YEAR_PLAZA_FX_OBJECT_NAMES } from "./newYearSceneNames";
@@ -119,9 +121,14 @@ function setup(enabled = true) {
   const sculpture = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 1);
   const sculptureRef = { current: sculpture } as RefObject<InstancedMesh | null>;
   const handleRef = createRef<NewYearPlazaFxHandle>();
-  const ui = (on: boolean) => (
+  const pools = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 3);
+  pools.count = 2;
+  const lampPoolsRef = { current: pools } as RefObject<InstancedMesh | null>;
+  const ui = (on: boolean, signLit?: boolean) => (
     <NewYearPlazaFx
       enabled={on}
+      signLit={signLit}
+      lampPoolsRef={lampPoolsRef}
       tickRef={tickRef}
       sectionRef={sectionRef}
       sculptureRef={sculptureRef}
@@ -132,7 +139,16 @@ function setup(enabled = true) {
   );
   const view = render(ui(enabled));
   const material = sculpture.material as MeshStandardMaterial;
-  return { section, tickRef, sculpture, material, handleRef, view, rerender: (on: boolean) => view.rerender(ui(on)) };
+  return {
+    section,
+    tickRef,
+    sculpture,
+    material,
+    pools,
+    handleRef,
+    view,
+    rerender: (on: boolean, signLit?: boolean) => view.rerender(ui(on, signLit)),
+  };
 }
 
 beforeEach(() => {
@@ -333,6 +349,29 @@ describe("NewYearPlazaFx (MFW-149)", () => {
 describe("NewYearPlazaFx village taps (MFW-166)", () => {
   const PROP_SELECTOR = `mesh[name^="${SCENE_OBJECT_NAMES.propTapPrefix}"]`;
   const GROUND_SELECTOR = `mesh[name="${NEW_YEAR_PLAZA_FX_OBJECT_NAMES.groundTap}"]`;
+
+  it("NPF10 (MFW-172) signLit: dim, then a fade that keeps the frames coming, then lit and idle; dim again when the greeting ends", () => {
+    const { tickRef, material, pools, rerender } = setup();
+    expect(tickRef.current!()).toBe(false);
+    expect([material.emissiveIntensity, pools.count]).toEqual([1, 2]); // the clay material is left as it is (black emissive)
+    expect(material.emissive.getHex()).toBe(0);
+    r3f.invalidate.mockClear();
+    rerender(true, true);
+    expect(r3f.invalidate).toHaveBeenCalled(); // the demand loop draws the change
+    expect(tickRef.current!()).toBe(true);
+    NOW += NEW_YEAR_SIGN_LIGHT.fadeMs / 2;
+    expect(tickRef.current!()).toBe(true);
+    expect(material.emissiveIntensity).toBeCloseTo(signBaseIntensity(0.5), 9);
+    NOW += NEW_YEAR_SIGN_LIGHT.fadeMs;
+    expect(tickRef.current!()).toBe(false);
+    expect(material.emissiveIntensity).toBeCloseTo(NEW_YEAR_SIGN_LIGHT.litIntensity, 9);
+    expect(pools.count).toBe(3);
+    // Reduced motion: no fade.
+    act(() => useDeviceStore.setState({ reducedMotion: true }));
+    rerender(true, false);
+    expect(tickRef.current!()).toBe(false);
+    expect([material.emissiveIntensity, pools.count]).toEqual([NEW_YEAR_SIGN_LIGHT.dimIntensity, 2]);
+  });
 
   it("NVT1 WORLD_EXPLORE mounts one proxy per village target and the ground disc; none otherwise", () => {
     const { view, rerender } = setup();

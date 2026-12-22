@@ -17,14 +17,13 @@ export const NEW_YEAR_LIGHT_PRESET: LightPresetId = "NIGHT";
 
 /** New Year palette. Canonical uppercase #RRGGBB. DRAFT. */
 export const NEW_YEAR_PALETTE = Object.freeze({
-  plazaStone: LOOK_PALETTE.stone, // the snow-free plaza ground
-  ringPath: LOOK_PALETTE.wallCream, // the ring path around the sculpture
+  // MFW-172: night tones. These two are albedos; the night light draws them as groundDrawn and a slightly lighter blue.
+  plazaStone: "#7C7A92", // the snow-free plaza ground
+  ringPath: "#91889C", // the ring path around the sculpture
+  groundDrawn: "#404A7F", // what plazaStone looks like on screen (the foot of the near hills has the same colour)
   plinth: LOOK_PALETTE.woodLight,
   clay: LOOK_PALETTE.roofTerracotta, // the "2027" bars
-  skyHorizon: "#5B5A8A", // gradient bottom row
-  skyMid: "#3B4A78", // gradient middle row
-  skyZenith: LOOK_PALETTE.nightSky, // gradient top row (= the canvas background)
-  backgroundStar: LOOK_PALETTE.flameCore,
+  backgroundStar: "#A9A7C4", // small and faint: the wish stars stay the brightest
 });
 
 /** The one New Year light: the Loy NIGHT preset's background, hemisphere, ambient and key (no new light numbers). */
@@ -43,23 +42,12 @@ export const NEW_YEAR_LIGHT_PRESETS: Readonly<Record<LightPresetId, Readonly<Sce
 
 const matte = (color: string): MatteMaterialSpec => Object.freeze({ color, roughness: 1, metalness: 0, flatShading: false });
 
-/** Plaza ground material. DRAFT colour. */
-export const NEW_YEAR_PLAZA_MATERIAL: MatteMaterialSpec = matte(NEW_YEAR_PALETTE.plazaStone);
-/** Ring path material. DRAFT colour. */
-export const NEW_YEAR_RING_PATH_MATERIAL: MatteMaterialSpec = matte(NEW_YEAR_PALETTE.ringPath);
+/** Plaza ground and ring path (MFW-172: one mesh): white times the geometry's vertex colours (technical). */
+export const NEW_YEAR_GROUND_MATERIAL: MatteMaterialSpec = Object.freeze({ ...matte("#FFFFFF"), vertexColors: true });
 /** Sculpture plinth material. DRAFT colour. */
 export const NEW_YEAR_PLINTH_MATERIAL: MatteMaterialSpec = matte(NEW_YEAR_PALETTE.plinth);
 /** Clay "2027" material. DRAFT colour. */
 export const NEW_YEAR_CLAY_MATERIAL: MatteMaterialSpec = matte(NEW_YEAR_PALETTE.clay);
-
-/** Sky gradient: white times the geometry's vertex colours (the design-body vertex-colour program variant; technical). */
-export const NEW_YEAR_SKY_GRADIENT_MATERIAL: MatteMaterialSpec = Object.freeze({
-  color: "#FFFFFF",
-  roughness: 1,
-  metalness: 0,
-  flatShading: false,
-  vertexColors: true,
-});
 
 /** Background stars: self-lit in their own colour. DRAFT colour. */
 export const NEW_YEAR_BACKGROUND_STAR_MATERIAL: MatteMaterialSpec = Object.freeze({
@@ -72,13 +60,14 @@ export const NEW_YEAR_BACKGROUND_STAR_MATERIAL: MatteMaterialSpec = Object.freez
 });
 
 /**
- * The snow-free night plaza: a stone disc (groundRadius, technical: NCAM3 proves it covers every framed view) with a ring path,
- * the annulus [radius − width, radius] at groundY + liftY. radius and ringPath.width are DRAFT (owner); the rest is technical.
+ * The snow-free night plaza: a stone disc (groundRadius, technical: NCAM3 proves it covers every framed view) with a ring path, the
+ * annulus [radius − width, radius]. radius and ringPath.width are DRAFT (owner); the rest is technical. MFW-172: the disc is drawn
+ * out to drawnRadius, so a view panned to the side of a wide screen still meets the hills on ground.
  */
 export const NEW_YEAR_PLAZA = Object.freeze({
   groundY: 0,
   groundRadius: 10,
-  groundSegments: 48,
+  drawnRadius: 14,
   radius: 2.6,
-  ringPath: Object.freeze({ width: 0.35, liftY: 0.01, segments: 48 }),
+  ringPath: Object.freeze({ width: 0.35 }),
 });

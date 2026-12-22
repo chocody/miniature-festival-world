@@ -4,20 +4,18 @@ import { CHRISTMAS_PALETTE } from "./christmas.look.config"; // test-only import
 import {
   NEW_YEAR_BACKGROUND_STAR_MATERIAL,
   NEW_YEAR_CLAY_MATERIAL,
+  NEW_YEAR_GROUND_MATERIAL,
   NEW_YEAR_LIGHT_PRESET,
   NEW_YEAR_LIGHT_PRESETS,
   NEW_YEAR_NIGHT_LIGHT,
   NEW_YEAR_PALETTE,
   NEW_YEAR_PLAZA,
-  NEW_YEAR_PLAZA_MATERIAL,
   NEW_YEAR_PLINTH_MATERIAL,
-  NEW_YEAR_RING_PATH_MATERIAL,
-  NEW_YEAR_SKY_GRADIENT_MATERIAL,
 } from "./newYear.look.config";
 
 const HEX = /^#[0-9A-F]{6}$/;
-const PLAIN = [NEW_YEAR_PLAZA_MATERIAL, NEW_YEAR_RING_PATH_MATERIAL, NEW_YEAR_PLINTH_MATERIAL, NEW_YEAR_CLAY_MATERIAL, NEW_YEAR_BACKGROUND_STAR_MATERIAL];
-const ALL = [...PLAIN, NEW_YEAR_SKY_GRADIENT_MATERIAL];
+const PLAIN = [NEW_YEAR_PLINTH_MATERIAL, NEW_YEAR_CLAY_MATERIAL, NEW_YEAR_BACKGROUND_STAR_MATERIAL];
+const ALL = [...PLAIN, NEW_YEAR_GROUND_MATERIAL];
 
 describe("newYear.look.config (MFW-135)", () => {
   it("NL1 NIGHT only: DAY and NIGHT are the same light with the Loy NIGHT background; everything frozen", () => {
@@ -43,14 +41,14 @@ describe("newYear.look.config (MFW-135)", () => {
     }
   });
 
-  it("NL2 hexes are canonical; every spec is matte; only the gradient has vertex colours", () => {
+  it("NL2 hexes are canonical; every spec is matte; only the ground has vertex colours (MFW-172)", () => {
     for (const hex of Object.values(NEW_YEAR_PALETTE)) expect(hex).toMatch(HEX);
     for (const m of ALL) {
       expect(m.color).toMatch(HEX);
       if (m.emissive !== undefined) expect(m.emissive).toMatch(HEX);
       expect([m.roughness, m.metalness, m.flatShading]).toEqual([1, 0, false]);
     }
-    expect(NEW_YEAR_SKY_GRADIENT_MATERIAL.vertexColors).toBe(true);
+    expect(NEW_YEAR_GROUND_MATERIAL.vertexColors).toBe(true);
     for (const m of PLAIN) expect(m.vertexColors ?? false).toBe(false);
     expect(NEW_YEAR_BACKGROUND_STAR_MATERIAL).toMatchObject({
       color: NEW_YEAR_PALETTE.backgroundStar,
