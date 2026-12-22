@@ -128,6 +128,13 @@ export const CHRISTMAS_TREE_OVERVIEW_COPY = Object.freeze({
   hint: "แตะต้นคริสต์มาสตรงที่อยากเข้าไปดูใกล้ ๆ",
 });
 
+/** MFW-174: the navigator's rail (a slider). Bands count from the star, as the up and down buttons do. DRAFT. */
+export const CHRISTMAS_TREE_RAIL_COPY = Object.freeze({
+  label: "เลื่อนดูต้นคริสต์มาส",
+  value: (band: number, bandCount: number) => `ชั้นที่ ${band} จาก ${bandCount} นับจากยอด`,
+  own: "มีของประดับของคุณ",
+});
+
 /** MFW-175: the gift button, and the lines when it opens nothing (the pick asks only some bands, so "not found", never "none"). DRAFT. */
 export const CHRISTMAS_GIFT_COPY = Object.freeze({
   button: "เปิดของขวัญ สุ่มอ่านคำอธิษฐานของคนอื่น",

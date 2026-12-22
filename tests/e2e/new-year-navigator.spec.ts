@@ -98,6 +98,11 @@ test.describe("reduced motion (instant cut)", () => {
         expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
         boxes.push(box!);
       }
+      // MFW-174: the festival chip ends before the navigator, which keeps its gauge here.
+      const card = await page.locator('[data-overlay-slot="top"]').boundingBox();
+      const chip = await page.getByTestId("preview-event-chooser").locator("summary").boundingBox();
+      expect(chip!.x + chip!.width).toBeLessThanOrEqual(card!.x);
+      await expect(page.locator(GAUGE)).toHaveAttribute("role", "meter");
       const slot = await page.locator('[data-overlay-slot="top"]').evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }));
       expect(slot.scroll).toBeLessThanOrEqual(slot.client);
       const gauge = await page.locator(GAUGE).boundingBox();

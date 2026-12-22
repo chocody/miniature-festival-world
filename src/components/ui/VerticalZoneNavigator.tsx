@@ -1,16 +1,20 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { ZONE_ID_MIN } from "@/config/world.config";
+import { getTreeTravel, watchTreeTravel } from "@/core/camera/treeTravel";
 import { linearZoneCount } from "@/core/world/riverStretches";
 import type { ZonePagination } from "@/services/api/zonePagination";
 import { useWorldStore } from "@/store/useWorldStore";
 import { BandGauge } from "./BandGauge";
 import { useEventCopy } from "./EventCopyContext";
+import { TreeRail } from "./TreeRail";
 import { UI_CLASSES, UI_GLYPHS } from "./uiClasses";
 
 /**
  * MFW-110: the vertical variant of the zone navigator for a linear-topology event (the tree): ▲ toward the star (band 1), ▼ toward the
  * newest band, a gauge between them. `jumpBy` (the registered travel driver) is the only action; the ends disable, they never wrap.
+ * MFW-174: where the scene offers its tree for travelling (Christmas), the gauge is a small tree to drag.
  */
 export function VerticalZoneNavigator({ pagination }: { readonly pagination: Pick<ZonePagination, "jumpBy" | "retry"> }) {
   const COPY = useEventCopy().zoneNav;
@@ -20,6 +24,7 @@ export function VerticalZoneNavigator({ pagination }: { readonly pagination: Pic
   const itemCount = useWorldStore((s) => s.zoneItems.length);
   const stretchIndex = useWorldStore((s) => s.currentStretchIndex);
   const locked = useWorldStore((s) => s.verticalTravelLocked);
+  const travel = useSyncExternalStore(watchTreeTravel, getTreeTravel, () => null);
   const vertical = COPY.vertical;
   const bandCount = currentZoneId === null ? null : linearZoneCount(zoneCount, currentZoneId);
   const attrs = {
@@ -54,7 +59,7 @@ export function VerticalZoneNavigator({ pagination }: { readonly pagination: Pic
           <span aria-hidden="true">{UI_GLYPHS.up}</span>
         </button>
       )}
-      {showButtons && <BandGauge />}
+      {showButtons && (travel === null ? <BandGauge /> : <TreeRail travel={travel} locked={locked} />)}
       {text !== null && (
         <p aria-live="polite" className="px-2 text-center text-body font-medium text-ink">
           {text}
