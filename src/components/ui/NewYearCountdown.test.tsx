@@ -1,7 +1,9 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { COUNTDOWN_HUD } from "@/config/countdownHud.config";
 import { newYearCountdownConfig } from "@/config/events/newYear.config";
 import { NEW_YEAR_COPY } from "@/config/events/newYear.copy";
+import { digitLine, digitStars } from "@/core/events/countdownDigits";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { NewYearCountdown } from "./NewYearCountdown";
 
@@ -18,26 +20,54 @@ function mountAt(nowMs: number) {
 }
 const hud = () => screen.getByTestId("new-year-countdown");
 const tick = (ms = 1000) => act(() => vi.advanceTimersByTime(ms));
+const part = (name: string) => hud().querySelector(`[data-countdown-part="${name}"]`) as HTMLElement;
+const unitOf = (name: string) => part("chip").querySelector(`[data-countdown-unit="${name}"]`) as HTMLElement;
+const digitsIn = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>("[data-countdown-digit]")];
+/** The digit's line as drawn, not as declared. */
+const drawn = (digit: HTMLElement) => digit.querySelector("polyline")!.getAttribute("points");
+const lineOf = (digit: number) => digitLine(digitStars(digit));
+
+/** Animation frames run by hand: `frame(at)` runs every waiting callback with that timestamp. */
+let frames = new Map<number, FrameRequestCallback>();
+const frame = (at: number) => {
+  const due = [...frames.values()];
+  frames.clear();
+  act(() => due.forEach((cb) => cb(at)));
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
-  useDeviceStore.setState({ reducedMotion: false });
+  useDeviceStore.setState({ reducedMotion: false, qualityTier: "HIGH" });
+  frames = new Map();
+  let id = 0;
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => (frames.set(++id, cb), id));
+  vi.stubGlobal("cancelAnimationFrame", (n: number) => void frames.delete(n));
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   setVisibility("visible");
 });
 
 describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
-  it("CD1 (MFW-168) before the last minute: only the hours left (rounded up) and their unit; no days, clock, tail or note", () => {
+  it("CD1 (MFW-171) before the last minute: hours (days folded in), minutes and seconds as digits with their units", () => {
     mountAt(TARGET - (3 * 86_400 + 2 * 3600 + 5 * 60 + 9) * 1000);
     expect(hud().dataset.countdownView).toBe("chip");
-    const chip = hud().querySelector('[data-countdown-part="chip"]') as HTMLElement;
+    const chip = part("chip");
     expect(chip.getAttribute("aria-hidden")).toBe("true");
-    expect(chip.dataset.countdownHours).toBe(String(3 * 24 + 3));
-    expect(chip.textContent).toBe(`${3 * 24 + 3}${COPY.hoursUnit}`);
-    for (const gone of ["วัน", ":", "สู่ปี 2027", COPY.thaiTimeNote]) expect(chip.textContent).not.toContain(gone);
+    expect(chip.dataset.countdownHours).toBe("74");
+    const read = (name: string) => [unitOf(name).dataset.countdownValue, digitsIn(unitOf(name)).map((d) => d.dataset.countdownDigit).join(""), unitOf(name).textContent];
+    expect(read("hours")).toEqual(["74", "74", COPY.hoursUnit]);
+    expect(read("minutes")).toEqual(["5", "05", COPY.minutesUnit]);
+    expect(read("seconds")).toEqual(["9", "09", COPY.secondsUnit]);
+    expect(digitsIn(chip).map(drawn)).toEqual([7, 4, 0, 5, 0, 9].map(lineOf));
+  });
+
+  it("CD1b three-digit hours (an early preview) get three digits and a width that fits their column", () => {
+    mountAt(TARGET - (228 * 3600 + 12 * 60 + 34) * 1000);
+    expect(digitsIn(unitOf("hours")).map((d) => d.dataset.countdownDigit)).toEqual(["2", "2", "8"]);
+    expect(Number(part("chip").style.getPropertyValue("--cd-fit"))).toBeCloseTo(3.72 / 1.6, 6);
   });
 
   it("CD2 ticks once a second, on the second boundary", () => {
@@ -51,26 +81,90 @@ describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
     expect(hud().dataset.countdownSeconds).toBe("119");
   });
 
-  it("CD3 the final minute shows big numerals that pulse each second; then the banner at midnight", () => {
-    mountAt(TARGET - 3_000);
+  it("CD3 the final minute counts in one gold number; below ten only the ones stay; then one burst and the banner at midnight", () => {
+    mountAt(TARGET - 11_000);
     expect(hud().dataset.countdownView).toBe("numerals");
-    const numerals = () => hud().querySelector('[data-countdown-part="numerals"] [data-countdown-pulse]') as HTMLElement;
-    expect(numerals().textContent).toBe("3");
+    const numerals = () => part("numerals");
+    const tens = () => numerals().querySelector("[data-countdown-tens]") as HTMLElement;
+    expect(numerals().dataset.countdownValue).toBe("11");
     expect(numerals().dataset.countdownPulse).toBe("on");
-    expect(numerals().style.animation).toContain("countdown-pulse");
-    tick(1020);
-    expect(numerals().textContent).toBe("2");
-    tick(2000);
+    expect(numerals().className).toContain("text-sky-gold");
+    expect(numerals().textContent).toBe(COPY.thaiTimeNote);
+    expect(tens().style.opacity).toBe("1");
+    tick(2020);
+    expect(numerals().dataset.countdownValue).toBe("9");
+    expect(digitsIn(numerals())[1].dataset.countdownDigit).toBe("9");
+    expect(tens().dataset.countdownTens).toBe("off");
+    expect(tens().style.opacity).toBe("0");
+    expect(hud().querySelector("[data-countdown-burst]")).toBeNull();
+    tick(9000);
     expect(hud().dataset.countdownView).toBe("banner");
-    expect(hud().querySelector('[data-countdown-part="banner"]')!.textContent).toBe(COPY.greeting);
+    expect(part("banner").textContent).toBe(COPY.greeting);
+    expect(hud().querySelectorAll("[data-countdown-burst] > span")).toHaveLength(COUNTDOWN_HUD.burstStars);
+    tick(2000);
+    expect(hud().querySelector("[data-countdown-burst]")).toBeNull();
+    expect(part("banner").textContent).toBe(COPY.greeting);
   });
 
-  it("CD4 reduced motion: the numerals do not pulse or scale", () => {
+  it("CD3b (MFW-171) a tick glides only the digit that changed, and it lands exactly on the new shape", () => {
+    mountAt(TARGET - (7200 + 12 * 60 + 34) * 1000); // 02:12:34
+    const all = digitsIn(part("chip"));
+    const stars = all.map((d) => d.querySelector("path")!);
+    tick(1020);
+    expect(all.map((d) => d.dataset.countdownDigit).join("")).toBe("021233");
+    expect(frames.size).toBe(1);
+    frame(5000);
+    frame(5000 + COUNTDOWN_HUD.glideMs / 3);
+    expect(drawn(all[5])).not.toBe(lineOf(4));
+    expect(drawn(all[5])).not.toBe(lineOf(3));
+    expect(all.slice(0, 5).map(drawn)).toEqual([0, 2, 1, 2, 3].map(lineOf));
+    frame(5000 + COUNTDOWN_HUD.glideMs);
+    expect(drawn(all[5])).toBe(lineOf(3));
+    expect(frames.size).toBe(0);
+    // The same elements the whole time: nothing was rebuilt.
+    expect(digitsIn(part("chip")).map((d) => d.querySelector("path")!)).toEqual(stars);
+  });
+
+  it("CD3c a tick during a glide starts from where the stars are, and unmounting stops the frames", () => {
+    mountAt(TARGET - 134_000); // 02:14
+    const ones = digitsIn(unitOf("seconds"))[1];
+    tick(1020);
+    frame(0);
+    frame(COUNTDOWN_HUD.glideMs / 2);
+    const midway = drawn(ones);
+    tick(1000);
+    expect(ones.dataset.countdownDigit).toBe("2");
+    frame(9000);
+    expect(drawn(ones)).toBe(midway);
+    frame(9000 + COUNTDOWN_HUD.glideMs);
+    expect(drawn(ones)).toBe(lineOf(2));
+    tick(1000);
+    cleanup();
+    expect(frames.size).toBe(0);
+  });
+
+  it("CD4 reduced motion: digits switch at once, no twinkle, no transition, no burst", () => {
     useDeviceStore.setState({ reducedMotion: true });
-    mountAt(TARGET - 5_000);
-    const n = hud().querySelector("[data-countdown-pulse]") as HTMLElement;
-    expect(n.dataset.countdownPulse).toBe("off");
-    expect(n.style.animation).toBe("");
+    mountAt(TARGET - 62_000);
+    const ones = digitsIn(unitOf("seconds"))[1];
+    tick(1020);
+    expect(frames.size).toBe(0);
+    expect(drawn(ones)).toBe(lineOf(1));
+    tick(1000);
+    expect(part("numerals").dataset.countdownPulse).toBe("off");
+    expect(hud().innerHTML).not.toMatch(/animation|transition:/);
+    tick(60_000);
+    expect(hud().dataset.countdownView).toBe("banner");
+    expect(hud().querySelector("[data-countdown-burst]")).toBeNull();
+  });
+
+  it("CD4b the twinkle runs on HIGH and MEDIUM and is off on LOW", () => {
+    for (const [qualityTier, on] of [["HIGH", true], ["MEDIUM", true], ["LOW", false]] as const) {
+      useDeviceStore.setState({ qualityTier });
+      mountAt(TARGET - 600_000);
+      expect(hud().innerHTML.includes("countdown-twinkle"), qualityTier).toBe(on);
+      cleanup();
+    }
   });
 
   it("CD5 the greeting phase shows the banner; after it nothing is drawn", () => {
@@ -108,14 +202,16 @@ describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
     expect(vi.getTimerCount()).toBe(1);
   });
 
-  it("CD8 never takes a touch; the sky centrepiece below the HUD column (md: left of the side panel), big clock (MFW-165)", () => {
+  it("CD8 never takes a touch; below the HUD column, clear of the zone navigator and the side panel; hidden under the wish dialog", () => {
     mountAt(TARGET - 600_000);
-    expect(hud().className).toContain("pointer-events-none");
-    expect(hud().className).toContain("fixed");
-    expect(hud().className).toContain("top-[max(28dvh,11rem)]");
-    expect(hud().className).toContain("md:right-");
-    const hours = hud().querySelector('[data-countdown-part="chip"] span:nth-child(1)')!;
-    expect(hours.textContent).toBe("1");
-    expect(hours.className).toContain("text-[3.5rem]");
+    const root = hud().className;
+    expect(root).toContain("pointer-events-none");
+    expect(root).toContain("fixed");
+    expect(root).toContain("@container");
+    expect(root).toContain("top-[max(18dvh,");
+    expect(root).toContain("md:right-");
+    expect(root).toContain("xl:left-");
+    expect(root).toContain("[data-overlay-slot=top]:has(nav:not([hidden]))~&");
+    expect(part("chip").className).toContain("[[data-flow-state^=WRITE]_&]:hidden");
   });
 });
