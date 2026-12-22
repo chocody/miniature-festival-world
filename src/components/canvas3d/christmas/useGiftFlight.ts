@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { NormalizedCylindricalCoord } from "@/core/coordinates/CylindricalCoord";
-import type { PickedWish } from "@/core/world/randomWish";
 import { findTreeOrnamentCoord } from "@/core/world/treeOrnaments";
+import type { WishFlight, WishFlightProps } from "@/core/world/wishFlight";
 import { useWorldStore } from "@/store/useWorldStore";
 import type { ChristmasGuidingStarHandle } from "./ChristmasGuidingStar";
 
@@ -12,18 +12,9 @@ import type { ChristmasGuidingStarHandle } from "./ChristmasGuidingStar";
  * and opens the bubble; this side only leads there and says when it arrived or when the visitor took the camera.
  */
 
-export interface GiftFlight extends PickedWish {
-  readonly seq: number;
-}
-
+export type GiftFlight = WishFlight;
 /** Scene prop (FlowRoot builds it), only in WORLD_EXPLORE. */
-export interface ChristmasGiftProps {
-  readonly flight: GiftFlight | null;
-  /** The star landed. Never after a cancel. */
-  readonly onArrive: (seq: number) => void;
-  /** The visitor took the camera, or the ornament is gone. */
-  readonly onCancel: () => void;
-}
+export type ChristmasGiftProps = WishFlightProps;
 
 export interface UseGiftFlightArgs {
   readonly gift: ChristmasGiftProps | undefined;

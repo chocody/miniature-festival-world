@@ -1,5 +1,5 @@
 /**
- * MFW-175 (backlog 16.51): opening someone's public wish at random. Shared by the Christmas gift and, later, the New Year shooting star
+ * MFW-175 (backlog 16.51): opening someone's public wish at random. Shared by the Christmas gift and the New Year shooting star
  * (17.36). DRAFT unless marked technical.
  */
 export const GIFT_WISH = Object.freeze({

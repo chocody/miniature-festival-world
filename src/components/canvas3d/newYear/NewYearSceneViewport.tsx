@@ -12,9 +12,10 @@ import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
 import type { CustomizeViewControl, InteractionAction, InteractionMode } from "@/core/interaction";
 import { getCanvasDprRange } from "@/core/performance/renderPixelRatio";
-import { skyZoomFactor } from "@/core/camera/skyFindMy";
+import { isSkyZoomMoving, skyZoomFactor } from "@/core/camera/skyFindMy";
 import { skyRigView } from "@/core/camera/skyRig";
 import type { SkySlot } from "@/core/ritual/ritualStateMachine";
+import type { WishFlightProps } from "@/core/world/wishFlight";
 import { sendMeshWanted, sendView, skyGhostKey } from "@/core/world/skySend";
 import { skyBackdropLayout } from "@/core/world/skyBackdrop";
 import { useDeviceStore } from "@/store/useDeviceStore";
@@ -29,6 +30,7 @@ import { NewYearConstellations } from "./NewYearConstellations";
 import { NewYearEnvironment } from "./NewYearEnvironment";
 import { NewYearHeroStar } from "./NewYearHeroStar";
 import { NewYearPlazaFx, type NewYearPlazaFxTick } from "./NewYearPlazaFx";
+import { NewYearShootingStar, type NewYearShootingStarHandle, type NewYearShootingStarProps, type NewYearShootingStarTick } from "./NewYearShootingStar";
 import { NewYearSendGhost, type NewYearSendGhostHandle } from "./NewYearSendGhost";
 import { NewYearStarFlight, type NewYearStarFlightTick } from "./NewYearStarFlight";
 import { NewYearStars, type NewYearStarsTick } from "./NewYearStars";
@@ -42,7 +44,9 @@ import { useOpenSkyZone, useSkySend } from "./useSkySend";
 import { NewYearStarMarkContext } from "./NewYearStarMark";
 import type { NewYearStarMarkProps, NewYearStarMarkTick } from "./starMark";
 import { useNewYearFindMy } from "./useNewYearFindMy";
+import { useNewYearWishFlight } from "./useNewYearWishFlight";
 import { usePlazaTurn } from "./usePlazaTurn";
+import { useShootingStarTap } from "./useShootingStarTap";
 
 /*
  * The New Year 3D viewport, its own lazy chunk (FlowRoot; MFW-140). MFW-135 (story 17-10): a static night scene shell — the
@@ -57,7 +61,8 @@ import { usePlazaTurn } from "./usePlazaTurn";
  * tick that `onSceneFrame` runs after the plaza fx tick, both every frame (no short-circuit). MFW-141 (17-16): in RITUAL_RELEASE the
  * camera holds the open zone (sendView), a ghost star marks the slot the star will take, and a tap or an upward flick (useSkySend)
  * moves the ghost or sends at it; only the parametric slot leaves the scene (A). MFW-143 (17-18): the wish stars, the background stars and
- * the ghost sit in the environment's rise group, which springs up by one row pitch per zone added (SkyCameraRig steps it).
+ * the ghost sit in the environment's rise group, which springs up by one row pitch per zone added (SkyCameraRig steps it). MFW-176 (17-36):
+ * a shooting star crosses the free sky now and then (NewYearShootingStar); a tap on it flies to someone's wish (useNewYearWishFlight).
  */
 
 /** Stable `<Canvas camera>` options (module level: a re-render never re-applies them). */
@@ -80,6 +85,9 @@ export interface NewYearSceneViewportProps {
   readonly fireworkShowAtMs?: number | null;
   /** MFW-145: the star tap and bubble anchor, used in WORLD_EXPLORE only (FlowRoot builds it; undefined = no tap plane). */
   readonly starInspect?: NewYearStarInspectProps;
+  /** MFW-176: the shooting star, and the flight to the wish it brings; used in WORLD_EXPLORE only (FlowRoot builds both). */
+  readonly shootingStar?: NewYearShootingStarProps;
+  readonly wishFlight?: WishFlightProps;
   /** MFW-141: the send ghost slot, read by the ส่งดาว button via FlowRoot. */
   readonly sendGhostRef?: RefObject<SkySlot | null>;
   /** MFW-141: an upward flick at the ghost; only the slot leaves the scene (A). */
@@ -95,6 +103,8 @@ export function NewYearSceneViewport({
   signLit = false,
   fireworkShowAtMs = null,
   starInspect,
+  shootingStar,
+  wishFlight,
   sendGhostRef,
   onSend,
   onSendGhostReady,
@@ -146,6 +156,10 @@ export function NewYearSceneViewport({
   // MFW-142: the star flight (rise, trail, twinkle) and the handle of the ghost mesh it moves.
   const starFlightTickRef = useRef<NewYearStarFlightTick | null>(null);
   const sendGhostHandleRef = useRef<NewYearSendGhostHandle | null>(null);
+  // MFW-176: the shooting star and its tap.
+  const shootingStarTickRef = useRef<NewYearShootingStarTick | null>(null);
+  const shootingStarHandleRef = useRef<NewYearShootingStarHandle | null>(null);
+  const starTap = useShootingStarTap(shootingStarHandleRef);
   const zoneCountRef = useRef(view.zoneCount);
   const requestFrame = useCallback(() => invalidateRef.current?.(), []);
   /** The framed zoom of the current pose; the Find My zoom multiplies it. */
@@ -170,6 +184,16 @@ export function NewYearSceneViewport({
   });
   const skyAction = sky.onAction;
   const { getRig: getSkyRig, getPanFlight, getSkyZoom, releaseZoom } = sky;
+  const wish = useNewYearWishFlight({
+    wish: mode === "WORLD_EXPLORE" ? wishFlight : undefined,
+    zoneCount: view.zoneCount,
+    releaseZoom,
+    getRig: getSkyRig,
+    getFlight: sky.getFlight,
+    getPanFlight,
+    getSkyZoom,
+    requestFrame,
+  });
   const onSceneFrame = useCallback(() => {
     // Direct DOM write: the countdown's veil (NewYearCountdown) follows it, and the e2e read it.
     const el = sectionRef.current;
@@ -180,8 +204,10 @@ export function NewYearSceneViewport({
     const stars = starsTickRef.current?.() ?? false;
     const flight = starFlightTickRef.current?.() ?? false;
     const mark = starMarkTickRef.current?.() ?? false;
-    return turning || fx || stars || flight || mark;
-  }, [turnTick, getSkyZoom]);
+    const shooting = shootingStarTickRef.current?.() ?? false;
+    const toWish = wish.tick();
+    return turning || fx || stars || flight || mark || shooting || toWish;
+  }, [turnTick, getSkyZoom, wish]);
   // MFW-144: Find My flies to the star, zooms in on it (MFW-178) and marks it (the world store is only read).
   const findMy = useNewYearFindMy({
     mode,
@@ -198,6 +224,11 @@ export function NewYearSceneViewport({
     () => ({ markedId, requestId, tickRef: starMarkTickRef, isFlying }),
     [markedId, requestId, isFlying],
   );
+  // MFW-176: no shooting star while the camera flies to a star or stands zoomed in on one.
+  const isCameraBusy = useCallback(() => {
+    const zoom = getSkyZoom();
+    return isFlying() || zoom.held || isSkyZoomMoving(zoom);
+  }, [isFlying, getSkyZoom]);
   const getSkyRise = sky.getRise;
   // MFW-178: the midnight show (and its replay) is made for the normal view.
   useEffect(() => {
@@ -209,13 +240,17 @@ export function NewYearSceneViewport({
   const onAction = useCallback(
     (action: InteractionAction) => {
       heroAction(action);
+      if (action.type === "PAN_RIVER" || action.type === "PINCH_ZOOM" || action.type === "ROTATE_VIEW") {
+        starTap.drop();
+        wish.cancel(); // also while the wish is still being looked for
+      }
       // A pan that started on the plaza turns it with its sideways part; the sky still scrolls with the vertical part.
       if (turnAction(action) && action.type === "PAN_RIVER") skyAction({ ...action, deltaX: 0 });
       else skyAction(action);
       const el = sectionRef.current;
       if (el) el.dataset.sceneInput = action.type; // e2e hook: the last gesture action (direct DOM write)
     },
-    [heroAction, skyAction, turnAction],
+    [heroAction, skyAction, turnAction, starTap, wish],
   );
   const pointer = useHeroPointerInput(mode, onAction);
 
@@ -242,24 +277,27 @@ export function NewYearSceneViewport({
   const onPointerDown = useCallback(
     (e: PointerEvent<HTMLElement>) => {
       sendDown(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+      starTap.pointerDown(e);
       turnDown(e.clientX, e.clientY);
       heroDown(e);
     },
-    [sendDown, turnDown, heroDown],
+    [sendDown, starTap, turnDown, heroDown],
   );
   const onPointerUp = useCallback(
     (e: PointerEvent<HTMLElement>) => {
       sendUp(e.pointerId, e.clientX, e.clientY, e.timeStamp);
       heroUp(e);
+      starTap.pointerUp(e);
     },
-    [sendUp, heroUp],
+    [sendUp, heroUp, starTap],
   );
   const onPointerCancel = useCallback(
     (e: PointerEvent<HTMLElement>) => {
       sendCancel(e.pointerId);
+      starTap.drop();
       heroCancel(e);
     },
-    [sendCancel, heroCancel],
+    [sendCancel, starTap, heroCancel],
   );
 
   // The framed zoom of the current pose for the last observed size; applied imperatively, never through React state.
@@ -299,6 +337,21 @@ export function NewYearSceneViewport({
     reframe();
   }, [pose, reframe]);
 
+  const { settle } = wish;
+  const sceneStar = useMemo<NewYearShootingStarProps | undefined>(
+    () =>
+      mode !== "WORLD_EXPLORE" || shootingStar === undefined
+        ? undefined
+        : {
+            ...shootingStar,
+            onTapped() {
+              settle();
+              shootingStar.onTapped();
+            },
+          },
+    [mode, shootingStar, settle],
+  );
+
   const canvasDpr = useMemo(
     () => (sceneShown ? getCanvasDprRange(qualityTier, typeof screen === "undefined" ? 0 : screen.width * screen.height) : null),
     [sceneShown, qualityTier],
@@ -332,6 +385,7 @@ export function NewYearSceneViewport({
       onPointerMove={pointer.onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
+      onClickCapture={starTap.onClickCapture}
     >
       <Canvas
         key={settings.antialias ? "aa-on" : "aa-off"}
@@ -424,6 +478,14 @@ export function NewYearSceneViewport({
             sectionRef={sectionRef}
           />
         </NewYearEnvironment>
+        <NewYearShootingStar
+          star={sceneStar}
+          isCameraBusy={isCameraBusy}
+          getCamera={getCamera}
+          sectionRef={sectionRef}
+          handleRef={shootingStarHandleRef}
+          tickRef={shootingStarTickRef}
+        />
         {mode === "CUSTOMIZE" && <NewYearHeroStar design={heroDesign ?? STAR_DEFAULT_DESIGN} control={hero.control} />}
       </Canvas>
     </section>
