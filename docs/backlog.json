@@ -2018,6 +2018,65 @@
           "blockedBy": [
             "16.47"
           ]
+        },
+        {
+          "id": "16.49",
+          "summary": "See the whole tree: pull back and dive in",
+          "goal": "Owner (2026-12-22, second design page): \"ทำตามที่แนะนำทั้งหมด\". Option 1, ถอยดูทั้งต้น.",
+          "ac": [
+            "A tree button in the HUD, or pinching out past the closest-out zoom, pulls the camera back until the whole tree (star to foot) and its village fit in the free part of the screen; past a configured height it stops pulling back and the rest of the tree is reached by travelling",
+            "In the overview a tap on the tree flies the camera to that height and side at the normal zoom; the button again, or pinching in, returns to where the visitor was; a drag still turns and travels",
+            "This device's own ornaments show as small golden points in the overview, from the vault's band numbers and the stored coord only (nothing new is sent or stored)",
+            "Bands outside the streamed window are drawn as plain tiers without their ornaments and without new requests; tier budgets hold; the overview is available only in the shared world and ends when the flow leaves it",
+            "Reduced motion: an instant cut both ways; unit tests cover the framing and the tap target, and an e2e covers phone and desktop with one band and with many"
+          ],
+          "labels": [
+            "christmas",
+            "owner-review",
+            "3d",
+            "ui"
+          ],
+          "blockedBy": [
+            "16.48"
+          ]
+        },
+        {
+          "id": "16.50",
+          "summary": "Mini tree rail: drag to any height of the tree",
+          "goal": "Owner (2026-12-22, second design page): \"ทำตามที่แนะนำทั้งหมด\". Option 2, ต้นไม้จิ๋วลากได้.",
+          "ac": [
+            "The gauge of the vertical navigator becomes a small drawing of the tree with its star, a frame that shows the visible part, and a dot at each band that holds this device's own ornament; the up and down buttons stay",
+            "Dragging the frame, or tapping the rail, moves the camera there directly for any number of bands; the ornaments of the bands passed on the way are not requested, only those of the band where it settles",
+            "It works with touch, mouse and keyboard (a slider role with arrows, Home and End, and a Thai value text), has at least a 44 px touch target, and never overlaps another control at 360x640",
+            "While hanging an ornament the rail is locked like the buttons are today; New Year keeps its present gauge; unit tests cover the mapping and the keys, and an e2e drags it"
+          ],
+          "labels": [
+            "christmas",
+            "owner-review",
+            "ui"
+          ],
+          "blockedBy": [
+            "16.49"
+          ]
+        },
+        {
+          "id": "16.51",
+          "summary": "A gift that opens someone's public wish",
+          "goal": "Owner (2026-12-22, second design page): \"ทำตามที่แนะนำทั้งหมด\". ของขวัญสุ่มคำอธิษฐาน.",
+          "ac": [
+            "A small gift button in the Christmas HUD picks one random ornament with a public wish and leads there with the guiding star and the camera flight of Find My, then opens the existing wish bubble with its report control",
+            "It picks only from public creations the client may already read, never a private, hidden or reported wish, never one of this device's own, and does not repeat the last ones while others remain",
+            "With nothing to open it says so in a short Thai line; a second press, a drag or leaving the world cancels the flight cleanly",
+            "Reduced motion: the camera cuts and the bubble opens; unit tests cover the pick, the exclusions and the empty case, and an e2e opens a gift"
+          ],
+          "labels": [
+            "christmas",
+            "owner-review",
+            "ui"
+          ],
+          "blockedBy": [
+            "16.48"
+          ]
         }
       ]
     },
@@ -2682,6 +2741,45 @@
           ],
           "blockedBy": [
             "17.34"
+          ]
+        },
+        {
+          "id": "17.36",
+          "summary": "A shooting star that opens someone's public wish",
+          "goal": "Owner (2026-12-22, second design page): \"ทำตามที่แนะนำทั้งหมด\". ดาวตกพาไปอ่าน.",
+          "ac": [
+            "In the New Year shared world a shooting star crosses the visible sky now and then; tapping it (a generous touch target) flies to a random star with a public wish and opens the existing wish bubble with its report control",
+            "The pick follows the rules of 16.51 and shares its code; with nothing to open the star is only decoration",
+            "It never appears during the final minute, the midnight show, a send or while a popup is open; a missed star does nothing; it comes from a fixed pool and requests frames only while it crosses",
+            "Reduced motion: no crossing star, a small still star button offers the same; timing lives in config as DRAFT; unit tests cover the schedule, the gates and the pick, and an e2e taps one"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "3d"
+          ],
+          "blockedBy": [
+            "16.51",
+            "17.35"
+          ]
+        },
+        {
+          "id": "17.37",
+          "summary": "Watch the midnight show again",
+          "goal": "Owner (2026-12-22, second design page): \"ทำตามที่แนะนำทั้งหมด\". ดูโชว์เที่ยงคืนอีกครั้ง.",
+          "ac": [
+            "After the midnight greeting has ended, and until the event closes, a small button in the New Year HUD plays the show again on this device only: the last ten seconds in constellation digits, the burst, the greeting, the fireworks and the lit 2027 sign",
+            "The replay uses the same code and look as the real show, driven by a local clock that never changes the real countdown state or the server clock; it can be stopped at any time and ends by itself back where the visitor was",
+            "The button is hidden before midnight and while sending a star; a creation or a zone refresh during a replay behaves as usual",
+            "Reduced motion: the still version of the show; unit tests cover the clock and the gates, and an e2e plays and stops a replay"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "ui"
+          ],
+          "blockedBy": [
+            "17.35"
           ]
         }
       ]
