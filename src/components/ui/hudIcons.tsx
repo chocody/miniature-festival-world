@@ -29,6 +29,18 @@ function Svg({ glyph, className, children }: { glyph: string; className?: string
   );
 }
 
+/** MFW-173: a whole tree from star to foot (the overview button). DRAFT art. */
+export function TreeIcon({ className }: HudIconProps): JSX.Element {
+  const { leaf, star, trunk } = HUD_GLYPH_COLORS.tree;
+  return (
+    <Svg glyph="tree" className={className}>
+      <path d="M10.5 18.5h3v3.5h-3z" fill={trunk} />
+      <path d="M12 4.5l4.2 5h-2l3.4 4.3h-2.2l3.6 5.2H5l3.6-5.2H6.4L9.8 9.5h-2z" fill={leaf} stroke={leaf} strokeWidth="1" />
+      <circle cx="12" cy="3.4" r="2" fill={star} stroke={trunk} strokeWidth="0.9" />
+    </Svg>
+  );
+}
+
 export function SearchIcon({ className }: HudIconProps): JSX.Element {
   return (
     <Svg glyph="search" className={className}>

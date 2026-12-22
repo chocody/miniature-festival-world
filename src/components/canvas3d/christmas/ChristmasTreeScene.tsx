@@ -2,7 +2,7 @@
 
 import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, type JSX, type ReactNode, type Ref } from "react";
-import type { Group } from "three";
+import type { Group, InstancedMesh } from "three";
 import { CHRISTMAS_GIFT_PILE_RESERVATION, CHRISTMAS_TREE_LOOK } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { trunkBasePropAnchor, type GrowingTreeLayout } from "@/core/world/growingTreeLayout";
@@ -31,6 +31,8 @@ export const GIFT_PILE_ANCHOR_POSITION: readonly [number, number, number] = Obje
 export function ChristmasTreeScene({
   layout,
   shadows,
+  overview = false,
+  plainSkirtRef,
   ornamentInspect,
   riseGroupRef,
   children,
@@ -40,6 +42,10 @@ export function ChristmasTreeScene({
 }: {
   readonly layout: GrowingTreeLayout;
   readonly shadows: boolean;
+  /** MFW-173: the overview is open. The skirts then cast no shadow: from afar it is a ladder of arcs, cut off at the shadow map's edge. */
+  readonly overview?: boolean;
+  /** MFW-173: the tiers only an overview shows (the viewport hides them until the camera is far enough out). */
+  readonly plainSkirtRef?: Ref<InstancedMesh>;
   /** MFW-112: ornament tap-to-inspect; FlowRoot passes it only in WORLD_EXPLORE. */
   readonly ornamentInspect?: ChristmasOrnamentInspectProps;
   /** MFW-109: the rise group (TreeCameraRig writes its Y while the tree rises after a growth). */
@@ -63,9 +69,9 @@ export function ChristmasTreeScene({
   }, [assets, layout, invalidate]);
 
   useLayoutEffect(() => {
-    applyChristmasTreeShadows(assets, shadows);
+    applyChristmasTreeShadows(assets, shadows, !overview);
     invalidate();
-  }, [assets, shadows, invalidate]);
+  }, [assets, shadows, overview, invalidate]);
 
   return (
     <>
@@ -81,6 +87,7 @@ export function ChristmasTreeScene({
       {/* MFW-109: everything anchored to the tiers rises with the tree; ground, ring path, trunk and gift pile never move. */}
       <group name={CHRISTMAS_SCENE_OBJECT_NAMES.riseGroup} ref={riseGroupRef}>
         {layout.skirtTierBaseYs.length > 0 && <primitive object={assets.skirt} onClick={plazaTaps?.onTreeBodyClick} />}
+        {layout.plainTierBaseYs.length > 0 && <primitive object={assets.plainSkirt} ref={plainSkirtRef} />}
         {layout.crownMounted && (
           <>
             <primitive object={assets.crown} onClick={plazaTaps?.onTreeBodyClick} />

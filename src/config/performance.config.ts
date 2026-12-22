@@ -393,6 +393,19 @@ export const CHRISTMAS_TREE_LIGHT_RENDER_BUDGETS: Readonly<Record<RenderTier, Re
   });
 
 /**
+ * MFW-173 the tree overview per tier: every how many-th bulb the plain bands (outside the streamed window) keep. DRAFT (owner reviews from
+ * the MFW-173 screenshots).
+ */
+export const CHRISTMAS_OVERVIEW_TIERS: Readonly<Record<RenderTier, Readonly<{ plainBulbStep: number }>>> = Object.freeze({
+  HIGH: Object.freeze({ plainBulbStep: 1 }),
+  MEDIUM: Object.freeze({ plainBulbStep: 1 }),
+  LOW: Object.freeze({ plainBulbStep: 2 }),
+});
+
+/** MFW-173 this device's own ornaments in the overview: one draw call of 2 triangles each (at most MY_CREATIONS_MAX_ENTRIES = 50). */
+export const CHRISTMAS_OWN_POINTS_RENDER_BUDGET = Object.freeze({ maxDrawCalls: 1, maxTriangles: 100 });
+
+/**
  * MFW-170 the guiding star's fixed pool of sparkles (trail and landing burst together) per tier. DRAFT (owner reviews from the MFW-170
  * screenshots).
  */

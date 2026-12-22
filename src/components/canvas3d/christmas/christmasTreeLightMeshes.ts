@@ -20,12 +20,13 @@ import {
   CHRISTMAS_TREE_PLAIN_BULB,
   CHRISTMAS_TREE_WIRE,
 } from "@/config/events/christmas.lights.config";
+import { CHRISTMAS_OVERVIEW_BAND_RADIUS } from "@/config/events/christmas.overview.config";
 import type { LightPresetId } from "@/config/look.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import { treeLightBoost, type TreeLightWaveState } from "@/core/effects/treeLightWave";
 import type { GrowingTreeConfig } from "@/core/world/growingTree";
 import type { GrowingTreeLayout } from "@/core/world/growingTreeLayout";
-import { garlandBulbPosition, garlandPointInto, maxTreeSwags, treeGarlands, type TreeLightDensity } from "@/core/world/treeLights";
+import { garlandBulbPosition, garlandPointInto, maxTreeSwags, treeGarlands, type TreeGarland, type TreeLightDensity } from "@/core/world/treeLights";
 import { NO_RAYCAST } from "../blobShadowMeshes";
 import { createMatteMaterial } from "../geometry";
 
@@ -97,8 +98,10 @@ void main() {
 `;
 
 const QUAD_SIZE = 2; // position.xy in [-1, 1]
-/** Bands drawn at once: the tree's own mounted window. */
+/** Bands with a wire at once: the tree's own mounted window. */
 export const TREE_LIGHT_BAND_CAP = 2 * ZONE_STREAM_LOAD_RADIUS + 1;
+/** Bands with bulbs at once: those and an overview's plain bands (MFW-173). */
+const TREE_BULB_BAND_CAP = TREE_LIGHT_BAND_CAP + 2 * CHRISTMAS_OVERVIEW_BAND_RADIUS + 1;
 
 export interface ChristmasTreeLightAssets {
   readonly bulbs: InstancedMesh<PlaneGeometry, ShaderMaterial>;
@@ -106,6 +109,9 @@ export interface ChristmasTreeLightAssets {
   /** One float per bulb: the wave's extra light. */
   readonly boost: InstancedBufferAttribute;
   readonly density: TreeLightDensity;
+  /** Bulbs of the drawn mounted bands, and those plus the bulbs of an overview's plain bands (MFW-173). */
+  nearBulbs: number;
+  allBulbs: number;
   /** Disposes the geometries, the materials and both meshes. No latch (as the tree's assets: StrictMode-safe). */
   dispose(): void;
 }
@@ -122,7 +128,7 @@ function lightMesh<M extends InstancedMesh>(mesh: M, name: string): M {
 
 export function createChristmasTreeLightAssets(tree: GrowingTreeConfig, density: TreeLightDensity): ChristmasTreeLightAssets {
   const swags = maxTreeSwags(tree, TREE_LIGHT_BAND_CAP);
-  const bulbCap = swags * density.bulbsPerSwag;
+  const bulbCap = maxTreeSwags(tree, TREE_BULB_BAND_CAP) * density.bulbsPerSwag;
   const bulbGeometry = new PlaneGeometry(QUAD_SIZE, QUAD_SIZE);
   const boost = new InstancedBufferAttribute(new Float32Array(bulbCap), 1);
   boost.setUsage(DynamicDrawUsage);
@@ -161,6 +167,8 @@ export function createChristmasTreeLightAssets(tree: GrowingTreeConfig, density:
     wire,
     boost,
     density,
+    nearBulbs: 0,
+    allBulbs: 0,
     dispose() {
       bulbGeometry.dispose();
       bulbMaterial.dispose();
@@ -181,23 +189,42 @@ const across = new Vector3();
 const outward = new Vector3();
 const tint = new Color();
 
-/** Writes every garland of the mounted bands. Called when the layout or the tier changes, never per frame. */
-export function applyChristmasTreeLights(assets: ChristmasTreeLightAssets, tree: GrowingTreeConfig, layout: GrowingTreeLayout): void {
+/** Bulbs and ribbon face out along the cone's normal. */
+const coneSlope = ({ tier }: TreeGarland) => (tier.bottomRadius - tier.topRadius) / tier.height;
+
+/** Writes every `step`-th bulb of a garland from instance `bulb` on; returns the next free instance. */
+function writeGarlandBulbs(assets: ChristmasTreeLightAssets, g: TreeGarland, bulb: number, step: number): number {
+  const { bulbs, density } = assets;
+  const { bulbsPerSwag } = density;
+  for (let k = 0; k < g.swags * bulbsPerSwag; k += step) {
+    garlandPointInto(g, garlandBulbPosition(k, bulbsPerSwag), CHRISTMAS_TREE_GARLAND, from);
+    outward.set(from.x, 0, from.z).normalize();
+    along.set(outward.z, 0, -outward.x);
+    outward.setY(coneSlope(g)).normalize();
+    bulbs.setMatrixAt(bulb, matrix.makeBasis(along, across.crossVectors(outward, along), outward).setPosition(from));
+    const c = (k + g.tierId * CHRISTMAS_TREE_BULB_TIER_SHIFT) % CHRISTMAS_TREE_BULB_COLORS.length;
+    bulbs.setColorAt(bulb++, tint.set(CHRISTMAS_TREE_BULB_COLORS[c]));
+  }
+  return bulb;
+}
+
+/**
+ * Writes every garland of the drawn mounted bands, then the bulbs of an overview's plain bands (every `plainBulbStep`-th). Called when the
+ * layout or the tier changes, never per frame. Shows the ordinary lights; setChristmasTreeLightsFar switches to the overview's.
+ */
+export function applyChristmasTreeLights(
+  assets: ChristmasTreeLightAssets,
+  tree: GrowingTreeConfig,
+  layout: GrowingTreeLayout,
+  plainBulbStep = 1,
+): void {
   const { bulbs, wire, density } = assets;
-  const { bulbsPerSwag, wireSegmentsPerSwag } = density;
+  const { wireSegmentsPerSwag } = density;
   let bulb = 0;
   let segment = 0;
-  for (const g of treeGarlands(tree, layout.mountedBands, layout.bandCount)) {
-    const slope = (g.tier.bottomRadius - g.tier.topRadius) / g.tier.height; // bulbs and ribbon face out along the cone's normal
-    for (let k = 0; k < g.swags * bulbsPerSwag; k++) {
-      garlandPointInto(g, garlandBulbPosition(k, bulbsPerSwag), CHRISTMAS_TREE_GARLAND, from);
-      outward.set(from.x, 0, from.z).normalize();
-      along.set(outward.z, 0, -outward.x);
-      outward.setY(slope).normalize();
-      bulbs.setMatrixAt(bulb, matrix.makeBasis(along, across.crossVectors(outward, along), outward).setPosition(from));
-      const c = (k + g.tierId * CHRISTMAS_TREE_BULB_TIER_SHIFT) % CHRISTMAS_TREE_BULB_COLORS.length;
-      bulbs.setColorAt(bulb++, tint.set(CHRISTMAS_TREE_BULB_COLORS[c]));
-    }
+  for (const g of treeGarlands(tree, layout.drawnBands, layout.bandCount)) {
+    const slope = coneSlope(g);
+    bulb = writeGarlandBulbs(assets, g, bulb, 1);
     garlandPointInto(g, 0, CHRISTMAS_TREE_GARLAND, from);
     for (let k = 1; k <= g.swags * wireSegmentsPerSwag; k++) {
       garlandPointInto(g, k / wireSegmentsPerSwag, CHRISTMAS_TREE_GARLAND, to);
@@ -210,11 +237,26 @@ export function applyChristmasTreeLights(assets: ChristmasTreeLightAssets, tree:
       from.copy(to);
     }
   }
-  bulbs.count = bulb;
+  assets.nearBulbs = bulb;
+  for (const g of treeGarlands(tree, layout.plainBands, layout.bandCount)) bulb = writeGarlandBulbs(assets, g, bulb, plainBulbStep);
+  assets.allBulbs = bulb;
+  bulbs.count = assets.nearBulbs;
   wire.count = segment;
   bulbs.instanceMatrix.needsUpdate = true;
   if (bulbs.instanceColor) bulbs.instanceColor.needsUpdate = true;
   wire.instanceMatrix.needsUpdate = true;
+}
+
+/**
+ * MFW-173: far out, the wire (about a pixel wide there) goes and the plain bands' bulbs show; close up it is the other way round. Never
+ * both, so the lights stay inside the scene's budget on the way. Returns true when it changed something.
+ */
+export function setChristmasTreeLightsFar(assets: ChristmasTreeLightAssets, far: boolean): boolean {
+  const count = far ? assets.allBulbs : assets.nearBulbs;
+  if (assets.wire.visible === !far && assets.bulbs.count === count) return false;
+  assets.wire.visible = !far;
+  assets.bulbs.count = count;
+  return true;
 }
 
 /** Lit at night, plain by day: two uniforms, nothing is recompiled. */

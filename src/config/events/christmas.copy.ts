@@ -121,3 +121,9 @@ export const CHRISTMAS_COPY: EventCopy = Object.freeze({
     ] as const),
   }),
 });
+
+/** MFW-173: the overview's button and its hint in the step panel; only this event has one, so it is not a key of EventCopy. DRAFT. */
+export const CHRISTMAS_TREE_OVERVIEW_COPY = Object.freeze({
+  button: "ดูต้นไม้ทั้งต้น",
+  hint: "แตะต้นคริสต์มาสตรงที่อยากเข้าไปดูใกล้ ๆ",
+});

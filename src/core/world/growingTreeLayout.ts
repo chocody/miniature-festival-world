@@ -23,18 +23,55 @@ export function growingTreeView(tree: GrowingTreeConfig, zoneCount: number | nul
 export interface GrowingTreeLayout extends GrowingTreeView {
   /** linearStreamedZoneIds(band, bandCount, radius), same order. */
   readonly mountedBands: readonly number[];
-  /** The crown band (ZONE_ID_MIN) is mounted: crown and star. */
+  /** The mounted bands whose tiers are drawn: all of them, except those far from an open overview (MFW-173). */
+  readonly drawnBands: readonly number[];
+  /** MFW-173: the other bands an overview shows, as plain tiers (no ornaments, nothing requested). Empty without one. */
+  readonly plainBands: readonly number[];
+  /** The crown band (ZONE_ID_MIN) is drawn: crown and star. */
   readonly crownMounted: boolean;
-  /** The newest band (bandCount) is mounted: trunk, ground and the gift-pile anchor. */
+  /** The newest band (bandCount) is drawn: trunk, ground and the gift-pile anchor. */
   readonly baseMounted: boolean;
   /** treeTierGeometry(C − 1, N).baseY. */
   readonly crownBaseY: number;
   /** Top of tier 0: baseY(0) + height(0). */
   readonly treeTopY: number;
-  /** Base Y of every skirt tier of the mounted bands ≥ 2, ascending tierId. Frozen. */
+  /** Base Y of every skirt tier of the drawn mounted bands ≥ 2, ascending tierId. Frozen. */
   readonly skirtTierBaseYs: readonly number[];
+  /** The same for the plain bands. */
+  readonly plainTierBaseYs: readonly number[];
   /** Camera focus: the midpoint of the current band's vertical span. */
   readonly focusY: number;
+}
+
+/**
+ * MFW-173: the bands an overview shows around `band`, at most 2 × radius + 1 drawn in all. `open` false: the way back in, when the
+ * mounted window is drawn wherever it is, and the plain bands furthest from it make room.
+ */
+export interface TreeOverviewWindow {
+  readonly band: number;
+  readonly radius: number;
+  readonly open: boolean;
+}
+
+/** The bands an overview shows: 2 × radius + 1 of them (or all), with `band` in the middle where the tree goes on both ways. */
+export function overviewBands(band: number, n: number, radius: number): readonly number[] {
+  const first = Math.max(Math.min(band - radius, n - 2 * radius), ZONE_ID_MIN);
+  return Array.from({ length: Math.min(2 * radius + 1, n) }, (_, i) => first + i);
+}
+
+const NO_BANDS: readonly number[] = Object.freeze([]);
+
+function plainBandsOf(shown: readonly number[], mounted: readonly number[], drawn: number, { radius }: TreeOverviewWindow): readonly number[] {
+  const home = mounted[0]; // the visitor's band
+  const plain = shown.filter((b) => !mounted.includes(b)).sort((a, b) => Math.abs(a - home) - Math.abs(b - home));
+  return Object.freeze(plain.slice(0, 2 * radius + 1 - drawn));
+}
+
+function skirtBaseYs(tree: GrowingTreeConfig, bands: readonly number[], n: number): readonly number[] {
+  const tiers: number[] = [];
+  for (const b of bands) if (b > ZONE_ID_MIN) tiers.push(...tiersOfBand(tree, b));
+  tiers.sort((a, b) => a - b);
+  return Object.freeze(tiers.map((t) => treeTierGeometry(tree, t, n).baseY));
 }
 
 /** Layout of the mounted window. `topMargin` extends band 1 above the top of tier 0 (the star). */
@@ -43,20 +80,23 @@ export function growingTreeLayout(
   view: GrowingTreeView,
   radius: number,
   topMargin: number,
+  overview: TreeOverviewWindow | null = null,
 ): GrowingTreeLayout {
   const { bandCount: n, band } = view;
   const c = tree.crownTiers.length;
   const mountedBands = linearStreamedZoneIds(band, n, radius);
-  const crownMounted = mountedBands.includes(ZONE_ID_MIN);
-  const baseMounted = mountedBands.includes(n);
+  const shown = overview === null ? mountedBands : overviewBands(overview.band, n, overview.radius);
+  const drawnBands = overview?.open ? Object.freeze(mountedBands.filter((b) => shown.includes(b))) : mountedBands;
+  const plainBands = overview === null ? NO_BANDS : plainBandsOf(shown, mountedBands, drawnBands.length, overview);
+  const isDrawn = (b: number) => drawnBands.includes(b) || plainBands.includes(b);
+  const crownMounted = isDrawn(ZONE_ID_MIN);
+  const baseMounted = isDrawn(n);
   const crownBaseY = treeTierGeometry(tree, c - 1, n).baseY;
   const tier0 = treeTierGeometry(tree, 0, n);
   const treeTopY = tier0.baseY + tier0.height;
 
-  const skirtTiers: number[] = [];
-  for (const b of mountedBands) if (b > ZONE_ID_MIN) skirtTiers.push(...tiersOfBand(tree, b));
-  skirtTiers.sort((a, b) => a - b);
-  const skirtTierBaseYs = Object.freeze(skirtTiers.map((t) => treeTierGeometry(tree, t, n).baseY));
+  const skirtTierBaseYs = skirtBaseYs(tree, drawnBands, n);
+  const plainTierBaseYs = skirtBaseYs(tree, plainBands, n);
 
   const bandTiers = tiersOfBand(tree, band);
   const lastTier = bandTiers[bandTiers.length - 1];
@@ -74,11 +114,14 @@ export function growingTreeLayout(
     bandCount: n,
     band,
     mountedBands,
+    drawnBands,
+    plainBands,
     crownMounted,
     baseMounted,
     crownBaseY,
     treeTopY,
     skirtTierBaseYs,
+    plainTierBaseYs,
     focusY,
   });
 }
