@@ -7,7 +7,7 @@ import { createNudgeFrame, createObjectPoolManager, nudgeDurationMs, releaseExpi
 import { CHRISTMAS_PINE_FOLIAGE } from "@/components/models/christmas/christmasVillageTaps";
 import { CHRISTMAS_PINE_PARTS } from "@/config/events/christmas.village.config";
 import { createFoliageSwayScratch } from "../foliageSway";
-import { christmasOrnamentBatchName } from "./christmasOrnamentBatches";
+import { christmasOrnamentBatchName, ORNAMENT_IDS_USERDATA_KEY } from "./christmasOrnamentBatches";
 import {
   createPlazaTapHandlers,
   recordGimmickOn,
@@ -91,6 +91,36 @@ describe("plaza tap handlers (MFW-114)", () => {
     expect(el.getAttribute("data-last-gimmick")).toBe("house-lights");
     expect(el.getAttribute("data-gimmick-count")).toBe("2");
     expect(() => recordGimmickOn(null, "firework")).not.toThrow();
+  });
+});
+
+describe("tree body tap: the light wave (MFW-169)", () => {
+  const TOWARDS = { x: 0, y: 0, z: -1 }; // the ray direction: the camera looks along -Z
+  /** One ornament whose outward normal is +Z (facing the camera) or -Z (the far side of the tree). */
+  const ornament = (facing: 1 | -1) => {
+    const mesh = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 1);
+    mesh.name = christmasOrnamentBatchName(ORNAMENT_DESIGN_IDS[0]);
+    mesh.userData[ORNAMENT_IDS_USERDATA_KEY] = ["some-id"];
+    mesh.instanceMatrix.array[10] = facing;
+    return mesh;
+  };
+  const tap = (intersections: unknown[], delta = 0) => {
+    const onTreeTapped = vi.fn();
+    const stopPropagation = vi.fn();
+    const h = createPlazaTapHandlers(vi.fn(), onTreeTapped);
+    h.onTreeBodyClick({ delta, distance: 5, ray: { direction: TOWARDS }, intersections, stopPropagation });
+    return { waves: onTreeTapped.mock.calls.length, stops: stopPropagation.mock.calls.length };
+  };
+
+  it("PT6 a tap on the bare body starts one wave; a drag starts none", () => {
+    expect(tap([{ object: named("christmas-tree-skirt"), distance: 5 }])).toEqual({ waves: 1, stops: 1 });
+    expect(tap([], DRAG_START_DISTANCE_PX + 1)).toEqual({ waves: 0, stops: 0 });
+  });
+
+  it("PT7 an ornament facing the camera behind the hit keeps the tap; a far-side one does not", () => {
+    expect(tap([{ object: ornament(1), distance: 6, instanceId: 0 }])).toEqual({ waves: 0, stops: 0 });
+    expect(tap([{ object: ornament(-1), distance: 9, instanceId: 0 }])).toEqual({ waves: 1, stops: 1 });
+    expect(tap([{ object: ornament(1), distance: 4, instanceId: 0 }])).toEqual({ waves: 1, stops: 1 }); // in front: it already declined
   });
 });
 

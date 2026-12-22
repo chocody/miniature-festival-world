@@ -1,10 +1,11 @@
-import { Object3D } from "three";
+import { InstancedMesh, Object3D } from "three";
 import type { SceneTargetKind } from "@/config/gimmicks.config";
 import { ORNAMENT_DESIGN_IDS } from "@/config/ornamentDesigns.config";
 import type { WorldXZ } from "@/core/coordinates";
 import { hasAnyTapProxyHit } from "../effects/riverHitPick";
 import { isTapClick, tapPointInParentSpace, type TapClickLike } from "../effects/tapPoint";
-import { christmasOrnamentBatchName } from "./christmasOrnamentBatches";
+import { christmasOrnamentBatchName, ORNAMENT_IDS_USERDATA_KEY } from "./christmasOrnamentBatches";
+import { resolveOrnamentTap, type Vec3Like } from "./ornamentInspect";
 
 /*
  * MFW-114: the plaza's tap plumbing. The handlers allocate nothing per call; the tap point stays in the 3D layer and is
@@ -17,18 +18,26 @@ export type PlazaTapped = (kind: SceneTargetKind, index: number, at: WorldXZ | n
 /** The R3F click fields the plaza handlers read (ThreeEvent<MouseEvent> fits). */
 export interface PlazaClickEvent extends TapClickLike {
   readonly intersections?: unknown;
+  readonly distance?: unknown;
+  readonly ray?: { readonly direction: Vec3Like };
   stopPropagation(): void;
 }
 
 export interface ChristmasPlazaTapHandlers {
   /** The snow ground: an empty-ground tap launches the sky choice (firework / sky lantern) at the tap point. */
   readonly onGroundClick: (e: PlazaClickEvent) => void;
-  /** Trunk, skirt, crown and star: a tap stops here, so the ground and the proxies behind the tree never get it. */
+  /**
+   * Trunk, skirt, crown and star: a tap stops here, so the ground and the proxies behind the tree never get it, and starts the light
+   * wave (MFW-169). An ornament facing the camera further along the ray keeps the tap.
+   */
   readonly onTreeBodyClick: (e: PlazaClickEvent) => void;
 }
 
-/** Stable handlers for one `onTapped`. A drag never reacts; the ground defers to any tap proxy further along the ray. */
-export function createPlazaTapHandlers(onTapped: PlazaTapped): ChristmasPlazaTapHandlers {
+/**
+ * Stable handlers for one `onTapped`. A drag never reacts; the ground defers to any tap proxy further along the ray.
+ * `onTreeTapped`: a tap on the tree body that no ornament takes (MFW-169).
+ */
+export function createPlazaTapHandlers(onTapped: PlazaTapped, onTreeTapped?: () => void): ChristmasPlazaTapHandlers {
   return Object.freeze({
     onGroundClick(e: PlazaClickEvent): void {
       if (!isTapClick(e) || hasAnyTapProxyHit(e.intersections)) return;
@@ -36,8 +45,9 @@ export function createPlazaTapHandlers(onTapped: PlazaTapped): ChristmasPlazaTap
       onTapped("sky", 0, tapPointInParentSpace(e));
     },
     onTreeBodyClick(e: PlazaClickEvent): void {
-      if (!isTapClick(e)) return;
+      if (!isTapClick(e) || ornamentBehindTakesTap(e)) return;
       e.stopPropagation();
+      onTreeTapped?.();
     },
   });
 }
@@ -55,6 +65,22 @@ export function villageProxyDefers(event: { readonly distance?: unknown; readonl
     const o = entry?.object;
     const d = entry?.distance;
     if (o instanceof Object3D && ORNAMENT_BATCH_NAMES.has(o.name) && typeof d === "number" && d > own) return true;
+  }
+  return false;
+}
+
+/**
+ * MFW-169: true when an ornament further along the ray will take this tap itself: the same facing test as its own handler, so a
+ * far-side ornament never lets the tap through to the ground behind the tree.
+ */
+function ornamentBehindTakesTap(e: PlazaClickEvent): boolean {
+  if (typeof e.distance !== "number" || !e.ray || !Array.isArray(e.intersections)) return false;
+  for (const hit of e.intersections as ReadonlyArray<{ object?: unknown; distance?: unknown; instanceId?: unknown } | null>) {
+    const o = hit?.object;
+    if (!(o instanceof InstancedMesh) || !ORNAMENT_BATCH_NAMES.has(o.name)) continue;
+    if (typeof hit?.distance !== "number" || hit.distance <= e.distance) continue;
+    const ids = o.userData[ORNAMENT_IDS_USERDATA_KEY] as readonly string[] | undefined;
+    if (ids && resolveOrnamentTap(ids, o.instanceMatrix.array, hit.instanceId, e.ray.direction) !== null) return true;
   }
   return false;
 }
