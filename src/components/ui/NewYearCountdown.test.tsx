@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COUNTDOWN_HUD } from "@/config/countdownHud.config";
+import { COUNTDOWN_FAINT_OPACITY, COUNTDOWN_HUD } from "@/config/countdownHud.config";
 import { newYearCountdownConfig, newYearShowReplayConfig } from "@/config/events/newYear.config";
 import { NEW_YEAR_COPY } from "@/config/events/newYear.copy";
 import { digitLine, digitStars } from "@/core/events/countdownDigits";
@@ -227,6 +227,20 @@ describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
     expect(veil.parentElement!.className).toContain("[:root:has([data-sky-zoom=in])_&]:opacity-0!");
   });
 
+  it("CD12 (MFW-180) the clock is faint and centred over the village in one row; the final minute and the greeting are neither", () => {
+    const place = "max-xl:[@media(min-height:30.01rem)]:[[data-flow-state^=SHARED]_&]:left-";
+    mountAt(TARGET - 600_000);
+    expect(hud().className).toContain(place);
+    expect(part("chip").style.opacity).toBe(String(COUNTDOWN_FAINT_OPACITY));
+    expect(part("chip").className).toContain("[@media(min-height:30.01rem)]:[[data-flow-state^=SHARED]_&]:flex");
+    for (const [name, at] of [["numerals", TARGET - 30_000], ["banner", TARGET + 5_000]] as const) {
+      cleanup();
+      mountAt(at);
+      expect(hud().className).not.toContain(place);
+      expect(part(name).style.opacity).toBe("");
+    }
+  });
+
   it("CD11 (MFW-179) the digits hang in a layer behind the HUD that the scene can move; the replay button is not in it", () => {
     vi.setSystemTime(TARGET + newYearCountdownConfig.greetingEndMs + 1_000);
     const skyRef = createRef<HTMLDivElement>();
@@ -243,7 +257,7 @@ describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
     const layer = skyRef.current!;
     expect(layer).toContainElement(hud());
     expect(layer).not.toContainElement(screen.getByTestId("show-replay"));
-    for (const c of ["pointer-events-none", "fixed", "inset-0", "-z-10", "[:root:has([data-sky-zoom=in])_&]:opacity-25"]) {
+    for (const c of ["pointer-events-none", "fixed", "inset-0", "-z-10", "[:root:has([data-sky-zoom=in])_&]:opacity-60"]) {
       expect(layer.className.split(" ")).toContain(c);
     }
   });
