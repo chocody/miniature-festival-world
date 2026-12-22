@@ -193,8 +193,11 @@ export interface NewYearCountdownProps {
   /** Epoch ms of midnight (Thai time); from page.tsx, so a rehearsal override reaches it. */
   readonly targetAtMs: number;
   readonly timings: CountdownTimings;
-  /** MFW-172: called with the phase on mount and on each change: the scene follows this clock and starts none of its own. */
-  readonly onPhase?: (phase: CountdownPhase) => void;
+  /**
+   * MFW-172: called with the phase on mount and on each change: the scene follows this clock and starts none of its own. MFW-148: with
+   * the device-clock time of midnight, which also changes when the server clock is read again.
+   */
+  readonly onPhase?: (phase: CountdownPhase, midnightAtMs: number) => void;
   /** Tests: device clock and fetch for the server-clock sync. */
   readonly now?: () => number;
   readonly fetch?: typeof fetch;
@@ -212,7 +215,8 @@ export function NewYearCountdown({ copy, targetAtMs, timings, onPhase, now, fetc
   const serverNowMs = useCountdownNow(clock.offsetMs, true, { now });
   const state = countdownState(serverNowMs, targetAtMs, timings);
   const { phase } = state;
-  useEffect(() => onPhase?.(phase), [onPhase, phase]);
+  const midnightAtMs = targetAtMs - clock.offsetMs;
+  useEffect(() => onPhase?.(phase, midnightAtMs), [onPhase, phase, midnightAtMs]);
   const view = countdownHudView(phase);
   const announcement = countdownAnnouncement(copy, state, timings.finalMinuteMs);
   const { hours, minutes, seconds } = countdownClock(state.parts);

@@ -40,6 +40,10 @@ export interface FireworkState {
   y: number;
   z: number;
   paletteIndex: number;
+  /** MFW-148: world units from the launch point to the burst. Absent = FIREWORK_LOOK.burstHeight. */
+  burstHeight?: number;
+  /** MFW-148: a still firework (the reduced-motion show), held at this age until it is released; it asks for no frame. */
+  stillAgeMs?: number;
 }
 /** Lamp head the sky lantern rises from, in the world-view group's space. Render-time only — NEVER persisted or sent (invariant A). */
 export interface SkyLanternState {

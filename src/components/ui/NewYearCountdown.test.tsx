@@ -207,11 +207,11 @@ describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
     vi.setSystemTime(TARGET - 61_000);
     const onPhase = vi.fn();
     render(<NewYearCountdown copy={COPY} targetAtMs={TARGET} timings={newYearCountdownConfig} onPhase={onPhase} fetch={pendingFetch} />);
-    expect(onPhase.mock.calls).toEqual([["before"]]);
+    expect(onPhase.mock.calls).toEqual([["before", TARGET]]);
     tick(1_100);
-    expect(onPhase.mock.calls).toEqual([["before"], ["final_minute"]]);
+    expect(onPhase.mock.calls).toEqual([["before", TARGET], ["final_minute", TARGET]]);
     tick(newYearCountdownConfig.finalMinuteMs);
-    expect(onPhase.mock.calls.at(-1)).toEqual(["show"]);
+    expect(onPhase.mock.calls.at(-1)).toEqual(["show", TARGET]);
     tick(newYearCountdownConfig.showMs);
     tick(newYearCountdownConfig.greetingEndMs);
     expect(onPhase.mock.calls.map((c) => c[0])).toEqual(["before", "final_minute", "show", "greeting", "after"]);

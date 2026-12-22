@@ -338,6 +338,43 @@ describe("MFW-60 reaction meshes", () => {
     expect(pool.activeCount).toBe(0);
   });
 
+  it("EM2 (MFW-148): burstHeight moves the shell, the stars and the burst; the look around the burst stays the same", () => {
+    const pool = createObjectPoolManager(caps).firework;
+    const st = pool.acquire(0).state;
+    Object.assign(st, { x: 1, y: 0, z: 2, paletteIndex: 0 });
+    const e = createFireworkMesh(1, 8, "stars");
+    const heights = (t: number) => {
+      writeFireworkInstances(e, pool, t, false, createEffectFrameScratch());
+      return Array.from({ length: e.mesh.count }, (_, i) => decompose(e.mesh, i).p.y);
+    };
+    const [rise, burst] = [FIREWORK_LOOK.shellRiseMs, FIREWORK_LOOK.shellRiseMs + FIREWORK_LOOK.burstMs / 4];
+    const plain = [Math.max(...heights(rise - 1)), heights(burst)] as const;
+    st.burstHeight = 2 * FIREWORK_LOOK.burstHeight;
+    expect(Math.max(...heights(rise - 1))).toBeGreaterThan(plain[0] + FIREWORK_LOOK.burstHeight / 2);
+    const high = heights(burst);
+    expect(high).toHaveLength(plain[1].length);
+    for (let i = 1; i <= 16; i++) expect(high.at(-i)!).toBeCloseTo(plain[1].at(-i)! + FIREWORK_LOOK.burstHeight, 4);
+  });
+
+  it("EM2 (MFW-148): a still firework never moves, never ends by itself and asks for no frame, also under reduced motion", () => {
+    const e = createFireworkMesh(1, 8);
+    const pool = createObjectPoolManager(caps).firework;
+    const entry = pool.acquire(0);
+    entry.state.stillAgeMs = FIREWORK_LOOK.shellRiseMs + FIREWORK_LOOK.burstMs / 4;
+    const draw = (t: number, reduced: boolean) => {
+      expect(writeFireworkInstances(e, pool, t, reduced, createEffectFrameScratch())).toBe(0);
+      expect(e.mesh.visible).toBe(true);
+      return Array.from(e.mesh.instanceMatrix.array.slice(0, 16 * e.mesh.count));
+    };
+    const first = draw(0, true);
+    expect(first.length).toBeGreaterThan(0);
+    expect(draw(60_000, true)).toEqual(first);
+    expect(draw(60_000, false)).toEqual(first);
+    pool.release(entry);
+    writeFireworkInstances(e, pool, 60_000, true, createEffectFrameScratch());
+    expect(e.mesh.visible).toBe(false);
+  });
+
   it("EM2: reduced motion draws the static starburst at once, then releases at the hold", () => {
     const e = createFireworkMesh(1, 8);
     const pool = createObjectPoolManager(caps).firework;

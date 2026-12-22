@@ -17,3 +17,6 @@ export const E2E_NEW_YEAR_LAUNCHPAD_COUNT = 4;
 
 /** = SKY_PLANE_Z: the New Year ground takes a tap only in front of the sky plane (MFW-166). */
 export const E2E_NEW_YEAR_SKY_PLANE_Z = -4;
+
+/** MFW-148: = NEW_YEAR_FIREWORK_SHOW.intervalMs */
+export const E2E_NEW_YEAR_FIREWORK_SHOW = { intervalMs: { HIGH: 950, MEDIUM: 1_400, LOW: 2_800 } } as const;

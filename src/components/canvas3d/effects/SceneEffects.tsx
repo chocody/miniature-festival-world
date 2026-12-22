@@ -99,8 +99,10 @@ export interface SceneEffectsHandle {
   /**
    * A firework from a land point in world-view space (MFW-58: already includes the stretch offset; null / non-finite → false).
    * Launches closer than FIREWORK_MIN_LAUNCH_INTERVAL_MS are ignored.
+   * MFW-148: the midnight show sets the colour, the burst height and when the launch was due (a late frame joins it in progress; the
+   * start never comes closer to the last one than that interval). Absent = the next colour, FIREWORK_LOOK.burstHeight, now.
    */
-  launchFirework(at: WorldXZ | null): boolean;
+  launchFirework(at: WorldXZ | null, paletteIndex?: number, burstHeight?: number, dueAtMs?: number): boolean;
   /**
    * MFW-75: a sky lantern rises from a land point in world-view space (already includes the stretch offset), sitting on the terrace
    * (fireworkBaseY + half its height). Null / non-finite → false. No lantern ever rises from a lamp.
@@ -366,17 +368,24 @@ function useSceneEffectsCore({
       invalidate();
       return true;
     };
-    const launchFirework = (at: WorldXZ | null): boolean => {
+    const launchFirework = (at: WorldXZ | null, paletteIndex?: number, burstHeight?: number, dueAtMs?: number): boolean => {
       if (!isFiniteXZ(at)) return false;
       const t = now();
       if (t - lastLaunchMs.current < FIREWORK_MIN_LAUNCH_INTERVAL_MS) return false; // WCAG "three flashes": ≤ 3 bursts per second
-      lastLaunchMs.current = t;
-      const e = pools.firework.acquire(t);
+      const startMs = dueAtMs === undefined ? t : Math.min(t, Math.max(dueAtMs, lastLaunchMs.current + FIREWORK_MIN_LAUNCH_INTERVAL_MS));
+      lastLaunchMs.current = startMs;
+      const e = pools.firework.acquire(startMs);
       e.state.x = at.x;
       e.state.y = fireworkBaseY;
       e.state.z = at.z;
-      e.state.paletteIndex = launchCounter.current % FIREWORK_LOOK.palette.length;
-      launchCounter.current += 1;
+      e.state.burstHeight = burstHeight;
+      e.state.stillAgeMs = undefined;
+      if (paletteIndex === undefined) {
+        e.state.paletteIndex = launchCounter.current % FIREWORK_LOOK.palette.length;
+        launchCounter.current += 1;
+      } else {
+        e.state.paletteIndex = paletteIndex;
+      }
       invalidate();
       return true;
     };
