@@ -23,7 +23,7 @@ export function growingTreeView(tree: GrowingTreeConfig, zoneCount: number | nul
 export interface GrowingTreeLayout extends GrowingTreeView {
   /** linearStreamedZoneIds(band, bandCount, radius), same order. */
   readonly mountedBands: readonly number[];
-  /** The mounted bands whose tiers are drawn: all of them, except those far from an open overview (MFW-173). */
+  /** The bands whose tiers are drawn: the mounted ones, except those far from an open overview (MFW-173); or those around `passing` (MFW-174). */
   readonly drawnBands: readonly number[];
   /** MFW-173: the other bands an overview shows, as plain tiers (no ornaments, nothing requested). Empty without one. */
   readonly plainBands: readonly number[];
@@ -35,7 +35,7 @@ export interface GrowingTreeLayout extends GrowingTreeView {
   readonly crownBaseY: number;
   /** Top of tier 0: baseY(0) + height(0). */
   readonly treeTopY: number;
-  /** Base Y of every skirt tier of the drawn mounted bands ≥ 2, ascending tierId. Frozen. */
+  /** Base Y of every skirt tier of the drawn bands ≥ 2, ascending tierId. Frozen. */
   readonly skirtTierBaseYs: readonly number[];
   /** The same for the plain bands. */
   readonly plainTierBaseYs: readonly number[];
@@ -74,19 +74,27 @@ function skirtBaseYs(tree: GrowingTreeConfig, bands: readonly number[], n: numbe
   return Object.freeze(tiers.map((t) => treeTierGeometry(tree, t, n).baseY));
 }
 
-/** Layout of the mounted window. `topMargin` extends band 1 above the top of tier 0 (the star). */
+/**
+ * Layout of the mounted window. `topMargin` extends band 1 above the top of tier 0 (the star). MFW-174 `passing`: the band under a camera
+ * that is far from the visitor's band; the same number of tiers is drawn there instead, and nothing is mounted or requested for them.
+ */
 export function growingTreeLayout(
   tree: GrowingTreeConfig,
   view: GrowingTreeView,
   radius: number,
   topMargin: number,
   overview: TreeOverviewWindow | null = null,
+  passing: number | null = null,
 ): GrowingTreeLayout {
   const { bandCount: n, band } = view;
   const c = tree.crownTiers.length;
   const mountedBands = linearStreamedZoneIds(band, n, radius);
   const shown = overview === null ? mountedBands : overviewBands(overview.band, n, overview.radius);
-  const drawnBands = overview?.open ? Object.freeze(mountedBands.filter((b) => shown.includes(b))) : mountedBands;
+  const drawnBands = overview?.open
+    ? Object.freeze(mountedBands.filter((b) => shown.includes(b)))
+    : overview === null && passing !== null
+      ? linearStreamedZoneIds(passing, n, radius)
+      : mountedBands;
   const plainBands = overview === null ? NO_BANDS : plainBandsOf(shown, mountedBands, drawnBands.length, overview);
   const isDrawn = (b: number) => drawnBands.includes(b) || plainBands.includes(b);
   const crownMounted = isDrawn(ZONE_ID_MIN);

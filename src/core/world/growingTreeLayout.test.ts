@@ -118,6 +118,27 @@ describe("growingTreeLayout (MFW-100)", () => {
     }
   });
 
+  it("GL10 (MFW-174) a camera far from the visitor's band: the tiers there are drawn, as many as in the window of that band", () => {
+    for (const n of [4, 5, 12, 40]) {
+      for (let at = 1; at <= n; at++) {
+        for (const b of [1, Math.ceil(n / 2), n]) {
+          const passing = growingTreeLayout(TREE, { bandCount: n, band: b }, R, CHRISTMAS_STAR_HEIGHT, null, at);
+          const there = layoutOf(n, at);
+          // Same tiers, same draw calls, same triangles: the budgets of the ordinary view hold (EB1).
+          for (const k of ["drawnBands", "plainBands", "skirtTierBaseYs", "plainTierBaseYs", "crownMounted", "baseMounted"] as const) {
+            expect(passing[k], `${n} ${b} ${at} ${k}`).toEqual(there[k]);
+          }
+          // The visitor's own band, its streamed window and its focus stay.
+          expect([passing.band, passing.mountedBands, passing.focusY]).toEqual([b, layoutOf(n, b).mountedBands, layoutOf(n, b).focusY]);
+        }
+      }
+    }
+    // An open overview draws its own bands.
+    const overview = { band: 20, radius: 6, open: true };
+    const view = { bandCount: 40, band: 40 };
+    expect(growingTreeLayout(TREE, view, R, 0, overview, 5)).toEqual(growingTreeLayout(TREE, view, R, 0, overview));
+  });
+
   it("GL9 the whole one-band tree (star top to ground contact) fits the default framing", () => {
     const elev = (CHRISTMAS_CAMERA_ELEVATION_DEG * Math.PI) / 180;
     const up = [0, Math.cos(elev), -Math.sin(elev)] as const;

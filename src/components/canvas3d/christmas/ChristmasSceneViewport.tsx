@@ -145,7 +145,8 @@ export function ChristmasSceneViewport({
   }, [cancelGift]);
   const cam = useTreeCamera({ sectionRef, mode, bandCount, band, currentZoneId, sceneShown, hangBand: hang?.band ?? null, onUserMove });
   // MFW-173: an overview adds the bands around its middle as plain tiers; the streamed window stays the visitor's.
-  const { overviewBand, overviewOpen } = cam;
+  // MFW-174: while the rail or a long flight passes bands, the tiers under the camera are drawn, without their ornaments.
+  const { overviewBand, overviewOpen, passingBand } = cam;
   const layout = useMemo(
     () =>
       growingTreeLayout(
@@ -154,13 +155,14 @@ export function ChristmasSceneViewport({
         ZONE_STREAM_LOAD_RADIUS,
         CHRISTMAS_STAR_HEIGHT,
         overviewBand === null ? null : { band: overviewBand, radius: CHRISTMAS_OVERVIEW_BAND_RADIUS, open: overviewOpen },
+        passingBand,
       ),
-    [bandCount, band, overviewBand, overviewOpen],
+    [bandCount, band, overviewBand, overviewOpen, passingBand],
   );
   const focusY = layout.focusY; // the CUSTOMIZE hero sits on the camera axis above this focus (MFW-106)
   const ownPointsTickRef = useRef<OwnPointsFrameTick | null>(null);
   const plainSkirtRef = useRef<InstancedMesh | null>(null);
-  const { getOverviewShare, getCamera } = cam;
+  const { getOverviewShare, getCamera, trackTravel } = cam;
 
   // MFW-111: Find My flies to the ornament (band + yaw, the shorter way) and marks it; the mark's cue rides TreeCameraRig's frame.
   const findMy = useChristmasFindMy({ mode, sceneShown, flyToTreeSlot: cam.flyToTreeSlot, leadStarTo });
@@ -180,6 +182,7 @@ export function ChristmasSceneViewport({
   // All ticks run every frame (no short-circuit); any of them asks for another frame.
   const onRigFrame = useCallback(
     (nowMs: number, flying: boolean) => {
+      trackTravel(); // MFW-174: first, it may change what this frame draws
       const g = guidingStarTickRef.current?.(nowMs, flying) ?? false; // MFW-170
       // The mark waits for the star: its bounce starts when the star lands.
       const a = ornamentTickRef.current?.(nowMs, flying || (guidingStarRef.current?.isLeading() ?? false)) ?? false;
@@ -195,7 +198,7 @@ export function ChristmasSceneViewport({
       ownPointsTickRef.current?.(getCamera()?.zoom ?? 1, share);
       return a || b || c || s || l || g;
     },
-    [villageTickRef, getOverviewShare, getCamera],
+    [villageTickRef, getOverviewShare, getCamera, trackTravel],
   );
   const ornamentMark = useMemo<ChristmasOrnamentMarkProps>(
     () => ({ markedId: findMy.markedId, requestId: findMy.requestId, tickRef: ornamentTickRef }),
@@ -334,6 +337,7 @@ export function ChristmasSceneViewport({
       data-tree-current-band={layout.band}
       data-tree-mounted-bands={layout.mountedBands.join(",")}
       data-tree-plain-bands={layout.plainBands.length > 0 ? layout.plainBands.join(",") : undefined}
+      data-tree-passing-band={passingBand ?? undefined}
       data-quality-tier={qualityTier}
       data-light-preset={lightPreset}
       data-reduced-motion={reducedMotion ? "true" : "false"}

@@ -371,11 +371,15 @@ function cutTreeRigToValues(rig: TreeRigState, yawRad: number, depth: number): v
   rig.lastDragTime = Number.NaN;
 }
 
+/** MFW-174: puts the camera at a depth at once: a running flight or coast ends, the yaw stays. */
+export function placeTreeRigAtDepth(rig: TreeRigState, depth: number): void {
+  if (rig.phase === "FLIGHT") rig.stopFlightRequested = true;
+  cutTreeRigToValues(rig, rig.yawRad, depth);
+}
+
 /** Outside the bounds (e.g. after the band count changed), cuts to the clamped depth; inside, a no-op. */
 export function clampTreeRigDepth(rig: TreeRigState, bounds: TreeRigBounds): void {
-  if (!outsideDepth(rig, bounds)) return;
-  if (rig.phase === "FLIGHT") rig.stopFlightRequested = true;
-  cutTreeRigToValues(rig, rig.yawRad, Math.min(bounds.maxDepth, Math.max(bounds.minDepth, rig.depth)));
+  if (outsideDepth(rig, bounds)) placeTreeRigAtDepth(rig, Math.min(bounds.maxDepth, Math.max(bounds.minDepth, rig.depth)));
 }
 
 const baseYaw = (rig: TreeRigState) => (rig.phase === "FLIGHT" ? rig.targetYawRad : rig.yawRad);
