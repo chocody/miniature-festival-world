@@ -2,7 +2,7 @@
 
 import { useFrame } from "@react-three/fiber";
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { OrthographicCamera, type Group, type InstancedMesh } from "three";
+import { OrthographicCamera, type Camera, type Group, type InstancedMesh } from "three";
 import { NEW_YEAR_FIND_MY_VIEW, NEW_YEAR_SKY_FLIGHT, NEW_YEAR_SKY_RIG, NEW_YEAR_SKY_RISE } from "@/config/events/newYear.camera.config";
 import {
   skyZoomFactor,
@@ -46,6 +46,8 @@ export interface SkyCameraRigProps {
    * CUSTOMIZE); true = an effect still runs (the frame requests another).
    */
   readonly onFrame?: () => boolean;
+  /** MFW-179: called right after the camera has been placed (stable); `topY` is the top of the sky. */
+  readonly onCamera?: (camera: Camera, topY: number) => void;
   /** MFW-143: the sky rise (stable; stepped by this frame loop). Without it the sky never rises. */
   readonly getRise?: () => TreeRiseState;
   /** MFW-143: the zone-anchored group whose Y is the rise offset. */
@@ -79,6 +81,7 @@ export function SkyCameraRig({
   onZoneChange,
   reducedMotion,
   onFrame,
+  onCamera,
   getRise,
   riseGroupRef,
 }: SkyCameraRigProps): null {
@@ -115,7 +118,8 @@ export function SkyCameraRig({
     else if (rig.phase === "COAST") moving = stepTreeRig(rig, dtMs, bounds, CFG);
     const panFlight = getPanFlight?.();
     if (panFlight !== undefined && stepSkyPanFlight(rig, panFlight, dtMs, reducedMotion, NEW_YEAR_SKY_FLIGHT)) moving = true;
-    let topY = rise === undefined ? treeTopY(M, zoneCount) : treeRiseCameraTopY(M, zoneCount, rise);
+    const skyTopY = rise === undefined ? treeTopY(M, zoneCount) : treeRiseCameraTopY(M, zoneCount, rise);
+    let topY = skyTopY;
     const skyZoom = getSkyZoom?.();
     if (skyZoom !== undefined && getFramedZoom !== undefined && state.camera instanceof OrthographicCamera) {
       if (stepSkyZoom(skyZoom, rig, panFlight?.active ?? false, bounds, dtMs, reducedMotion, NEW_YEAR_SKY_FLIGHT)) moving = true;
@@ -129,6 +133,7 @@ export function SkyCameraRig({
       topY += ((skyZoomWeight(skyZoom) * NEW_YEAR_FIND_MY_VIEW.drop * state.size.height) / zoom) * SKY_Y_PER_VIEW_Y;
     }
     applyTreeRigPose(rig, CFG, topY, state.camera);
+    onCamera?.(state.camera, skyTopY);
 
     if (reportZones && rig.phase !== "FLIGHT") {
       const s = treeBandWithHysteresis(M, zoneCount, rig.depth, zone, CFG.bandSwitchHysteresis);

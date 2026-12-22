@@ -62,11 +62,28 @@ export function applyNewYearCameraPose(camera: OrthographicCamera, pose: NewYear
 }
 
 /** Camera Y of the SHELL pose: the visitor stands at the plaza, under the newest sky zone. */
-const SHELL_CAMERA_Y = NEW_YEAR_SHELL_POSE.target[1] + NEW_YEAR_SHELL_POSE.distance * Math.sin(NEW_YEAR_SHELL_POSE.elevationDeg * DEG);
+export const NEW_YEAR_PLAZA_CAMERA_Y = NEW_YEAR_SHELL_POSE.target[1] + NEW_YEAR_SHELL_POSE.distance * Math.sin(NEW_YEAR_SHELL_POSE.elevationDeg * DEG);
 
 /** MFW-148: how far above the plaza view the camera looks (world units, never below 0); 0 in the HERO pose, which shows the plaza. */
 export function newYearSkyLift(camera: OrthographicCamera | null, pose: NewYearCameraPose): number {
-  return camera === null || pose.id === "HERO" ? 0 : Math.max(0, camera.position.y - SHELL_CAMERA_Y);
+  return camera === null || pose.id === "HERO" ? 0 : Math.max(0, camera.position.y - NEW_YEAR_PLAZA_CAMERA_Y);
+}
+
+const VIEW_Y_PER_WORLD_Y = Math.cos(NEW_YEAR_SKY_CAMERA_ELEVATION_DEG * DEG);
+/** 1/64 px, the browser's own layout unit: a smaller move is none. */
+const SHIFT_STEPS_PER_PX = 64;
+const px = (v: number) => Math.round(v * SHIFT_STEPS_PER_PX) / SHIFT_STEPS_PER_PX;
+
+/**
+ * MFW-179: the CSS transform (origin: the middle of the stage) that keeps a screen-sized layer fixed to the sky: it shows what it showed
+ * when the camera stood at (homeX, homeY) with `framedZoom` CSS px per world unit. "" = in its place.
+ */
+export function newYearCountdownShift(camera: OrthographicCamera, homeX: number, homeY: number, framedZoom: number): string {
+  const x = px((homeX - camera.position.x) * camera.zoom);
+  const y = px((camera.position.y - homeY) * VIEW_Y_PER_WORLD_Y * camera.zoom);
+  const scale = camera.zoom / framedZoom;
+  if (x === 0 && y === 0 && scale === 1) return "";
+  return `translate3d(${x}px, ${y}px, 0)${scale === 1 ? "" : ` scale(${scale})`}`;
 }
 
 /** MFW-137: the band metrics of the sky rig (zone n = band n; the newest zone's focus is the plaza focus). Frozen. */

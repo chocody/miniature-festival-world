@@ -14,7 +14,7 @@ import { isRitualBumped, type SkySlot, type TreeSlot } from "@/core/ritual";
 import { getReleaseCreation } from "@/services/api/releaseCreation";
 import { getZonePagination } from "@/services/api/zonePagination";
 import { installMyCreationsRecorder } from "@/services/auth/myCreationsVault";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CHRISTMAS_TREE_OVERVIEW_COPY } from "@/config/events/christmas.copy";
 import { ChristmasOrnamentInspectOverlay, useChristmasOrnamentInspect } from "./ChristmasOrnamentInspect";
 import { CustomizerPanel } from "./CustomizerPanel";
@@ -97,6 +97,11 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
   // MFW-172, MFW-148: the one countdown phase and midnight the scene follows (the HUD's server clock, or its replay: MFW-177); null = no countdown.
   const [countdownShow, setCountdownShow] = useState<CountdownShow | null>(null);
   const onCountdownPhase = useCallback((phase: CountdownPhase, midnightAtMs: number) => setCountdownShow({ phase, midnightAtMs }), []);
+  /** MFW-179: the countdown's layer, which the New Year scene moves with the sky. */
+  const countdownLayerRef = useRef<HTMLDivElement | null>(null);
+  const countdownPhase = countdownShow?.phase ?? null;
+  const getCountdownLayer = useCallback(() => countdownLayerRef.current, []);
+  const countdownSky = useMemo(() => ({ getLayer: getCountdownLayer, phase: countdownPhase }), [getCountdownLayer, countdownPhase]);
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
   const show3D = profiled && webglAvailable;
   // MFW-71: the stage shows a notice; MFW-154: the flow overlays (start button, customizer, wish, ritual) still work over it.
@@ -123,7 +128,7 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
   const shootingStar = useShootingStarWish({
     enabled: world.scene === "SKY" && show3D && interactionMode === "WORLD_EXPLORE",
     inspect: ornamentInspect,
-    countdownPhase: countdownShow?.phase ?? null,
+    countdownPhase,
     pickerOpen,
   });
 
@@ -211,13 +216,14 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
           <ZoneNavigator />
         </OverlaySlot>
       )}
-      {/* MFW-147: the New Year countdown floats in the sky in every step; the wish dialog paints over it. */}
+      {/* MFW-147: the New Year countdown is in the sky in every step (MFW-179: it moves with it); the wish dialog paints over it. */}
       {world.scene === "SKY" && countdownTargetAtMs !== undefined && countdownCopy !== null && (
         <NewYearCountdown
           copy={countdownCopy}
           targetAtMs={countdownTargetAtMs}
           timings={newYearCountdownConfig}
           onPhase={onCountdownPhase}
+          skyRef={countdownLayerRef}
           replay={{ eventClosesAtMs: NEW_YEAR_CLOSES_AT_MS, exploring: flowState === "SHARED_WORLD_EXPLORE" }}
         />
       )}
@@ -301,8 +307,9 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
                   mode={interactionMode}
                   viewControlRef={viewControlRef}
                   heroDesign={starDesign}
-                  signLit={isCountdownCelebration(countdownShow?.phase ?? null)}
+                  signLit={isCountdownCelebration(countdownPhase)}
                   fireworkShowAtMs={fireworkShowStart(countdownShow)}
+                  countdownSky={countdownSky}
                   starInspect={starInspect}
                   shootingStar={shootingStar.star}
                   wishFlight={shootingStar.flight}

@@ -164,6 +164,18 @@ describe("SkyCameraRig (MFW-137)", () => {
     expect(rig.depth).toBe(depth);
   });
 
+  it("SCR-CAM onCamera runs after the camera is placed, and not while the HERO pose owns it (MFW-179)", () => {
+    const seen: number[] = [];
+    const onCamera = vi.fn((c: { position: { y: number } }) => void seen.push(c.position.y));
+    const r = render(<SkyCameraRig {...props({ onCamera })} />);
+    tick();
+    expect(seen).toEqual([camera.position.y]);
+    expect(seen[0]).not.toBe(0);
+    r.rerender(<SkyCameraRig {...props({ onCamera, active: false })} />);
+    tick();
+    expect(onCamera).toHaveBeenCalledTimes(1);
+  });
+
   it("SCR-FX onFrame runs once per frame whether the rig is active or not; a true return invalidates (MFW-149)", () => {
     for (const active of [false, true]) {
       const onFrame = vi.fn(() => false);

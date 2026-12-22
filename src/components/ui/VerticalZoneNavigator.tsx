@@ -11,6 +11,9 @@ import { useEventCopy } from "./EventCopyContext";
 import { TreeRail } from "./TreeRail";
 import { UI_CLASSES, UI_GLYPHS } from "./uiClasses";
 
+/** MFW-179: its own layer while disabled: over the moving countdown Chrome otherwise paints the half-transparent button with square corners. */
+const STEP_BUTTON_CLASS = `${UI_CLASSES.iconButton} disabled:will-change-[opacity]`;
+
 /**
  * MFW-110: the vertical variant of the zone navigator for a linear-topology event (the tree): ▲ toward the star (band 1), ▼ toward the
  * newest band, a gauge between them. `jumpBy` (the registered travel driver) is the only action; the ends disable, they never wrap.
@@ -52,7 +55,7 @@ export function VerticalZoneNavigator({ pagination }: { readonly pagination: Pic
         <button
           type="button"
           aria-label={vertical.up}
-          className={UI_CLASSES.iconButton}
+          className={STEP_BUTTON_CLASS}
           disabled={!canGoUp || locked}
           onClick={() => pagination.jumpBy(-1)}
         >
@@ -74,7 +77,7 @@ export function VerticalZoneNavigator({ pagination }: { readonly pagination: Pic
         <button
           type="button"
           aria-label={vertical.down}
-          className={UI_CLASSES.iconButton}
+          className={STEP_BUTTON_CLASS}
           disabled={!canGoDown || locked}
           onClick={() => pagination.jumpBy(1)}
         >
