@@ -6,7 +6,8 @@ import type { ConstellationSkyConfig } from "@/core/world/constellationSky";
  * of 1/8 and slot u, v are multiples of 1/4096 (dyadic), so every derived Y and the row shift are exact
  * (newYear.sky.config.test.ts SC2).
  * Retuning must keep `constellationSky.projection.test.ts` green. Any change to the slot table or the denominator changes the
- * fingerprint and needs a new `SKY_SLOT_TABLE_VERSION`. Frozen on 27 Dec (plan risk 11).
+ * fingerprint and needs a new `SKY_SLOT_TABLE_VERSION`. FROZEN for the launch (MFW-152): from 28 Dec 2026 real stars are stored on these
+ * slots, so v2 stays as it is while New Year is open.
  */
 
 /** Slot table version (part of the fingerprint). v2 = the MFW-178 scatter; v1 (MFW-129) was 8 × 8 staggered rows. DRAFT (lead): the owner reviews it from the 17.13 screenshots (open questions 84 / 85). */

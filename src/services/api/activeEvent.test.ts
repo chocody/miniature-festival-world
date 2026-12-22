@@ -126,9 +126,11 @@ describe("server active event resolver", () => {
     const loyEnd = Date.parse("2026-11-25T00:00:00+07:00");
     const mid = loyEnd + (XMAS_START - loyEnd) / 2;
     expect(resolveServerActiveEvent(mid, { env: {}, constantOverride: null })).toMatchObject({ eventId: "christmas" });
-    // Production never opens a "non_production" event (New Year) through the nearby rule; a preview does.
+    // Production never opens New Year early through the nearby rule (MFW-152); a preview does.
     const dec31 = Date.parse("2026-12-31T12:00:00+07:00");
-    expect(resolveServerActiveEvent(dec31, { env: { VERCEL_ENV: "production" }, constantOverride: null })).toEqual({
+    const eve = Date.parse("2026-12-27T23:59:59+07:00");
+    expect(resolveServerActiveEvent(eve, { env: { VERCEL_ENV: "preview" }, constantOverride: null })).toMatchObject({ eventId: "new_year" });
+    expect(resolveServerActiveEvent(eve, { env: { VERCEL_ENV: "production" }, constantOverride: null })).toEqual({
       kind: "active",
       eventId: "christmas",
       source: "nearby",
