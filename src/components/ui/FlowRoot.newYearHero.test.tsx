@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { newYearCountdownConfig } from "@/config/events/newYear.config";
+import { newYearConfig, newYearCountdownConfig } from "@/config/events/newYear.config";
 import { NEW_YEAR_COPY } from "@/config/events/newYear.copy";
 import { WORLD_VIEW_ROTATE_BUTTON_COPY } from "@/config/interaction.config";
 import { useBuilderStore } from "@/store/useBuilderStore";
@@ -186,5 +186,30 @@ describe("FlowRoot New Year countdown (MFW-147)", () => {
     expect(await showAt(Date.now() + finalMinuteMs / 2)).toBe("null");
     expect(await showAt(Date.now() - (showMs + greetingEndMs) / 2)).toBe("null");
     expect(await showAt(undefined)).toBe("null");
+  });
+
+  it("FCD4 (MFW-177) the replay button is there while exploring after the greeting, until the event closes, not while customizing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(TARGET + newYearCountdownConfig.greetingEndMs + 1_000);
+      const view = render(<FlowRoot eventId="new_year" countdownTargetAtMs={TARGET} />);
+      const scene = () => screen.getByTestId("new-year-scene-viewport");
+      await screen.findByTestId("new-year-scene-viewport");
+      fireEvent.click(screen.getByTestId("show-replay"));
+      expect(screen.getByTestId("new-year-countdown")).toHaveAttribute("data-countdown-phase", "final_minute");
+      fireEvent.click(screen.getByRole("button", { name: NEW_YEAR_COPY.create.start }));
+      expect(await screen.findByTestId("customizer-panel")).toBeInTheDocument();
+      expect(screen.queryByTestId("show-replay")).toBeNull();
+      expect(screen.getByTestId("new-year-countdown")).toHaveAttribute("data-countdown-phase", "after");
+      expect(scene()).toHaveAttribute("data-sign-lit", "false");
+      expect(scene()).toHaveAttribute("data-show-at", "null");
+      view.unmount();
+      vi.setSystemTime(Date.parse(newYearConfig.dateWindows[0].endsAt));
+      render(<FlowRoot eventId="new_year" countdownTargetAtMs={TARGET} />);
+      await screen.findByTestId("new-year-scene-viewport");
+      expect(screen.queryByTestId("show-replay")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

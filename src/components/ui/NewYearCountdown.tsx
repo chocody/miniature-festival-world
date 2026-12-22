@@ -10,6 +10,7 @@ import {
   COUNTDOWN_VEIL,
 } from "@/config/countdownHud.config";
 import type { EventCountdownCopy } from "@/config/events/eventCopy.config";
+import { newYearShowReplayConfig } from "@/config/events/newYear.config";
 import { NEW_YEAR_HERO } from "@/config/events/newYear.hero.config";
 import { NEW_YEAR_NIGHT_SKY } from "@/config/events/newYear.night.config";
 import { NEW_YEAR_HERO_ANCHOR, NEW_YEAR_SHELL_VIEW, NEW_YEAR_SKY_BACKDROP } from "@/config/events/newYear.scene.config";
@@ -17,12 +18,15 @@ import { NEW_YEAR_SKY_CAMERA_ELEVATION_DEG, SKY_PLANE_Z } from "@/config/events/
 import { countdownState, type CountdownPhase, type CountdownTimings } from "@/core/events/countdown";
 import { countdownClock, DIGIT_ADVANCE, DIGIT_BOX_HEIGHT, DIGIT_SHAPES, digitRowRatio, splitDigits } from "@/core/events/countdownDigits";
 import { countdownAnnouncement, countdownHudView } from "@/core/events/countdownFormat";
+import { isShowReplayAllowed, showReplayTimings } from "@/core/events/showReplay";
 import { nightSkyVeil, nightSkyViewCss } from "@/core/world/nightSky";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useWorldStore } from "@/store/useWorldStore";
+import { ShowReplayButton } from "./ShowReplayButton";
 import { StarDigit, StarGlowDefs } from "./StarDigit";
 import { useCountdownNow } from "./useCountdownNow";
 import { useServerClock } from "./useServerClock";
+import { useShowReplay } from "./useShowReplay";
 
 /**
  * Where the countdown floats (MFW-147, MFW-165, MFW-171): the sky's centrepiece, a size container its digits fit into. It never
@@ -42,11 +46,13 @@ export const NEW_YEAR_COUNTDOWN_CLASS = [
   "[--cd-scale:1] [[data-flow-state^=CUSTOMIZE]_&]:[--cd-scale:var(--cd-compact)] [[data-flow-state^=RITUAL]_&]:[--cd-scale:var(--cd-compact)]",
   "[--cd-compact:var(--cd-compact-stacked)] lg:[--cd-compact:var(--cd-compact-row)]",
   "[--cd-compact-top:max(6dvh,calc(max(var(--spacing-gutter),env(safe-area-inset-top))+0.75rem))] lg:[--cd-compact-top:max(10dvh,4.25rem)]",
-  "[[data-flow-state^=CUSTOMIZE]_&]:[--cd-top:var(--cd-compact-top)] [[data-flow-state^=RITUAL]_&]:[--cd-top:var(--cd-compact-top)] [@media(max-height:30rem)]:[--cd-top:var(--cd-compact-top)]",
+  "[[data-flow-state^=CUSTOMIZE]_&]:[--cd-top:var(--cd-compact-top)] [[data-flow-state^=RITUAL]_&]:[--cd-top:var(--cd-compact-top)] [@media(max-height:30rem)]:[--cd-top:calc(var(--cd-compact-top)+var(--cd-replay-room,0rem))]",
 ].join(" ");
 
 /** The wish dialog replaces the sky and covers this place, so nothing may stick out around its card. */
 const PART_CLASS = "relative [[data-flow-state^=WRITE]_&]:hidden";
+/** On low screens the replay's greeting starts lower (its button is above), so it is smaller and stays clear of the 2027 sign. */
+const REPLAY_BANNER_CLASS = "[@media(max-height:30rem)]:[[data-countdown-replay=playing]_&]:text-[2.5rem] [@media(max-height:30rem)]:[[data-countdown-replay=playing]_&]:leading-[3rem]";
 /** The greeting is wider than the digits: while customizing and sending it stays below the festival button. */
 const BANNER_TOP_CLASS = "max-lg:[[data-flow-state^=CUSTOMIZE]_&]:mt-12 max-lg:[[data-flow-state^=RITUAL]_&]:mt-12";
 /** A soft veil in the night sky's own colours (COUNTDOWN_VEIL): it fades the wish stars behind the digits, not the sky. */
@@ -109,6 +115,8 @@ const heightVars = {
   "--cd-final": COUNTDOWN_DIGIT_HEIGHTS.final,
   "--cd-final-wide": COUNTDOWN_DIGIT_HEIGHTS.finalWide,
 };
+/** On low (landscape) screens the digits make room for the replay button above them. */
+const REPLAY_HEIGHT_VARS = { ...heightVars, "--cd-replay-room": "3rem" };
 const DIGIT_GAP = `calc(var(--cd-h) * ${(DIGIT_ADVANCE - 1) / DIGIT_BOX_HEIGHT})`;
 const HOURS_HEIGHT_CLASS =
   "[--cd-h:min(calc(var(--cd-hours)*var(--cd-scale)),calc(100cqw/var(--cd-fit)))] lg:[--cd-h:min(calc(var(--cd-row)*var(--cd-scale)),calc(100cqw/var(--cd-fit-row)))]";
@@ -198,6 +206,8 @@ export interface NewYearCountdownProps {
    * the device-clock time of midnight, which also changes when the server clock is read again.
    */
   readonly onPhase?: (phase: CountdownPhase, midnightAtMs: number) => void;
+  /** MFW-177: the button that plays the show again, until the event closes and only while exploring the world. Absent = no button. */
+  readonly replay?: { readonly eventClosesAtMs: number; readonly exploring: boolean };
   /** Tests: device clock and fetch for the server-clock sync. */
   readonly now?: () => number;
   readonly fetch?: typeof fetch;
@@ -207,129 +217,143 @@ export interface NewYearCountdownProps {
  * New Year countdown HUD (MFW-147, backlog 17.22; constellation digits MFW-171, 17.34): hours, minutes and seconds before the last
  * minute, one large gold number in it, the greeting banner after midnight, nothing after the greeting. The visible digits are
  * aria-hidden; screen readers get a polite region that changes at most once a minute. Reduced motion: no glide, twinkle or burst.
+ * MFW-177: a replay shows the same HUD, and reports to the same scene, from its own local clock; the real countdown runs on beside it.
  */
-export function NewYearCountdown({ copy, targetAtMs, timings, onPhase, now, fetch }: NewYearCountdownProps) {
+export function NewYearCountdown({ copy, targetAtMs, timings, onPhase, replay, now, fetch }: NewYearCountdownProps) {
   const clock = useServerClock({ fetch, now });
   const reducedMotion = useDeviceStore((s) => s.reducedMotion);
   const qualityTier = useDeviceStore((s) => s.qualityTier);
   const serverNowMs = useCountdownNow(clock.offsetMs, true, { now });
-  const state = countdownState(serverNowMs, targetAtMs, timings);
+  const realState = countdownState(serverNowMs, targetAtMs, timings);
+  const replayTimings = showReplayTimings(timings, newYearShowReplayConfig);
+  const replayAllowed =
+    replay !== undefined && isShowReplayAllowed(realState.phase, serverNowMs, replay.eventClosesAtMs, replay.exploring);
+  const show = useShowReplay({ targetAtMs, timings: replayTimings, allowed: replayAllowed, now });
+  const playing = show.nowMs !== null;
+  // From here on the HUD and the scene follow one clock: the replay's while it plays, else the server's.
+  const shownNowMs = show.nowMs ?? serverNowMs;
+  const state = playing ? countdownState(shownNowMs, targetAtMs, replayTimings) : realState;
   const { phase } = state;
-  const midnightAtMs = targetAtMs - clock.offsetMs;
+  const midnightAtMs = targetAtMs - (show.offsetMs ?? clock.offsetMs);
   useEffect(() => onPhase?.(phase, midnightAtMs), [onPhase, phase, midnightAtMs]);
   const view = countdownHudView(phase);
-  const announcement = countdownAnnouncement(copy, state, timings.finalMinuteMs);
+  const announcement = countdownAnnouncement(copy, state, (playing ? replayTimings : timings).finalMinuteMs);
   const { hours, minutes, seconds } = countdownClock(state.parts);
   const hoursLength = splitDigits(hours).length;
   const glide = !reducedMotion;
   const twinkle: Twinkle = (i) => (reducedMotion || qualityTier === "LOW" ? null : i * COUNTDOWN_HUD.twinkleStaggerMs);
   const left = state.parts.totalSeconds;
-  const burst = view === "banner" && !reducedMotion && serverNowMs - targetAtMs < COUNTDOWN_HUD.burstMs;
+  const burst = view === "banner" && !reducedMotion && shownNowMs - targetAtMs < COUNTDOWN_HUD.burstMs;
 
   return (
-    <div
-      data-testid="new-year-countdown"
-      data-countdown-phase={state.phase}
-      data-countdown-view={view ?? "none"}
-      data-countdown-seconds={left}
-      data-countdown-synced={clock.synced ? "true" : "false"}
-      className={NEW_YEAR_COUNTDOWN_CLASS}
-      style={heightVars as CSSProperties}
-    >
-      <p role="status" aria-live="polite" className="sr-only">
-        {announcement ?? ""}
-      </p>
-      {(view === "chip" || view === "numerals") && <StarGlowDefs />}
-      {view === "chip" && (
-        <div
-          aria-hidden="true"
-          data-countdown-part="chip"
-          data-countdown-hours={hours}
-          className={`${PART_CLASS} grid grid-cols-[auto_auto_auto] justify-center justify-items-center gap-y-3 lg:flex lg:items-start`}
-          style={
-            {
-              "--cd-fit": digitRowRatio([hoursLength], 0),
-              "--cd-fit-minor": digitRowRatio([2, 2], COUNTDOWN_GROUP_GAP),
-              "--cd-fit-row": digitRowRatio([hoursLength, 2, 2], COUNTDOWN_GROUP_GAP),
-            } as CSSProperties
-          }
-        >
-          <SkyVeil />
-          <DigitGroup
-            name="hours"
-            value={hours}
-            unit={copy.hoursUnit}
-            className={`col-span-3 ${HOURS_HEIGHT_CLASS}`}
-            glide={glide}
-            twinkle={twinkle}
-          />
-          <StarColon className="hidden lg:flex" />
-          <DigitGroup
-            name="minutes"
-            value={minutes}
-            unit={copy.minutesUnit}
-            className={MINOR_HEIGHT_CLASS}
-            glide={glide}
-            twinkle={(i) => twinkle(i + 3)}
-          />
-          <StarColon className="flex" />
-          <DigitGroup
-            name="seconds"
-            value={seconds}
-            unit={copy.secondsUnit}
-            className={MINOR_HEIGHT_CLASS}
-            glide={glide}
-            twinkle={(i) => twinkle(i + 5)}
-          />
-        </div>
-      )}
-      {view === "numerals" && (
-        <div
-          aria-hidden="true"
-          data-countdown-part="numerals"
-          data-countdown-value={left}
-          data-countdown-pulse={reducedMotion ? "off" : "on"}
-          className={`${PART_CLASS} flex flex-col items-center text-sky-gold ${FINAL_HEIGHT_CLASS}`}
-          style={{ "--cd-fit": digitRowRatio([2], 0) } as CSSProperties}
-        >
-          <SkyVeil />
-          <div
-            className="flex"
-            style={{
-              gap: DIGIT_GAP,
-              // Below ten the tens fade out in place and the ones move to the middle.
-              transform: left < 10 ? `translateX(calc(var(--cd-h) * ${-DIGIT_ADVANCE / DIGIT_BOX_HEIGHT / 2}))` : undefined,
-              transition: reducedMotion ? undefined : `transform ${COUNTDOWN_HUD.glideMs}ms ease-out`,
-            }}
-          >
-            <span
-              data-countdown-tens={left < 10 ? "off" : "on"}
-              style={{ opacity: left < 10 ? 0 : 1, transition: reducedMotion ? undefined : `opacity ${COUNTDOWN_HUD.glideMs}ms ease-out` }}
-            >
-              <StarDigit digit={Math.floor(left / 10)} look={COUNTDOWN_DIGIT_LOOKS.final} glide={glide} twinkleDelayMs={twinkle(0)} />
-            </span>
-            <StarDigit digit={left % 10} look={COUNTDOWN_DIGIT_LOOKS.final} glide={glide} twinkleDelayMs={twinkle(1)} />
-          </div>
-          <span className="mt-3 text-title font-medium text-sky-glow">{copy.thaiTimeNote}</span>
-        </div>
-      )}
-      {burst && <MidnightBurst />}
-      {view === "banner" && (
-        <p
-          aria-hidden="true"
-          data-countdown-part="banner"
-          className={`${PART_CLASS} ${BANNER_TOP_CLASS} text-[2.5rem] leading-[3rem] font-bold text-balance text-sky-gold md:text-[4rem] md:leading-[4.5rem]`}
-        >
-          <SkyVeil />
-          {/* Thai has no spaces inside a word: keep each part whole, so a narrow column breaks before the year. */}
-          {copy.greeting.split(" ").map((word, i) => (
-            <Fragment key={i}>
-              {i > 0 && " "}
-              <span className="inline-block">{word}</span>
-            </Fragment>
-          ))}
+    <>
+      <div
+        data-testid="new-year-countdown"
+        data-countdown-phase={state.phase}
+        data-countdown-view={view ?? "none"}
+        data-countdown-seconds={left}
+        data-countdown-synced={clock.synced ? "true" : "false"}
+        data-countdown-replay={playing ? "playing" : undefined}
+        className={NEW_YEAR_COUNTDOWN_CLASS}
+        style={(replayAllowed ? REPLAY_HEIGHT_VARS : heightVars) as CSSProperties}
+      >
+        <p role="status" aria-live="polite" className="sr-only">
+          {announcement ?? ""}
         </p>
-      )}
-    </div>
+        {(view === "chip" || view === "numerals") && <StarGlowDefs />}
+        {view === "chip" && (
+          <div
+            aria-hidden="true"
+            data-countdown-part="chip"
+            data-countdown-hours={hours}
+            className={`${PART_CLASS} grid grid-cols-[auto_auto_auto] justify-center justify-items-center gap-y-3 lg:flex lg:items-start`}
+            style={
+              {
+                "--cd-fit": digitRowRatio([hoursLength], 0),
+                "--cd-fit-minor": digitRowRatio([2, 2], COUNTDOWN_GROUP_GAP),
+                "--cd-fit-row": digitRowRatio([hoursLength, 2, 2], COUNTDOWN_GROUP_GAP),
+              } as CSSProperties
+            }
+          >
+            <SkyVeil />
+            <DigitGroup
+              name="hours"
+              value={hours}
+              unit={copy.hoursUnit}
+              className={`col-span-3 ${HOURS_HEIGHT_CLASS}`}
+              glide={glide}
+              twinkle={twinkle}
+            />
+            <StarColon className="hidden lg:flex" />
+            <DigitGroup
+              name="minutes"
+              value={minutes}
+              unit={copy.minutesUnit}
+              className={MINOR_HEIGHT_CLASS}
+              glide={glide}
+              twinkle={(i) => twinkle(i + 3)}
+            />
+            <StarColon className="flex" />
+            <DigitGroup
+              name="seconds"
+              value={seconds}
+              unit={copy.secondsUnit}
+              className={MINOR_HEIGHT_CLASS}
+              glide={glide}
+              twinkle={(i) => twinkle(i + 5)}
+            />
+          </div>
+        )}
+        {view === "numerals" && (
+          <div
+            aria-hidden="true"
+            data-countdown-part="numerals"
+            data-countdown-value={left}
+            data-countdown-pulse={reducedMotion ? "off" : "on"}
+            className={`${PART_CLASS} flex flex-col items-center text-sky-gold ${FINAL_HEIGHT_CLASS}`}
+            style={{ "--cd-fit": digitRowRatio([2], 0) } as CSSProperties}
+          >
+            <SkyVeil />
+            <div
+              className="flex"
+              style={{
+                gap: DIGIT_GAP,
+                // Below ten the tens fade out in place and the ones move to the middle.
+                transform: left < 10 ? `translateX(calc(var(--cd-h) * ${-DIGIT_ADVANCE / DIGIT_BOX_HEIGHT / 2}))` : undefined,
+                transition: reducedMotion ? undefined : `transform ${COUNTDOWN_HUD.glideMs}ms ease-out`,
+              }}
+            >
+              <span
+                data-countdown-tens={left < 10 ? "off" : "on"}
+                style={{ opacity: left < 10 ? 0 : 1, transition: reducedMotion ? undefined : `opacity ${COUNTDOWN_HUD.glideMs}ms ease-out` }}
+              >
+                <StarDigit digit={Math.floor(left / 10)} look={COUNTDOWN_DIGIT_LOOKS.final} glide={glide} twinkleDelayMs={twinkle(0)} />
+              </span>
+              <StarDigit digit={left % 10} look={COUNTDOWN_DIGIT_LOOKS.final} glide={glide} twinkleDelayMs={twinkle(1)} />
+            </div>
+            <span className="mt-3 text-title font-medium text-sky-glow">{copy.thaiTimeNote}</span>
+          </div>
+        )}
+        {burst && <MidnightBurst />}
+        {view === "banner" && (
+          <p
+            aria-hidden="true"
+            data-countdown-part="banner"
+            className={`${PART_CLASS} ${BANNER_TOP_CLASS} ${REPLAY_BANNER_CLASS} text-[2.5rem] leading-[3rem] font-bold text-balance text-sky-gold md:text-[4rem] md:leading-[4.5rem]`}
+          >
+            <SkyVeil />
+            {/* Thai has no spaces inside a word: keep each part whole, so a narrow column breaks before the year. */}
+            {copy.greeting.split(" ").map((word, i) => (
+              <Fragment key={i}>
+                {i > 0 && " "}
+                <span className="inline-block">{word}</span>
+              </Fragment>
+            ))}
+          </p>
+        )}
+      </div>
+      {/* After the HUD, not in it: a size container would hold a fixed child. */}
+      {replayAllowed && <ShowReplayButton copy={copy} playing={playing} onToggle={playing ? show.stop : show.start} />}
+    </>
   );
 }

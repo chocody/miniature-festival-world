@@ -1,7 +1,7 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COUNTDOWN_HUD } from "@/config/countdownHud.config";
-import { newYearCountdownConfig } from "@/config/events/newYear.config";
+import { newYearCountdownConfig, newYearShowReplayConfig } from "@/config/events/newYear.config";
 import { NEW_YEAR_COPY } from "@/config/events/newYear.copy";
 import { digitLine, digitStars } from "@/core/events/countdownDigits";
 import { useDeviceStore } from "@/store/useDeviceStore";
@@ -241,5 +241,157 @@ describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
     expect(root).toContain("xl:left-");
     expect(root).toContain("[data-overlay-slot=top]:has(nav:not([hidden]))~&");
     expect(part("chip").className).toContain("[[data-flow-state^=WRITE]_&]:hidden");
+  });
+});
+
+describe("the midnight show again (MFW-177, backlog 17.37)", () => {
+  const AFTER = TARGET + newYearCountdownConfig.greetingEndMs;
+  const CLOSES = TARGET + 5 * 86_400_000;
+  const LENGTH_MS = newYearShowReplayConfig.leadMs + newYearCountdownConfig.showMs + newYearShowReplayConfig.greetingTailMs;
+  const button = () => screen.queryByTestId("show-replay");
+  const status = () => screen.getByRole("status").textContent;
+
+  function open(nowMs: number, fetch: typeof globalThis.fetch = pendingFetch) {
+    vi.setSystemTime(nowMs);
+    const onPhase = vi.fn();
+    const ui = (exploring: boolean) => (
+      <NewYearCountdown
+        copy={COPY}
+        targetAtMs={TARGET}
+        timings={newYearCountdownConfig}
+        onPhase={onPhase}
+        replay={{ eventClosesAtMs: CLOSES, exploring }}
+        fetch={fetch}
+      />
+    );
+    const view = render(ui(true));
+    return { onPhase, view, explore: (on: boolean) => view.rerender(ui(on)) };
+  }
+
+  it("CDR1 the button comes when the real greeting ends and goes when the event closes", () => {
+    open(AFTER - 2_000);
+    expect(button()).toBeNull();
+    tick(2_100);
+    expect(button()).toHaveTextContent(COPY.replay);
+    cleanup();
+    for (const [at, shown] of [[TARGET - 5_000, false], [TARGET + 5_000, false], [CLOSES - 1_500, true], [CLOSES, false]] as const) {
+      open(at);
+      expect(button() !== null, String(at - TARGET)).toBe(shown);
+      cleanup();
+    }
+    open(CLOSES - 1_500);
+    fireEvent.click(button()!);
+    tick(1_600);
+    expect(button()).toBeNull();
+    expect(hud().dataset.countdownPhase).toBe("after");
+  });
+
+  it("CDR2 a replay: 10 … 1, the burst, the greeting, then it ends by itself; the scene gets the same phases with a local midnight", () => {
+    const { onPhase } = open(AFTER + 12_345);
+    const real = onPhase.mock.calls.at(-1);
+    expect(real).toEqual(["after", TARGET]);
+    fireEvent.click(button()!);
+    expect(button()).toHaveTextContent(COPY.stopReplay); // from the first second
+    const midnight = Date.now() + newYearShowReplayConfig.leadMs;
+    tick(50); // each number comes tickLateMs after its second
+    for (let n = 10; n >= 1; n--) {
+      expect(part("numerals").dataset.countdownValue).toBe(String(n));
+      tick();
+    }
+    expect(hud().dataset.countdownPhase).toBe("show");
+    expect(hud().querySelector("[data-countdown-burst]")).not.toBeNull();
+    expect(part("banner").textContent).toBe(COPY.greeting);
+    tick(newYearCountdownConfig.showMs);
+    expect(hud().dataset.countdownPhase).toBe("greeting");
+    tick(newYearShowReplayConfig.greetingTailMs);
+    expect(hud().dataset.countdownPhase).toBe("after");
+    expect(button()).toHaveTextContent(COPY.replay);
+    expect(onPhase.mock.calls.slice(1)).toEqual([["final_minute", midnight], ["show", midnight], ["greeting", midnight], real]);
+  });
+
+  it("CDR3 stopping leaves no digits, no greeting and no replay timer; the button stays in place with its focus", () => {
+    const { onPhase } = open(AFTER + 1_000);
+    button()!.focus();
+    const timers = vi.getTimerCount();
+    fireEvent.click(button()!);
+    expect(vi.getTimerCount()).toBe(timers + 1);
+    expect(vi.getTimerCount()).toBe(timers + 1);
+    tick(12_000);
+    expect(hud().dataset.countdownPhase).toBe("show");
+    fireEvent.click(button()!);
+    expect(hud().dataset.countdownView).toBe("none");
+    expect(hud().querySelector("[data-countdown-part], [data-countdown-burst]")).toBeNull();
+    expect(status()).toBe("");
+    expect(vi.getTimerCount()).toBe(timers);
+    expect(onPhase.mock.calls.at(-1)).toEqual(["after", TARGET]);
+    expect(document.activeElement).toBe(button());
+    fireEvent.click(button()!); // and again, from the start
+    expect(part("numerals").dataset.countdownValue).toBe("10");
+  });
+
+  it("CDR4 leaving the shared world stops it at once and hides the button; it does not come back by itself", () => {
+    const { onPhase, explore } = open(AFTER + 1_000);
+    fireEvent.click(button()!);
+    tick(12_000);
+    explore(false);
+    expect(button()).toBeNull();
+    expect(hud().dataset.countdownPhase).toBe("after");
+    expect(onPhase.mock.calls.at(-1)).toEqual(["after", TARGET]);
+    explore(true);
+    expect(button()).toHaveTextContent(COPY.replay);
+    expect(hud().dataset.countdownPhase).toBe("after");
+  });
+
+  it("CDR5 screen readers hear three lines in a whole replay, not the seconds", () => {
+    open(AFTER + 1_000);
+    const heard: string[] = [];
+    fireEvent.click(button()!);
+    for (let ms = 0; ms <= LENGTH_MS + 1_000; ms += 500) {
+      if (status() !== heard.at(-1)) heard.push(status()!);
+      tick(500);
+    }
+    expect(heard).toEqual(["อีก 10 วินาทีสู่ปี 2027", COPY.greeting, ""]);
+  });
+
+  it("CDR6 a replay starts no second time sync, and a real countdown that comes back wins", async () => {
+    const fetch = vi.fn(pendingFetch);
+    open(AFTER + 1_000, fetch);
+    const calls = fetch.mock.calls.length;
+    fireEvent.click(button()!);
+    tick(30_000);
+    expect(fetch).toHaveBeenCalledTimes(calls);
+    vi.setSystemTime(TARGET - 3_600_000); // the clock is corrected: it is not midnight yet
+    tick(1_100);
+    expect(button()).toBeNull();
+    expect(hud().dataset.countdownView).toBe("chip");
+  });
+
+  it("CDR7 a tab hidden during a replay does nothing; back too late, the replay is over", () => {
+    open(AFTER + 1_000);
+    fireEvent.click(button()!);
+    tick(2_000);
+    const hide = (v: "visible" | "hidden") => {
+      setVisibility(v);
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    };
+    hide("hidden");
+    expect(vi.getTimerCount()).toBe(0);
+    tick(20_000);
+    hide("visible");
+    expect(hud().dataset.countdownPhase).toBe("show");
+    hide("hidden");
+    tick(LENGTH_MS);
+    hide("visible");
+    expect(hud().dataset.countdownPhase).toBe("after");
+  });
+
+  it("CDR8 reduced motion: the same still parts, no burst", () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    open(AFTER + 1_000);
+    fireEvent.click(button()!);
+    expect(part("numerals").dataset.countdownPulse).toBe("off");
+    tick(10_100);
+    expect(part("banner")).not.toBeNull();
+    expect(hud().querySelector("[data-countdown-burst]")).toBeNull();
   });
 });

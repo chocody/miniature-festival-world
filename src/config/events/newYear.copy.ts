@@ -123,6 +123,9 @@ export const NEW_YEAR_COPY: EventCopy = Object.freeze({
     finalMinute: "อีก {seconds} วินาทีสู่ปี 2027",
     thaiTimeNote: "เวลาประเทศไทย",
     greeting: "สวัสดีปีใหม่ 2027",
+    // DRAFT copy (MFW-177).
+    replay: "ดูโชว์เที่ยงคืนอีกครั้ง",
+    stopReplay: "หยุดโชว์",
   }),
   // DRAFT copy (MFW-162): the loading screen's status line and greetings.
   loading: Object.freeze({

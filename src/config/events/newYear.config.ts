@@ -1,5 +1,6 @@
 import type { FestivalEventConfig } from "./types";
 import type { CountdownConfig } from "@/core/events/countdown";
+import type { ShowReplayConfig } from "@/core/events/showReplay";
 
 export const newYearConfig = {
   id: "new_year",
@@ -23,3 +24,9 @@ export const newYearCountdownConfig = {
   showMs: 60_000,
   greetingEndMs: 600_000,
 } as const satisfies CountdownConfig;
+
+/** MFW-177 (story 17.37): the midnight show again: ten seconds of digits, the whole show, then a short greeting (DRAFT, owner to review). */
+export const newYearShowReplayConfig = {
+  leadMs: 10_000,
+  greetingTailMs: 8_000,
+} as const satisfies ShowReplayConfig;
