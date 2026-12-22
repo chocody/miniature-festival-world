@@ -15,6 +15,9 @@ export interface UIState {
   /** Bumped by the HUD rotate button (MFW-74); SceneViewport owns the camera rig and turns the view once per change (as `focusRequestId`). */
   viewRotateRequestId: number;
   requestViewRotate: () => void;
+  /** MFW-173: the tree overview is open (HUD button, a pinch out; the Christmas viewport moves the camera). Only in SHARED_WORLD_EXPLORE. */
+  treeOverview: boolean;
+  setTreeOverview: (open: boolean) => void;
 }
 
 export const useUIStore = create<UIState>()((set, get) => ({
@@ -32,6 +35,7 @@ export const useUIStore = create<UIState>()((set, get) => ({
     const current = { state: flowState, eventId: selectedEventId };
     const next = transition(current, event);
     if (next === current) return;
+    if (next.state !== "SHARED_WORLD_EXPLORE") get().setTreeOverview(false);
     if (event.type === "REVISE_WISH") {
       set({
         flowState: next.state,
@@ -59,4 +63,10 @@ export const useUIStore = create<UIState>()((set, get) => ({
   },
   viewRotateRequestId: 0,
   requestViewRotate: () => set((s) => ({ viewRotateRequestId: s.viewRotateRequestId + 1 })),
+  treeOverview: false,
+  setTreeOverview: (open) => {
+    const { flowState, treeOverview } = get();
+    const next = open && flowState === "SHARED_WORLD_EXPLORE";
+    if (next !== treeOverview) set({ treeOverview: next });
+  },
 }));

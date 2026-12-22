@@ -2,9 +2,10 @@
 
 import { Canvas } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef, type JSX, type PointerEvent, type Ref, type RefObject } from "react";
-import { OrthographicCamera } from "three";
+import { OrthographicCamera, type InstancedMesh } from "three";
 import { SCENE_CAMERA_FAR, SCENE_CAMERA_NEAR, SCENE_CAMERA_ZOOM } from "@/config/camera.config";
 import { CHRISTMAS_LIGHT_PRESETS } from "@/config/events/christmas.look.config";
+import { CHRISTMAS_OVERVIEW_BAND_RADIUS, CHRISTMAS_OVERVIEW_FAR_AT } from "@/config/events/christmas.overview.config";
 import { CHRISTMAS_STAR_HEIGHT } from "@/config/events/christmas.scene.config";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { ORNAMENT_DEFAULT_DESIGN, type OrnamentDesignId } from "@/config/ornamentDesigns.config";
@@ -38,6 +39,7 @@ import { ChristmasGuidingStar, type ChristmasGuidingStarHandle, type GuidingStar
 import { ChristmasHangMesh, type ChristmasHangMeshHandle } from "./ChristmasHangMesh";
 import { ChristmasHangMotion, type HangFrameTick } from "./ChristmasHangMotion";
 import { ChristmasHeroOrnament } from "./ChristmasHeroOrnament";
+import { ChristmasOwnPoints, type OwnPointsFrameTick } from "./ChristmasOwnPoints"; // MFW-173
 import { ChristmasSnow, type SnowFrameTick } from "./ChristmasSnow"; // MFW-123
 import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
 import { ChristmasTreeLights, type ChristmasTreeLightsHandle, type TreeLightFrameTick } from "./ChristmasTreeLights"; // MFW-169
@@ -121,12 +123,6 @@ export function ChristmasSceneViewport({
     [hang, storeView],
   );
   const { bandCount, band } = view;
-  const layout = useMemo(
-    () => growingTreeLayout(CHRISTMAS_TREE, { bandCount, band }, ZONE_STREAM_LOAD_RADIUS, CHRISTMAS_STAR_HEIGHT),
-    [bandCount, band],
-  );
-  const focusY = layout.focusY; // the CUSTOMIZE hero sits on the camera axis above this focus (MFW-106)
-
   const sectionRef = useRef<HTMLElement>(null);
   // MFW-170: a small star leads the way to an ornament (Find My) and goes when the visitor takes the camera.
   const guidingStarRef = useRef<ChristmasGuidingStarHandle | null>(null);
@@ -134,6 +130,23 @@ export function ChristmasSceneViewport({
   const leadStarTo = useCallback((coord: NormalizedCylindricalCoord) => guidingStarRef.current?.leadTo(coord), []);
   const onUserMove = useCallback(() => guidingStarRef.current?.cancel(), []);
   const cam = useTreeCamera({ sectionRef, mode, bandCount, band, currentZoneId, sceneShown, hangBand: hang?.band ?? null, onUserMove });
+  // MFW-173: an overview adds the bands around its middle as plain tiers; the streamed window stays the visitor's.
+  const { overviewBand, overviewOpen } = cam;
+  const layout = useMemo(
+    () =>
+      growingTreeLayout(
+        CHRISTMAS_TREE,
+        { bandCount, band },
+        ZONE_STREAM_LOAD_RADIUS,
+        CHRISTMAS_STAR_HEIGHT,
+        overviewBand === null ? null : { band: overviewBand, radius: CHRISTMAS_OVERVIEW_BAND_RADIUS, open: overviewOpen },
+      ),
+    [bandCount, band, overviewBand, overviewOpen],
+  );
+  const focusY = layout.focusY; // the CUSTOMIZE hero sits on the camera axis above this focus (MFW-106)
+  const ownPointsTickRef = useRef<OwnPointsFrameTick | null>(null);
+  const plainSkirtRef = useRef<InstancedMesh | null>(null);
+  const { getOverviewShare, getCamera } = cam;
 
   // MFW-111: Find My flies to the ornament (band + yaw, the shorter way) and marks it; the mark's cue rides TreeCameraRig's frame.
   const findMy = useChristmasFindMy({ mode, sceneShown, flyToTreeSlot: cam.flyToTreeSlot, leadStarTo });
@@ -158,9 +171,15 @@ export function ChristmasSceneViewport({
       const c = villageTickRef.current?.() ?? false;
       const s = snowTickRef.current?.(nowMs) ?? false; // MFW-123
       const l = treeLightsTickRef.current?.(nowMs) ?? false; // MFW-169
+      // MFW-173: both only follow the view, which asks for its own frames.
+      const share = getOverviewShare();
+      const far = share > CHRISTMAS_OVERVIEW_FAR_AT;
+      treeLightsRef.current?.setFar(far);
+      if (plainSkirtRef.current) plainSkirtRef.current.visible = far;
+      ownPointsTickRef.current?.(getCamera()?.zoom ?? 1, share);
       return a || b || c || s || l || g;
     },
-    [villageTickRef],
+    [villageTickRef, getOverviewShare, getCamera],
   );
   const ornamentMark = useMemo<ChristmasOrnamentMarkProps>(
     () => ({ markedId: findMy.markedId, requestId: findMy.requestId, tickRef: ornamentTickRef }),
@@ -232,6 +251,7 @@ export function ChristmasSceneViewport({
   function handlePointerDown(event: PointerEvent<HTMLElement>) {
     if (!mode || !gestureMode) return;
     hangControls.measure();
+    cam.onPress(); // MFW-173
     if (inputSeparatorRef.current?.mode !== mode) {
       inputSeparatorRef.current = { mode, input: createInputSeparator(gestureMode, onAction) };
     }
@@ -275,6 +295,7 @@ export function ChristmasSceneViewport({
   function handlePointerUp(event: PointerEvent<HTMLElement>) {
     if (inputSeparatorRef.current?.mode !== mode) return;
     hangControls.onPointerUpAt(event.clientX, event.clientY); // the tap point stays in the 3D layer (A)
+    cam.onPointerUpAt(event.clientX, event.clientY); // MFW-173: likewise
     inputSeparatorRef.current.input.pointerUp(pointSample(event));
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
@@ -296,6 +317,7 @@ export function ChristmasSceneViewport({
       data-tree-band-count={layout.bandCount}
       data-tree-current-band={layout.band}
       data-tree-mounted-bands={layout.mountedBands.join(",")}
+      data-tree-plain-bands={layout.plainBands.length > 0 ? layout.plainBands.join(",") : undefined}
       data-quality-tier={qualityTier}
       data-light-preset={lightPreset}
       data-reduced-motion={reducedMotion ? "true" : "false"}
@@ -309,6 +331,10 @@ export function ChristmasSceneViewport({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
+      // MFW-173: a tap in the overview only dives; its click never reaches the ornaments, the tree, the village or the snow.
+      onClickCapture={(event) => {
+        if (cam.swallowsClick()) event.stopPropagation();
+      }}
     >
       <Canvas
         key={settings.antialias ? "aa-on" : "aa-off"}
@@ -332,8 +358,9 @@ export function ChristmasSceneViewport({
           getRig={cam.getRig}
           bounds={cam.bounds}
           bandCount={bandCount}
-          band={band}
+          band={overviewOpen ? (overviewBand ?? band) : band}
           reportBands={currentZoneId !== null}
+          stepView={cam.stepView} // MFW-173
           onBandChange={cam.onBandChange}
           reducedMotion={reducedMotion}
           handleRef={cam.rigHandleRef}
@@ -348,6 +375,8 @@ export function ChristmasSceneViewport({
         {/* MFW-109: the hang mesh is a child of the tree's rise group (it rises with the tree). */}
         <ChristmasTreeScene
           layout={layout}
+          overview={overviewOpen}
+          plainSkirtRef={plainSkirtRef}
           shadows={settings.shadows}
           ornamentInspect={mode === "WORLD_EXPLORE" ? ornamentInspect : undefined}
           riseGroupRef={cam.riseGroupRef}
@@ -369,6 +398,8 @@ export function ChristmasSceneViewport({
             tickRef={treeLightsTickRef}
             sectionRef={sectionRef}
           />
+          {/* MFW-173: this device's own ornaments, only while the overview shows. */}
+          {overviewBand !== null && <ChristmasOwnPoints bandCount={bandCount} lightPreset={lightPreset} tickRef={ownPointsTickRef} />}
           {/* MFW-170: the star that leads the way to an ornament. */}
           <ChristmasGuidingStar
             enabled={mode === "WORLD_EXPLORE"}
@@ -384,8 +415,8 @@ export function ChristmasSceneViewport({
         </ChristmasTreeScene>
         {/* MFW-114: at the Canvas root (tap points are in the ground's parent space, the scene), not in the rise group. */}
         <ChristmasVillageTaps control={villageTaps} baseMounted={layout.baseMounted} />
-        {/* MFW-123: the snowfall at the Canvas root, not in the rise group (the ground never moves). */}
-        <ChristmasSnow visible={layout.baseMounted} lightPreset={lightPreset} tickRef={snowTickRef} sectionRef={sectionRef} />
+        {/* MFW-123: the snowfall at the Canvas root, not in the rise group (the ground never moves). MFW-173: it makes room for plain bands. */}
+        <ChristmasSnow visible={layout.baseMounted && layout.plainBands.length === 0} lightPreset={lightPreset} tickRef={snowTickRef} sectionRef={sectionRef} />
         {mode === "CUSTOMIZE" && <ChristmasHeroOrnament design={heroDesign ?? ORNAMENT_DEFAULT_DESIGN} focusY={focusY} control={hero.control} />}
       </Canvas>
     </section>

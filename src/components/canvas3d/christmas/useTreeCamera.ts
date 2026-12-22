@@ -1,14 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { DirectionalLight, Group, OrthographicCamera } from "three";
-import { DEFAULT_VIEW_YAW_RAD, SCENE_CAMERA_ZOOM } from "@/config/camera.config";
+import { Vector3, type Camera, type DirectionalLight, type Group, type OrthographicCamera } from "three";
+import { DEFAULT_VIEW_YAW_RAD, SCENE_CAMERA_FAR, SCENE_CAMERA_ZOOM } from "@/config/camera.config";
 import { CHRISTMAS_FRAME_VIEW_SIZE } from "@/config/events/christmas.camera.config";
-import { CHRISTMAS_TREE_RIG } from "@/config/events/christmas.scene.config";
-import { WORLD_VIEW_ROTATE_STEP_RADIANS } from "@/config/interaction.config";
+import {
+  CHRISTMAS_OVERVIEW,
+  CHRISTMAS_OVERVIEW_BAND_RADIUS,
+  CHRISTMAS_OVERVIEW_CAMERA_FAR,
+  CHRISTMAS_OVERVIEW_PULL,
+  CHRISTMAS_OVERVIEW_TAP_SLOP_PX,
+  CHRISTMAS_OVERVIEW_TURN_RADIUS,
+  CHRISTMAS_OVERVIEW_WHEEL_GAP_MS,
+} from "@/config/events/christmas.overview.config";
+import { CHRISTMAS_TREE_RIG, CHRISTMAS_TREE_RISE } from "@/config/events/christmas.scene.config";
+import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
+import { PINCH_ZOOM_MIN, WORLD_VIEW_ROTATE_STEP_RADIANS } from "@/config/interaction.config";
 import {
   applyTreeDrag,
   applyTreeRigPose,
+  bandAtDepth,
   bandFocusDepth,
   clampTreeRigDepth,
   createTreeRigState,
@@ -36,6 +47,19 @@ import {
   treeRiseCameraTopY,
   type TreeRiseState,
 } from "@/core/camera/treeGrowth";
+import {
+  aimTreeView,
+  createOverviewPull,
+  createTreeView,
+  freeSceneBox,
+  overviewShare,
+  pullsOverviewClosed,
+  pullsOverviewOpen,
+  resetOverviewPull,
+  stepTreeView,
+  treeOverviewFrame,
+  treeOverviewSpot,
+} from "@/core/camera/treeOverview";
 import { getFramedCameraZoom } from "@/core/camera/viewportFraming";
 import {
   getPinchZoomFactor,
@@ -44,6 +68,8 @@ import {
   type InteractionAction,
   type InteractionMode,
 } from "@/core/interaction";
+import { overviewBands } from "@/core/world/growingTreeLayout";
+import { createTreeRayTargets } from "@/core/world/treeHang";
 import { getZonePagination } from "@/services/api/zonePagination";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useUIStore } from "@/store/useUIStore";
@@ -68,6 +94,30 @@ export interface TreeCameraControls {
   riseGroupRef: RefObject<Group | null>;
   /** MFW-111: flies to the Find My pose of an ornament (getTreeFindMyPose with the current bandCount); an instant cut under reduced motion (the rig handle cuts). */
   flyToTreeSlot: (band: number, angleDeg: number) => void;
+  /**
+   * MFW-173: flies to a depth (and side) at the ordinary zoom; ends an open overview. Only the destination's band is loaded, never the
+   * bands on the way. An instant cut under reduced motion.
+   */
+  flyToDepth: (depth: number, yawRad?: number) => void;
+  /** MFW-173: the band in the middle of the overview, from its opening until the camera is back; else null. */
+  overviewBand: number | null;
+  /** MFW-173: the overview is open (false on the way back). */
+  overviewOpen: boolean;
+  /** MFW-173: one frame of the zoom and shift (TreeCameraRig calls it before the pose); true while they move. */
+  stepView: (camera: Camera, dtMs: number) => boolean;
+  /** MFW-173: how far out the view is (0 = ordinary, 1 = overview). */
+  getOverviewShare: () => number;
+  /** MFW-173: every pointerdown on the scene, and where a pointer went up (the tap point stays in the 3D layer, A). */
+  onPress: () => void;
+  onPointerUpAt: (clientX: number, clientY: number) => void;
+  /** MFW-173: the click of a press that began in the overview must not reach the scene (ornaments, tree, village, snow). */
+  swallowsClick: () => boolean;
+}
+
+/** MFW-173: where the visitor was before the overview. */
+interface OverviewReturn {
+  readonly pose: TreeRigPose;
+  readonly zoomFactor: number;
 }
 
 export interface UseTreeCameraArgs {
@@ -87,13 +137,26 @@ const M = CHRISTMAS_TREE_BAND_METRICS;
 const CFG = CHRISTMAS_TREE_RIG;
 /** Technical: the CUSTOMIZE hero pose is "already there" within this yaw (radians) — float noise of a wrapped yaw. */
 const HERO_YAW_EPSILON_RAD = 1e-9;
+/** The step panel (StageLayout's OverlaySlot): the overview keeps clear of it. */
+const PANEL_SELECTOR = '[data-overlay-slot="panel"]';
+const DEG_TO_RAD = Math.PI / 180;
+
+function writeBounds(to: { minDepth: number; maxDepth: number }, from: TreeRigBounds): void {
+  to.minDepth = from.minDepth;
+  to.maxDepth = from.maxDepth;
+}
+
+/** The pose the rig is at or flying to. */
+const destination = (rig: TreeRigState): TreeRigPose =>
+  rig.phase === "FLIGHT" ? { yawRad: rig.targetYawRad, depth: rig.targetDepth } : { yawRad: rig.yawRad, depth: rig.depth };
 
 /**
  * MFW-103: the Christmas viewport's camera state outside the canvas — the tree rig, the zoom (framed × pinch factor), the band
  * follow, the wheel, the rotate button, the navigator travel driver and the band reports. Every rig write applies the pose at once
  * (the frame loop is on demand and unit tests run no frames). Gestures move the camera in WORLD_EXPLORE and, MFW-107, in RITUAL_RELEASE
  * with a hang band (orbit free, the depth pinned on the open band); entering CUSTOMIZE flies to the hero pose (yaw 0, the band
- * focus, zoom × 1).
+ * focus, zoom × 1). MFW-173: the overview (useUIStore.treeOverview) pulls back to the whole tree; while it is open the band under the
+ * camera goes to `overviewBand` and never to the store, so nothing is requested until a tap, the button or a pinch brings the camera back.
  */
 export function useTreeCamera({
   sectionRef,
@@ -131,13 +194,35 @@ export function useTreeCamera({
   const bandRef = useRef(band);
   const boundsRef = useRef(bounds);
 
+  // MFW-173: the zoom and shift on screen, and the overview's own state (refs: a flight, a tap or a pinch changes it before a render).
+  const [view] = useState(() => createTreeView(SCENE_CAMERA_ZOOM));
+  const [overviewBounds] = useState(() => ({ minDepth: 0, maxDepth: 0 }));
+  const overviewWanted = useUIStore((s) => s.treeOverview);
+  const canOverview = mode === "WORLD_EXPLORE" && sceneShown && currentZoneId !== null;
+  const canOverviewRef = useRef(canOverview);
+  const overviewOpen = overviewWanted && canOverview;
+  const openRef = useRef(false);
+  const overviewZoomRef = useRef(SCENE_CAMERA_ZOOM);
+  const returnRef = useRef<OverviewReturn | null>(null);
+  const [overviewBand, setOverviewBand] = useState<number | null>(null);
+  const overviewBandRef = useRef(overviewBand);
+  if (overviewOpen && overviewBand === null) setOverviewBand(band);
+  const prevBandRef = useRef(band);
+  /** The band the store moves to because the tree grew under a visitor at the newest band: not a reason to leave the overview. */
+  const grownBandRef = useRef(Number.NaN);
+  const [pull] = useState(createOverviewPull);
+  const upPointRef = useRef({ x: Number.NaN, y: Number.NaN });
+  const pressedInOverviewRef = useRef(false);
+
   // Latest values for the stable callbacks (first: the effects below read them in the same commit).
   useLayoutEffect(() => {
     gesturesRef.current = gestures;
     bandCountRef.current = bandCount;
     bandRef.current = band;
     boundsRef.current = bounds;
-  }, [gestures, bandCount, band, bounds]);
+    canOverviewRef.current = canOverview;
+    overviewBandRef.current = overviewBand;
+  }, [gestures, bandCount, band, bounds, canOverview, overviewBand]);
 
   const applyPose = useCallback(() => {
     const camera = cameraRef.current;
@@ -145,14 +230,67 @@ export function useTreeCamera({
     invalidateRef.current?.();
   }, [rig, rise]);
 
-  const applyZoom = useCallback(() => {
-    const camera = cameraRef.current;
-    if (camera) {
-      camera.zoom = framedZoomRef.current * zoomFactorRef.current;
-      camera.updateProjectionMatrix();
-    }
-    invalidateRef.current?.();
-  }, []);
+  /** Writes the zoom, the shift and the far plane on the camera. */
+  const applyView = useCallback(
+    (camera: OrthographicCamera | null) => {
+      if (camera) {
+        camera.zoom = view.zoom;
+        // A 1 × 1 full view makes the shift a share of the canvas, whatever its size.
+        if (view.shiftX !== 0 || view.shiftY !== 0) camera.setViewOffset(1, 1, view.shiftX, view.shiftY, 1, 1);
+        else if (camera.view?.enabled) camera.clearViewOffset();
+        camera.far = openRef.current || view.moving ? CHRISTMAS_OVERVIEW_CAMERA_FAR : SCENE_CAMERA_FAR;
+        camera.updateProjectionMatrix();
+      }
+      if (!openRef.current && !view.moving) setOverviewBand(null);
+      const el = sectionRef.current;
+      if (el) el.dataset.treeOverview = openRef.current ? (view.moving ? "opening" : "open") : view.moving ? "closing" : "closed";
+    },
+    [view, sectionRef],
+  );
+
+  /** Aims the view at the overview's frame or the ordinary zoom. `animate` false: at once, unless it is already moving. */
+  const aimView = useCallback(
+    (animate: boolean) => {
+      const moves = (animate || view.moving) && !useDeviceStore.getState().reducedMotion;
+      const el = sectionRef.current;
+      if (openRef.current && el) {
+        const scene = el.getBoundingClientRect();
+        const panel = document.querySelector(PANEL_SELECTOR)?.getBoundingClientRect() ?? null;
+        const frame = treeOverviewFrame(
+          M,
+          bandCountRef.current,
+          scene,
+          freeSceneBox(scene, panel),
+          framedZoomRef.current,
+          CFG.elevationDeg,
+          CHRISTMAS_OVERVIEW,
+        );
+        writeBounds(overviewBounds, frame);
+        overviewZoomRef.current = frame.zoom;
+        aimTreeView(view, frame.zoom, frame.shiftX, frame.shiftY, moves);
+      } else {
+        aimTreeView(view, framedZoomRef.current * zoomFactorRef.current, 0, 0, moves);
+      }
+      applyView(cameraRef.current);
+      invalidateRef.current?.();
+    },
+    [view, overviewBounds, sectionRef, applyView],
+  );
+  const applyZoom = useCallback(() => aimView(false), [aimView]);
+
+  const stepView = useCallback(
+    (camera: Camera, dtMs: number) => {
+      if (!view.moving) return false;
+      const moving = stepTreeView(view, dtMs, CHRISTMAS_TREE_RISE);
+      applyView(camera as OrthographicCamera);
+      return moving;
+    },
+    [view, applyView],
+  );
+  const getOverviewShare = useCallback(
+    () => overviewShare(view.zoom, framedZoomRef.current * zoomFactorRef.current, overviewZoomRef.current),
+    [view],
+  );
 
   const onCameraCreated = useCallback(
     (camera: OrthographicCamera | null, invalidate: () => void) => {
@@ -175,18 +313,95 @@ export function useTreeCamera({
     [rig, applyPose],
   );
 
+  /** The nearest depth the overview may show. */
+  const overviewDepth = useCallback(
+    (depth: number) => Math.min(Math.max(depth, overviewBounds.minDepth), overviewBounds.maxDepth),
+    [overviewBounds],
+  );
+
+  /** Leaves the overview for a pose (the visitor's place, a tapped spot, an ornament). The destination's band is the only one loaded. */
+  const leaveOverviewTo = useCallback(
+    (pose: TreeRigPose, zoomFactor: number) => {
+      openRef.current = false;
+      returnRef.current = null;
+      zoomFactorRef.current = zoomFactor;
+      aimView(true);
+      flyTo(pose);
+      getZonePagination().setCurrentStretch(bandAtDepth(M, bandCountRef.current, pose.depth)); // a no-op when it is there already
+      useUIStore.getState().setTreeOverview(false);
+    },
+    [aimView, flyTo],
+  );
+  /** Every flight to a place on the tree goes through here: from the overview it dives in. */
+  const goTo = useCallback(
+    (pose: TreeRigPose) => {
+      if (openRef.current) leaveOverviewTo(pose, 1);
+      else flyTo(pose);
+    },
+    [leaveOverviewTo, flyTo],
+  );
+
+  // MFW-173: the store's flag opens and closes the overview (openRef is already false when a dive closed it).
+  useLayoutEffect(() => {
+    if (overviewOpen === openRef.current) return;
+    if (overviewOpen) {
+      const pose = destination(rig);
+      returnRef.current = { pose, zoomFactor: zoomFactorRef.current };
+      openRef.current = true;
+      onUserMove?.();
+      aimView(true);
+      flyTo({ yawRad: pose.yawRad, depth: overviewDepth(pose.depth) });
+      return;
+    }
+    const back = returnRef.current;
+    if (mode === "WORLD_EXPLORE" && back !== null) {
+      leaveOverviewTo(back.pose, back.zoomFactor);
+      return;
+    }
+    // Another step took over: its own effects place the camera.
+    openRef.current = false;
+    returnRef.current = null;
+    aimTreeView(view, view.zoom, 0, 0, false);
+    applyZoom();
+  }, [overviewOpen, mode, rig, view, onUserMove, aimView, applyZoom, flyTo, overviewDepth, leaveOverviewTo]);
+
   // Band follow: the first known band is a cut; afterwards growth keeps the depth and an outside band change flies there.
   useLayoutEffect(() => {
     // MFW-109: the band count of the previous commit (NaN while no band is known: entering the world is never a growth).
     const prevBandCount = prevBandCountRef.current;
     prevBandCountRef.current = currentZoneId === null ? Number.NaN : bandCount;
     // /MFW-109
+    const prevBand = prevBandRef.current;
+    prevBandRef.current = band;
     if (currentZoneId === null) {
       cutTreeRise(rise); // MFW-109
       cutTreeRigTo(rig, { yawRad: rig.yawRad, depth: bandFocusDepth(M, bandCount, bandCount) });
     } else if (!knownBandRef.current) {
       knownBandRef.current = true;
       cutTreeRigTo(rig, { yawRad: rig.yawRad, depth: bandFocusDepth(M, bandCount, band) });
+    } else if (openRef.current) {
+      // MFW-173: in the overview a growing tree rises out of a still plaza while the camera pulls back to the new height.
+      const { yawRad, depth } = destination(rig);
+      if (bandCount > prevBandCount) {
+        const rises = treeGrowthRise(M, prevBandCount, bandCount);
+        startTreeRise(rise, rises, false, useDeviceStore.getState().reducedMotion);
+        cutTreeRigTo(rig, { yawRad: rig.yawRad, depth: rig.depth + rises });
+        aimView(true);
+        flyTo({ yawRad, depth: overviewDepth(depth + rises) });
+        const back = returnRef.current;
+        if (prevBand === prevBandCount && back !== null) {
+          // As outside the overview, a visitor at the newest band stays at the newest band.
+          returnRef.current = { ...back, pose: { ...back.pose, depth: bandFocusDepth(M, bandCount, bandCount) } };
+          grownBandRef.current = bandCount;
+          getZonePagination().setCurrentStretch(bandCount);
+        }
+      } else if (bandCount < prevBandCount) {
+        cutTreeRise(rise);
+        aimView(true);
+        flyTo({ yawRad, depth: overviewDepth(depth) });
+      }
+      // Something else chose a band (Find My loads the ornament's): go there.
+      if (band !== prevBand && band !== grownBandRef.current) goTo(getTreeBandPose(rig, M, bandCount, band));
     } else {
       // MFW-109: a growth raises the tree (a spring; none under reduced motion). A newest-band viewer is held in world space and
       // ends on the new newest band; anyone else keeps their depth and the camera rides the rise. A shrink cuts any rise.
@@ -216,7 +431,7 @@ export function useTreeCamera({
       }
     }
     applyPose();
-  }, [bandCount, band, currentZoneId, hangBand, rig, rise, bounds, flyTo, applyPose]);
+  }, [bandCount, band, currentZoneId, hangBand, rig, rise, bounds, flyTo, applyPose, aimView, overviewDepth, goTo]);
 
   // Entering CUSTOMIZE: zoom × 1 and the hero pose (yaw 0 the short way, the band focus).
   useLayoutEffect(() => {
@@ -231,6 +446,51 @@ export function useTreeCamera({
     if (!there) flyTo(to);
   }, [mode, rig, applyZoom, flyTo]);
 
+  /** A pinch or the wheel. `canPull`: this gesture may open the overview when it goes on past the closest-out zoom. */
+  const zoomBy = useCallback(
+    (scale: number, canPull: boolean) => {
+      if (pull.latched) return; // the rest of the gesture that opened or closed the overview
+      if (openRef.current) {
+        if (pullsOverviewClosed(pull, scale, CHRISTMAS_OVERVIEW_PULL)) useUIStore.getState().setTreeOverview(false);
+        return;
+      }
+      const opens =
+        canPull &&
+        canOverviewRef.current &&
+        pullsOverviewOpen(pull, (zoomFactorRef.current * scale) / PINCH_ZOOM_MIN, CHRISTMAS_OVERVIEW_PULL);
+      zoomFactorRef.current = getPinchZoomFactor(zoomFactorRef.current, scale);
+      applyZoom();
+      if (opens) useUIStore.getState().setTreeOverview(true);
+    },
+    [pull, applyZoom],
+  );
+
+  /** A tap in the overview: the camera dives to the spot under it. */
+  const diveAtTap = useCallback(() => {
+    const camera = cameraRef.current;
+    const el = sectionRef.current;
+    if (!camera || !el) return;
+    const box = el.getBoundingClientRect();
+    const { x, y } = upPointRef.current;
+    const ndcX = ((x - box.left) / box.width) * 2 - 1;
+    const ndcY = 1 - ((y - box.top) / box.height) * 2;
+    const from = new Vector3(ndcX, ndcY, -1).unproject(camera);
+    const along = new Vector3(ndcX, ndcY, 1).unproject(camera).sub(from);
+    const n = bandCountRef.current;
+    const shown = overviewBands(overviewBandRef.current ?? n, n, CHRISTMAS_OVERVIEW_BAND_RADIUS);
+    const spot = treeOverviewSpot(
+      CHRISTMAS_TREE,
+      M,
+      createTreeRayTargets(CHRISTMAS_TREE, n, shown),
+      { ox: from.x, oy: from.y - rise.offset, oz: from.z, dx: along.x, dy: along.y, dz: along.z },
+      CHRISTMAS_OVERVIEW_TAP_SLOP_PX / view.zoom,
+    );
+    if (spot === null) return;
+    const { minDepth, maxDepth } = boundsRef.current;
+    const yawRad = rig.yawRad + wrapAngleRad(spot.angleDeg * DEG_TO_RAD - rig.yawRad);
+    leaveOverviewTo({ yawRad, depth: Math.min(Math.max(spot.depth, minDepth), maxDepth) }, 1);
+  }, [sectionRef, rig, rise, view, leaveOverviewTo]);
+
   const onAction = useCallback(
     (action: InteractionAction) => {
       const el = sectionRef.current;
@@ -241,25 +501,29 @@ export function useTreeCamera({
           onUserMove?.();
           applyTreeDrag(
             rig,
-            action.deltaX,
+            openRef.current ? (action.deltaX * CFG.orbitDragRadius) / CHRISTMAS_OVERVIEW_TURN_RADIUS : action.deltaX,
             action.deltaY,
-            framedZoomRef.current * zoomFactorRef.current,
+            view.zoom,
             action.time,
-            boundsRef.current,
+            openRef.current ? overviewBounds : boundsRef.current,
             CFG,
           );
           applyPose();
           break;
         case "PAN_END":
           // Read the store now: the separator keeps the first onAction it was created with.
-          endTreeDrag(rig, action.time, boundsRef.current, useDeviceStore.getState().reducedMotion);
+          endTreeDrag(rig, action.time, openRef.current ? overviewBounds : boundsRef.current, useDeviceStore.getState().reducedMotion);
           applyPose();
           break;
         case "PINCH_ZOOM":
-          zoomFactorRef.current = getPinchZoomFactor(zoomFactorRef.current, action.scale);
-          applyZoom();
+          zoomBy(action.scale, true);
+          break;
+        case "TAP_INTERACT":
+          if (openRef.current) diveAtTap();
           break;
         case "ROTATE_VIEW":
+          // MFW-173: the fingers that opened or closed the overview, or its flight, keep the camera.
+          if (pull.latched || (openRef.current && rig.phase === "FLIGHT")) break;
           onUserMove?.();
           twistTreeRig(rig, action.deltaRad);
           applyPose();
@@ -268,8 +532,15 @@ export function useTreeCamera({
           break;
       }
     },
-    [sectionRef, rig, applyPose, applyZoom, onUserMove],
+    [sectionRef, rig, view, pull, overviewBounds, applyPose, zoomBy, diveAtTap, onUserMove],
   );
+
+  /** MFW-173: a new screen size gives the overview new bounds: at once, no flight. */
+  const reframe = useCallback(() => {
+    if (!openRef.current) return;
+    cutTreeRigTo(rig, { yawRad: destination(rig).yawRad, depth: overviewDepth(rig.depth) });
+    applyPose();
+  }, [rig, applyPose, overviewDepth]);
 
   // The framed zoom follows the viewport size; applied imperatively, never through React state.
   useEffect(() => {
@@ -280,28 +551,35 @@ export function useTreeCamera({
       if (!box) return;
       const next = getFramedCameraZoom({ width: box.width, height: box.height }, CHRISTMAS_FRAME_VIEW_SIZE);
       el.dataset.cameraZoom = String(next); // direct DOM write: no React re-render per resize (e2e hook)
-      if (next === framedZoomRef.current) return;
+      if (next === framedZoomRef.current && !openRef.current) return; // the overview also depends on the free box
       framedZoomRef.current = next;
       applyZoom();
+      reframe();
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [sceneShown, sectionRef, applyZoom]);
+  }, [sceneShown, sectionRef, applyZoom, reframe]);
 
   // Wheel / trackpad pinch zooms in WORLD_EXPLORE. Native and non-passive: React's onWheel cannot preventDefault().
   useEffect(() => {
     const el = sectionRef.current;
     if (!sceneShown || !gestures || !el) return;
+    let lastWheel = Number.NEGATIVE_INFINITY;
+    let canPull = false;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      // MFW-173: only a turn of the wheel that starts at the closest-out zoom opens the overview, never the tail of a long scroll.
+      if (event.timeStamp - lastWheel > CHRISTMAS_OVERVIEW_WHEEL_GAP_MS) {
+        resetOverviewPull(pull);
+        canPull = zoomFactorRef.current <= PINCH_ZOOM_MIN;
+      }
+      lastWheel = event.timeStamp;
       const scale = getWheelZoomScale(event.deltaY, event.deltaMode, el.clientHeight);
-      if (scale === 1) return;
-      zoomFactorRef.current = getPinchZoomFactor(zoomFactorRef.current, scale);
-      applyZoom();
+      if (scale !== 1) zoomBy(scale, canPull);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [sceneShown, gestures, sectionRef, applyZoom]);
+  }, [sceneShown, gestures, sectionRef, pull, zoomBy]);
 
   // The HUD rotate button bumps viewRotateRequestId; the seen id starts at mount, so a remount never rotates.
   const viewRotateRequestId = useUIStore((s) => s.viewRotateRequestId);
@@ -322,24 +600,46 @@ export function useTreeCamera({
     if (!sceneShown || mode !== "WORLD_EXPLORE") return;
     return getZonePagination().registerTravelDriver((delta) => {
       onUserMove?.();
-      flyTo(getTreeTravelStepPose(rig, M, bandCountRef.current, delta));
+      const to = getTreeTravelStepPose(rig, M, bandCountRef.current, delta);
+      flyTo(openRef.current ? { ...to, depth: overviewDepth(to.depth) } : to);
     });
-  }, [sceneShown, mode, rig, flyTo, onUserMove]);
+  }, [sceneShown, mode, rig, flyTo, overviewDepth, onUserMove]);
 
-  const onBandChange = useCallback((b: number) => getZonePagination().setCurrentStretch(b), []);
+  // MFW-173: in the overview the band under the camera only moves the drawn window; the store's band, and so the network, stays quiet.
+  const onBandChange = useCallback((b: number) => {
+    if (openRef.current) setOverviewBand(b);
+    else getZonePagination().setCurrentStretch(b);
+  }, []);
   const getCamera = useCallback(() => cameraRef.current, []);
 
   // MFW-111: Find My builds on the band-follow flight loadZone started (same spring, retargeted; the shorter way round).
   const flyToTreeSlot = useCallback(
-    (b: number, angleDeg: number) => flyTo(getTreeFindMyPose(rig, M, bandCountRef.current, b, angleDeg)),
-    [rig, flyTo],
+    (b: number, angleDeg: number) => goTo(getTreeFindMyPose(rig, M, bandCountRef.current, b, angleDeg)),
+    [rig, goTo],
   );
+  const flyToDepth = useCallback(
+    (depth: number, yawRad: number = destination(rig).yawRad) => {
+      const { minDepth, maxDepth } = boundsRef.current;
+      if (Number.isFinite(depth)) goTo({ yawRad, depth: Math.min(Math.max(depth, minDepth), maxDepth) });
+    },
+    [rig, goTo],
+  );
+
+  const onPress = useCallback(() => {
+    pressedInOverviewRef.current = openRef.current;
+    resetOverviewPull(pull);
+  }, [pull]);
+  const onPointerUpAt = useCallback((x: number, y: number) => {
+    upPointRef.current.x = x;
+    upPointRef.current.y = y;
+  }, []);
+  const swallowsClick = useCallback(() => pressedInOverviewRef.current, []);
 
   return {
     getRig,
     rigHandleRef,
     keyLightRef,
-    bounds,
+    bounds: overviewOpen ? overviewBounds : bounds,
     onAction,
     onCameraCreated,
     onBandChange,
@@ -347,5 +647,14 @@ export function useTreeCamera({
     getRise, // MFW-109
     riseGroupRef, // MFW-109
     flyToTreeSlot, // MFW-111
+    // MFW-173
+    flyToDepth,
+    overviewBand,
+    overviewOpen,
+    stepView,
+    getOverviewShare,
+    onPress,
+    onPointerUpAt,
+    swallowsClick,
   };
 }

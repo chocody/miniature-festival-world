@@ -149,7 +149,7 @@ describe("ChristmasSceneViewport village taps (MFW-114)", () => {
       return (found as { props: ChristmasTreeLightsProps }).props;
     };
     const startWave = vi.fn();
-    lights().handleRef.current = { startWave };
+    lights().handleRef.current = { startWave, setFar: vi.fn() };
     rec.tree!.plazaTaps!.onTreeBodyClick({ delta: 0, stopPropagation: () => {} });
     expect(startWave).toHaveBeenCalledTimes(1);
 
@@ -162,6 +162,6 @@ describe("ChristmasSceneViewport village taps (MFW-114)", () => {
 
     view.rerender(<ChristmasSceneViewport mode="RITUAL_RELEASE" />);
     expect(rec.tree!.plazaTaps).toBeUndefined(); // hang mode: no handler, so no wave
-    expect(lights().handleRef.current).toEqual({ startWave }); // the lights stay
+    expect(lights().handleRef.current).toMatchObject({ startWave }); // the lights stay
   });
 });

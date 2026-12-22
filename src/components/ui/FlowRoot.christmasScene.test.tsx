@@ -70,6 +70,55 @@ describe("FlowRoot scene per event (MFW-100)", () => {
   });
 });
 
+describe("FlowRoot tree overview (MFW-173)", () => {
+  const BUTTON = { name: "ดูต้นไม้ทั้งต้น" };
+
+  it("FT1 only the Christmas shared world has the button; open, it hides the navigator and changes the hint", async () => {
+    const loy = render(<FlowRoot eventId="loy_krathong" />);
+    await screen.findByTestId("scene-viewport");
+    expect(screen.queryByRole("button", BUTTON)).toBeNull();
+    loy.unmount();
+
+    useWorldStore.setState({ eventId: "christmas", zoneCount: 3, currentZoneId: 3 });
+    render(<FlowRoot eventId="christmas" />);
+    await screen.findByTestId("christmas-scene-viewport");
+    expect(screen.getByTestId("zone-navigator")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", BUTTON));
+    expect(screen.getByRole("button", BUTTON)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("zone-navigator")).toBeNull();
+    expect(screen.getByText("แตะต้นคริสต์มาสตรงที่อยากเข้าไปดูใกล้ ๆ")).toBeInTheDocument();
+    act(() => useUIStore.getState().dispatch({ type: "START_CREATE" }));
+    expect(useUIStore.getState().treeOverview).toBe(false);
+    expect(screen.queryByRole("button", BUTTON)).toBeNull();
+  });
+
+  it("FT2 opening it closes an ornament's bubble", async () => {
+    useWorldStore.setState({
+      streamedZoneItems: {
+        1: [
+          {
+            id: OPEN_ORNAMENT_ID,
+            eventId: "christmas",
+            zoneId: 1,
+            appearance: { design: "bell_01" },
+            coord: { mode: "CYLINDRICAL_SURFACE", tierId: 1, angleDeg: 0, heightRatio: 0.5 },
+            publicWishText: "ขอให้สุขสันต์",
+            createdAt: "2026-12-20T00:00:00.000Z",
+            expiresAt: "2027-01-20T00:00:00.000Z",
+            displayName: null,
+          },
+        ],
+      },
+    });
+    render(<FlowRoot eventId="christmas" />);
+    await screen.findByTestId("christmas-scene-viewport");
+    fireEvent.click(screen.getByRole("button", { name: "tap-ornament" }));
+    expect(screen.getByTestId("wish-bubble")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", BUTTON));
+    expect(screen.queryByTestId("wish-bubble")).toBeNull();
+  });
+});
+
 describe("FlowRoot ornament inspect mode split (MFW-112)", () => {
   const viewport = () => screen.findByTestId("christmas-scene-viewport");
 

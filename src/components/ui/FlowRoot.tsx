@@ -15,6 +15,7 @@ import { getReleaseCreation } from "@/services/api/releaseCreation";
 import { getZonePagination } from "@/services/api/zonePagination";
 import { installMyCreationsRecorder } from "@/services/auth/myCreationsVault";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { CHRISTMAS_TREE_OVERVIEW_COPY } from "@/config/events/christmas.copy";
 import { ChristmasOrnamentInspectOverlay, useChristmasOrnamentInspect } from "./ChristmasOrnamentInspect";
 import { CustomizerPanel } from "./CustomizerPanel";
 import { EventCopyProvider } from "./EventCopyContext";
@@ -33,6 +34,7 @@ import { WishModal } from "./WishModal";
 import { SkyLaunchSwitch } from "./SkyLaunchSwitch";
 import { StartCreateButton } from "./StartCreateButton";
 import { useStarInspectProps } from "./useStarInspectProps";
+import { TreeOverviewButton } from "./TreeOverviewButton";
 import { WorldRotateButton } from "./WorldRotateButton";
 import { ZoneNavigator } from "./ZoneNavigator";
 
@@ -101,6 +103,14 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
   // MFW-145: the New Year star taps reuse that hook (the New Year chunk gets its own prop type).
   const starInspect = useStarInspectProps(ornamentInspect.scene, EVENT_WORLDS[eventId].scene === "SKY");
 
+  // MFW-173: the overview starts with no ornament open.
+  const treeOverview = useUIStore((s) => s.treeOverview);
+  const setTreeOverview = useUIStore((s) => s.setTreeOverview);
+  const { close: closeInspect } = ornamentInspect;
+  useEffect(() => {
+    if (treeOverview) closeInspect();
+  }, [treeOverview, closeInspect]);
+
   // MFW-162: the loading screen waits for the lazy scene chunk (the marker mounts with it, inside the same Suspense boundary).
   const [sceneMounted, setSceneMounted] = useState(false);
   const markSceneMounted = useCallback(() => setSceneMounted(true), []);
@@ -161,12 +171,17 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
           {flowState === "SHARED_WORLD_EXPLORE" && <MyCreationsDrawer />}
           {!world.nightOnly && <DayNightSwitch />}
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && world.cameraOrbit && <WorldRotateButton onRotate={requestViewRotate} />}
+          {/* MFW-173: only the Christmas tree has an overview. */}
+          {flowState === "SHARED_WORLD_EXPLORE" && show3D && world.scene === "TREE" && (
+            <TreeOverviewButton open={treeOverview} onToggle={() => setTreeOverview(!treeOverview)} />
+          )}
           {/* MFW-164: Christmas and New Year launch fireworks only (no sky lanterns), so no switch there. */}
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && world.skyLaunchChoice && <SkyLaunchSwitch />}
           {chooser}
         </OverlaySlot>
       )}
-      {flowState === "SHARED_WORLD_EXPLORE" && (
+      {/* MFW-173: the overview has no "zone you are in", so the navigator waits. */}
+      {flowState === "SHARED_WORLD_EXPLORE" && !treeOverview && (
         <OverlaySlot slot="top">
           <ZoneNavigator />
         </OverlaySlot>
@@ -212,7 +227,11 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
         {noScene ? (
           <StartCreateButton onPress={startCreate} />
         ) : (
-          <FlowStepPlaceholder step={flowState} action={<StartCreateButton onPress={startCreate} />} />
+          <FlowStepPlaceholder
+            step={flowState}
+            hint={treeOverview ? CHRISTMAS_TREE_OVERVIEW_COPY.hint : undefined}
+            action={<StartCreateButton onPress={startCreate} />}
+          />
         )}
       </OverlaySlot>
     );

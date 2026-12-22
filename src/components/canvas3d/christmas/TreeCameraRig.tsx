@@ -55,6 +55,8 @@ export interface TreeCameraRigProps {
   getRise?: () => TreeRiseState;
   /** MFW-109: the tree-anchored group whose Y is the rise offset. */
   riseGroupRef?: RefObject<Group | null>;
+  /** MFW-173: moves the zoom and shift of the view by one frame, before the pose; true asks for another frame. */
+  stepView?: (camera: Camera, dtMs: number) => boolean;
   /** MFW-111: called once at the end of each frame with (performance.now(), a flight is running); true asks for another frame. */
   onFrame?: (nowMs: number, flying: boolean) => boolean;
 }
@@ -83,6 +85,7 @@ export function TreeCameraRig({
   onPoseApplied,
   getRise,
   riseGroupRef,
+  stepView,
   onFrame,
 }: TreeCameraRigProps): null {
   const invalidate = useThree((s) => s.invalidate);
@@ -171,6 +174,7 @@ export function TreeCameraRig({
     if (group && group.position.y !== offset) group.position.setY(offset);
     const topY = rise === undefined ? treeTopY(M, bandCount) : treeRiseCameraTopY(M, bandCount, rise);
     // /MFW-109
+    if (stepView?.(state.camera, deltaSeconds * MS_PER_SECOND)) state.invalidate(); // MFW-173
     applyTreeRigPose(rig, CFG, topY, state.camera);
     onPoseApplied?.(state.camera);
 
