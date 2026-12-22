@@ -54,6 +54,7 @@ vi.mock("@react-three/fiber", async () => {
   }
   return {
     Canvas,
+    flushSync: (fn: () => unknown) => fn(), // MFW-174: a long flight draws the bands it passes
     useFrame: (frame: Frame) => {
       const key = React.useRef({}).current;
       React.useEffect(() => {

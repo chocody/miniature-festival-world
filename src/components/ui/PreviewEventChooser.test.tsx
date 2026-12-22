@@ -40,6 +40,11 @@ describe("PreviewEventChooser", () => {
     expect(container.querySelector("[data-ui-emphasis]")).toBeNull();
   });
 
+  it("PC4 (MFW-174) the chip keeps its side padding small: with it the chip ends before the zone navigator beside it", () => {
+    const { container } = render(<PreviewEventChooser chooser={model} />);
+    expect(container.querySelector("summary")!.classList.contains("px-1")).toBe(true);
+  });
+
   it("PC3 renders nothing without options", () => {
     const { container } = render(<PreviewEventChooser chooser={{ options: [] }} />);
     expect(container).toBeEmptyDOMElement();

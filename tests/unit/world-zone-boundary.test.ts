@@ -50,7 +50,24 @@ const ALLOWED: Record<string, readonly string[]> = {
     "./EventCopyContext",
     "./BandGauge",
     "./uiClasses",
+    "@/core/camera/treeTravel", // MFW-174: where the tree scene and the rail meet (three-free)
+    "./TreeRail",
   ],
+  // MFW-174: the Christmas navigator's rail
+  "src/components/ui/TreeRail.tsx": [
+    "react",
+    "@/config/events/christmas.copy",
+    "@/config/look.config",
+    "@/core/camera/treeRig",
+    "@/core/camera/treeTravel",
+    "@/services/auth/myCreationsVault",
+    "@/store/useWorldStore",
+    "./bandGaugeModel",
+    "./treeRailModel",
+    "./useOwnedBands",
+  ],
+  "src/components/ui/treeRailModel.ts": ["@/config/world.config", "@/core/camera/treeRig", "@/core/camera/treeTravel"],
+  "src/core/camera/treeTravel.ts": ["./treeRig"],
   "src/components/ui/BandGauge.tsx": [
     "react",
     "@/store/useWorldStore",
@@ -66,6 +83,9 @@ const ALLOWED: Record<string, readonly string[]> = {
 const NAV_FILES = [
   "src/components/ui/VerticalZoneNavigator.tsx",
   "src/components/ui/BandGauge.tsx",
+  "src/components/ui/TreeRail.tsx",
+  "src/components/ui/treeRailModel.ts",
+  "src/core/camera/treeTravel.ts",
   "src/components/ui/useOwnedBands.ts",
   "src/components/ui/bandGaugeModel.ts",
 ];
