@@ -369,6 +369,30 @@ export const CHRISTMAS_SNOW_TIERS: Readonly<Record<RenderTier, Readonly<Christma
 });
 
 /**
+ * MFW-169 fairy lights per tier: bulbs and wire pieces between two pins of a garland (a pin per slot of the tier's lowest ornament row:
+ * 14 on a skirt tier = 28 bulbs there). DRAFT (owner reviews from the MFW-169 screenshots). A bulb is 2 triangles, so LOW keeps the
+ * bulbs (one per gap looked bare) and saves on the wire.
+ */
+export const CHRISTMAS_TREE_LIGHT_TIERS: Readonly<Record<RenderTier, Readonly<{ bulbsPerSwag: number; wireSegmentsPerSwag: number }>>> =
+  Object.freeze({
+    HIGH: Object.freeze({ bulbsPerSwag: 2, wireSegmentsPerSwag: 6 }),
+    MEDIUM: Object.freeze({ bulbsPerSwag: 2, wireSegmentsPerSwag: 6 }),
+    LOW: Object.freeze({ bulbsPerSwag: 2, wireSegmentsPerSwag: 4 }),
+  });
+
+/**
+ * MFW-169 fairy lights render budget per tier, day and night, no shadow pass: bulbs with their glow, and the wire. Lead regression
+ * guard: the measured worst window (the crown and four skirt bands) is 3 424 / 3 424 / 2 568 triangles, rounded up to 100; checked by
+ * christmasTreeLightMeshes.test.ts.
+ */
+export const CHRISTMAS_TREE_LIGHT_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>> =
+  Object.freeze({
+    HIGH: Object.freeze({ maxDrawCalls: 2, maxTriangles: 3_500 }),
+    MEDIUM: Object.freeze({ maxDrawCalls: 2, maxTriangles: 3_500 }),
+    LOW: Object.freeze({ maxDrawCalls: 2, maxTriangles: 2_600 }),
+  });
+
+/**
  * Christmas winter village render budget per tier (MFW-105, backlog 16.19), main pass, the heavier NIGHT preset, props excluded (they
  * are counted in CHRISTMAS_PROP_BUDGET_LINES / CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS). Measured 9 896 / 9 776 / 5 552 triangles and
  * 11 / 11 / 8 draw calls, rounded up to 100. Per instance: house shell 612 (LOW lite 308) + roof 200 + 5 window boxes × 12; pine

@@ -70,6 +70,8 @@ export interface ChristmasVillageTapsControl {
 export function useChristmasVillageTaps(
   mode: InteractionMode | null,
   sectionRef: RefObject<HTMLElement | null>,
+  /** MFW-169: a tap on the tree body (stable). */
+  onTreeTapped?: () => void,
 ): ChristmasVillageTapsControl {
   const enabled = mode === "WORLD_EXPLORE";
   const effectsRef = useRef<SceneEffectsHandle | null>(null);
@@ -86,9 +88,9 @@ export function useChristmasVillageTaps(
     [sectionRef],
   );
   const plazaTaps = useMemo(
-    // eslint-disable-next-line react-hooks/refs -- createPlazaTapHandlers only stores onTapped; it reads the refs at click time
-    () => (enabled ? createPlazaTapHandlers(onTapped) : undefined),
-    [enabled, onTapped],
+    // eslint-disable-next-line react-hooks/refs -- createPlazaTapHandlers only stores the callbacks; they read the refs at click time
+    () => (enabled ? createPlazaTapHandlers(onTapped, onTreeTapped) : undefined),
+    [enabled, onTapped, onTreeTapped],
   );
   return useMemo(
     () => ({ enabled, effectsRef, tickRef, pineMeshes, onTapped, plazaTaps }),

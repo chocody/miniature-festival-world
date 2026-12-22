@@ -1,4 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
+import { Children, isValidElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrthographicCamera } from "three";
 import type { InteractionMode } from "@/core/interaction";
@@ -6,6 +7,7 @@ import { useDeviceStore } from "@/store/useDeviceStore";
 import { INITIAL_WORLD_STATE, useWorldStore } from "@/store/useWorldStore";
 import type { SceneEffectsHandle } from "../effects/SceneEffects";
 import type { ChristmasVillageTapsControl } from "./ChristmasVillageTaps";
+import { ChristmasTreeLights, type ChristmasTreeLightsProps } from "./ChristmasTreeLights";
 import type { ChristmasPlazaTapHandlers } from "./plazaTaps";
 import type { ChristmasOrnamentMarkProps } from "./ornamentMark";
 import { ChristmasSceneViewport } from "./ChristmasSceneViewport";
@@ -58,7 +60,7 @@ vi.mock("@react-spring/three", () => ({ useSpring: () => [spring.springs, spring
 
 const rec = vi.hoisted(() => ({
   onFrame: null as null | ((nowMs: number, flying: boolean) => boolean),
-  tree: null as null | { plazaTaps?: ChristmasPlazaTapHandlers; pineMeshes?: unknown; ornamentMark?: ChristmasOrnamentMarkProps },
+  tree: null as null | { plazaTaps?: ChristmasPlazaTapHandlers; pineMeshes?: unknown; ornamentMark?: ChristmasOrnamentMarkProps; children?: ReactNode },
   control: null as null | ChristmasVillageTapsControl,
 }));
 vi.mock("./TreeCameraRig", () => ({
@@ -138,5 +140,28 @@ describe("ChristmasSceneViewport village taps (MFW-114)", () => {
     const section = container.querySelector("[data-christmas-scene]")!;
     expect(section.getAttribute("data-last-gimmick")).toBe("house-lights");
     expect(section.getAttribute("data-gimmick-count")).toBe("2");
+  });
+
+  it("VV4 MFW-169: the lights are in the rise group; a tree tap sends the wave in WORLD_EXPLORE only; their tick rides the rig frame", () => {
+    const view = mount("WORLD_EXPLORE");
+    const lights = () => {
+      const found = Children.toArray(rec.tree!.children).find((c) => isValidElement(c) && c.type === ChristmasTreeLights);
+      return (found as { props: ChristmasTreeLightsProps }).props;
+    };
+    const startWave = vi.fn();
+    lights().handleRef.current = { startWave };
+    rec.tree!.plazaTaps!.onTreeBodyClick({ delta: 0, stopPropagation: () => {} });
+    expect(startWave).toHaveBeenCalledTimes(1);
+
+    const tick = vi.fn(() => true);
+    lights().tickRef.current = tick;
+    expect(rec.onFrame!(32, false)).toBe(true);
+    expect(tick).toHaveBeenCalledWith(32);
+    tick.mockReturnValue(false);
+    expect(rec.onFrame!(48, false)).toBe(false);
+
+    view.rerender(<ChristmasSceneViewport mode="RITUAL_RELEASE" />);
+    expect(rec.tree!.plazaTaps).toBeUndefined(); // hang mode: no handler, so no wave
+    expect(lights().handleRef.current).toEqual({ startWave }); // the lights stay
   });
 });

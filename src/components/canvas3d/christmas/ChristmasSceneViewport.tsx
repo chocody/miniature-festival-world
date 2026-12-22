@@ -38,6 +38,7 @@ import { ChristmasHangMotion, type HangFrameTick } from "./ChristmasHangMotion";
 import { ChristmasHeroOrnament } from "./ChristmasHeroOrnament";
 import { ChristmasSnow, type SnowFrameTick } from "./ChristmasSnow"; // MFW-123
 import { CHRISTMAS_SCENE_CANVAS_LABEL, CHRISTMAS_SCENE_SECTION_LABEL } from "./christmasSceneNames";
+import { ChristmasTreeLights, type ChristmasTreeLightsHandle, type TreeLightFrameTick } from "./ChristmasTreeLights"; // MFW-169
 import { ChristmasTreeScene } from "./ChristmasTreeScene";
 import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
 import type { ChristmasOrnamentMarkProps, OrnamentFrameTick } from "./ornamentMark";
@@ -133,7 +134,11 @@ export function ChristmasSceneViewport({
   const hangTickRef = useRef<HangFrameTick | null>(null); // MFW-108
   const snowTickRef = useRef<SnowFrameTick | null>(null); // MFW-123
   // MFW-114: village taps (houses, pines, lamps, empty snow) reuse the pooled reactions; their tick rides the rig's frame too.
-  const villageTaps = useChristmasVillageTaps(mode, sectionRef);
+  // MFW-169: a tap on the tree body sends a wave up the fairy lights (WORLD_EXPLORE only, like every plaza tap).
+  const treeLightsRef = useRef<ChristmasTreeLightsHandle | null>(null);
+  const treeLightsTickRef = useRef<TreeLightFrameTick | null>(null);
+  const onTreeTapped = useCallback(() => treeLightsRef.current?.startWave(), []);
+  const villageTaps = useChristmasVillageTaps(mode, sectionRef, onTreeTapped);
   const { tickRef: villageTickRef, plazaTaps, pineMeshes } = villageTaps;
   // /MFW-114
   // All ticks run every frame (no short-circuit); any of them asks for another frame.
@@ -143,7 +148,8 @@ export function ChristmasSceneViewport({
       const b = hangTickRef.current?.(nowMs) ?? false;
       const c = villageTickRef.current?.() ?? false;
       const s = snowTickRef.current?.(nowMs) ?? false; // MFW-123
-      return a || b || c || s;
+      const l = treeLightsTickRef.current?.(nowMs) ?? false; // MFW-169
+      return a || b || c || s || l;
     },
     [villageTickRef],
   );
@@ -345,6 +351,15 @@ export function ChristmasSceneViewport({
           )}
           {/* MFW-108: the hang flight / swing / sparkle (always mounted: its pools and mesh live per canvas and tier). */}
           <ChristmasHangMotion mode={mode} bandCount={bandCount} meshRef={hangMeshRef} tickRef={hangTickRef} sectionRef={sectionRef} />
+          {/* MFW-169: the fairy lights rise with the tree too. */}
+          <ChristmasTreeLights
+            layout={layout}
+            lightPreset={lightPreset}
+            getCamera={cam.getCamera}
+            handleRef={treeLightsRef}
+            tickRef={treeLightsTickRef}
+            sectionRef={sectionRef}
+          />
         </ChristmasTreeScene>
         {/* MFW-114: at the Canvas root (tap points are in the ground's parent space, the scene), not in the rise group. */}
         <ChristmasVillageTaps control={villageTaps} baseMounted={layout.baseMounted} />
