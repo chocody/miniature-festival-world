@@ -161,6 +161,23 @@ export function StarIcon({ className }: HudIconProps): JSX.Element {
   );
 }
 
+/** MFW-176: a star on its way down with a tail of three lines (the still button of the shooting star). DRAFT art. */
+export function ShootingStarIcon({ className }: HudIconProps): JSX.Element {
+  const { fill, stroke } = HUD_GLYPH_COLORS.shootingStar;
+  return (
+    <Svg glyph="shooting-star" className={className}>
+      <path d="M12.2 10.2L20.5 2.5M9.2 8L14.4 3M15.6 13L21.2 7.8" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" />
+      <path
+        d="M8.6 9.4l1.9 3.7 4.1.6-3 2.9.7 4.1-3.7-1.9-3.7 1.9.7-4.1-3-2.9 4.1-.6z"
+        fill={fill}
+        stroke={stroke}
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 /** MFW-177: a round arrow (play the show again). */
 export function ReplayIcon({ className }: HudIconProps): JSX.Element {
   return (

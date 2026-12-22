@@ -17,6 +17,7 @@ export interface MyCreationsDrawerProps {
   readonly vault?: Pick<MyCreationsVault, "list" | "subscribe">; // default getMyCreationsVault() (resolved in effects/handlers only)
   readonly finder?: Pick<FindMyCreation, "find">; // default getFindMyCreation()
   readonly now?: () => number; // default Date.now
+  readonly onOpenChange?: (open: boolean) => void; // stable; MFW-176: the picker opened or closed
 }
 
 export type FindMyStatus =
@@ -66,6 +67,7 @@ export function MyCreationsDrawer({
   vault,
   finder,
   now = Date.now,
+  onOpenChange,
 }: MyCreationsDrawerProps): ReactElement | null {
   const eventCopy = useEventCopy();
   const COPY = eventCopy.myCreations;
@@ -93,6 +95,11 @@ export function MyCreationsDrawer({
   }, [eventId, vault, refresh]);
 
   const pickerOpenNow = open && entries.length > 1;
+  useEffect(() => {
+    if (!pickerOpenNow) return;
+    onOpenChange?.(true);
+    return () => onOpenChange?.(false);
+  }, [pickerOpenNow, onOpenChange]);
   useEffect(() => {
     if (!pickerOpenNow) return;
     const onKeyDown = (event: KeyboardEvent) => {

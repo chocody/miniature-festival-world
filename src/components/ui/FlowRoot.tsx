@@ -32,9 +32,11 @@ import { NoWebglNotice } from "./NoWebglNotice";
 import { RitualReleasePanel } from "./RitualReleasePanel";
 import { OverlaySlot, STAGE_LAYOUT_CLASSES } from "./StageLayout";
 import { WishModal } from "./WishModal";
+import { ShootingStarButton } from "./ShootingStarButton";
 import { SkyLaunchSwitch } from "./SkyLaunchSwitch";
 import { StartCreateButton } from "./StartCreateButton";
 import { useChristmasGift } from "./useChristmasGift";
+import { useShootingStarWish } from "./useShootingStarWish";
 import { useStarInspectProps } from "./useStarInspectProps";
 import { TreeOverviewButton } from "./TreeOverviewButton";
 import { WorldRotateButton } from "./WorldRotateButton";
@@ -116,6 +118,14 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
   }, [treeOverview, closeInspect]);
 
   const gift = useChristmasGift(world.scene === "TREE" && show3D && interactionMode === "WORLD_EXPLORE", ornamentInspect); // MFW-175
+  // MFW-176: the New Year shooting star; its still button is in the HUD column.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const shootingStar = useShootingStarWish({
+    enabled: world.scene === "SKY" && show3D && interactionMode === "WORLD_EXPLORE",
+    inspect: ornamentInspect,
+    countdownPhase: countdownShow?.phase ?? null,
+    pickerOpen,
+  });
 
   // MFW-162: the loading screen waits for the lazy scene chunk (the marker mounts with it, inside the same Suspense boundary).
   const [sceneMounted, setSceneMounted] = useState(false);
@@ -174,7 +184,7 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
       {/* HUD column top-left (MFW-74): Find My, day/night toggle, rotate, sky launch switch (3D world view only). */}
       {interactionMode !== null && (
         <OverlaySlot slot="corner">
-          {flowState === "SHARED_WORLD_EXPLORE" && <MyCreationsDrawer />}
+          {flowState === "SHARED_WORLD_EXPLORE" && <MyCreationsDrawer onOpenChange={setPickerOpen} />}
           {!world.nightOnly && <DayNightSwitch />}
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && world.cameraOrbit && <WorldRotateButton onRotate={requestViewRotate} />}
           {/* MFW-173: only the Christmas tree has an overview. */}
@@ -182,6 +192,14 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
             <TreeOverviewButton open={treeOverview} onToggle={() => setTreeOverview(!treeOverview)} />
           )}
           {gift.scene && <GiftWishButton phase={gift.phase} message={gift.message} press={gift.press} />}
+          {shootingStar.star && (
+            <ShootingStarButton
+              phase={shootingStar.phase}
+              message={shootingStar.message}
+              press={shootingStar.press}
+              blocked={shootingStar.blocked}
+            />
+          )}
           {/* MFW-164: Christmas and New Year launch fireworks only (no sky lanterns), so no switch there. */}
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && world.skyLaunchChoice && <SkyLaunchSwitch />}
           {chooser}
@@ -237,7 +255,7 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
         ) : (
           <FlowStepPlaceholder
             step={flowState}
-            hint={gift.message ?? (treeOverview ? CHRISTMAS_TREE_OVERVIEW_COPY.hint : undefined)}
+            hint={gift.message ?? shootingStar.message ?? (treeOverview ? CHRISTMAS_TREE_OVERVIEW_COPY.hint : undefined)}
             action={<StartCreateButton onPress={startCreate} />}
           />
         )}
@@ -286,6 +304,8 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
                   signLit={isCountdownCelebration(countdownShow?.phase ?? null)}
                   fireworkShowAtMs={fireworkShowStart(countdownShow)}
                   starInspect={starInspect}
+                  shootingStar={shootingStar.star}
+                  wishFlight={shootingStar.flight}
                   sendGhostRef={sendGhostRef}
                   onSendGhostReady={setSendGhostReady}
                   onSend={

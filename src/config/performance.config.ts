@@ -184,6 +184,13 @@ export const FIREWORK_RISING_STARS_PER_LAUNCH: Readonly<Record<RenderTier, numbe
 /** Confetti pieces per sculpture burst per 3D tier (MFW-149). DRAFT (MFW-149 loop decision, not yet reviewed by the owner). */
 export const CONFETTI_PIECES_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 48, MEDIUM: 32, LOW: 16 });
 
+/** MFW-176: the shooting star's mesh per 3D tier (parts of the tail, corners of the head). One at a time, one draw call, only while it crosses. DRAFT. */
+export const SHOOTING_STAR_TIERS: Readonly<Record<RenderTier, Readonly<{ tailSegments: number; headSegments: number }>>> = Object.freeze({
+  HIGH: Object.freeze({ tailSegments: 20, headSegments: 20 }),
+  MEDIUM: Object.freeze({ tailSegments: 14, headSegments: 16 }),
+  LOW: Object.freeze({ tailSegments: 8, headSegments: 10 }),
+});
+
 /** Particles per arrival sparkle burst per 3D tier (MFW-108). DRAFT (MFW-108 loop decision, not yet reviewed by the owner). */
 export const SPARKLE_PARTICLES_PER_BURST: Readonly<Record<RenderTier, number>> = Object.freeze({ HIGH: 12, MEDIUM: 8, LOW: 4 });
 

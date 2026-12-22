@@ -137,3 +137,13 @@ export const NEW_YEAR_COPY: EventCopy = Object.freeze({
     ] as const),
   }),
 });
+
+/**
+ * MFW-176: the still button of the shooting star, and the lines when it opens nothing (the search asks only some zones, so "not found",
+ * never "none"). Only this event has one, so it is not a key of EventCopy. DRAFT.
+ */
+export const NEW_YEAR_SHOOTING_STAR_COPY = Object.freeze({
+  button: "ตามดาวตก สุ่มอ่านคำอธิษฐานของคนอื่น",
+  empty: "ยังไม่เจอคำอธิษฐานของคนอื่นให้อ่านในตอนนี้",
+  failed: "ตามดาวตกไม่สำเร็จ ลองอีกครั้ง",
+});
