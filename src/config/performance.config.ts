@@ -393,6 +393,27 @@ export const CHRISTMAS_TREE_LIGHT_RENDER_BUDGETS: Readonly<Record<RenderTier, Re
   });
 
 /**
+ * MFW-170 the guiding star's fixed pool of sparkles (trail and landing burst together) per tier. DRAFT (owner reviews from the MFW-170
+ * screenshots).
+ */
+export const CHRISTMAS_GUIDING_STAR_TIERS: Readonly<Record<RenderTier, Readonly<{ sparkles: number }>>> = Object.freeze({
+  HIGH: Object.freeze({ sparkles: 40 }),
+  MEDIUM: Object.freeze({ sparkles: 30 }),
+  LOW: Object.freeze({ sparkles: 20 }),
+});
+
+/**
+ * MFW-170 guiding star render budget per tier, only while it flies: the star and its sparkles are one draw call of 2 triangles each.
+ * Checked by guidingStarMesh.test.ts.
+ */
+export const CHRISTMAS_GUIDING_STAR_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{ maxDrawCalls: number; maxTriangles: number }>>> =
+  Object.freeze({
+    HIGH: Object.freeze({ maxDrawCalls: 1, maxTriangles: 82 }),
+    MEDIUM: Object.freeze({ maxDrawCalls: 1, maxTriangles: 62 }),
+    LOW: Object.freeze({ maxDrawCalls: 1, maxTriangles: 42 }),
+  });
+
+/**
  * Christmas winter village render budget per tier (MFW-105, backlog 16.19), main pass, the heavier NIGHT preset, props excluded (they
  * are counted in CHRISTMAS_PROP_BUDGET_LINES / CHRISTMAS_ENVIRONMENT_RENDER_BUDGETS). Measured 9 896 / 9 776 / 5 552 triangles and
  * 11 / 11 / 8 draw calls, rounded up to 100. Per instance: house shell 612 (LOW lite 308) + roof 200 + 5 window boxes × 12; pine

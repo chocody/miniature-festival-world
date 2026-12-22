@@ -37,6 +37,7 @@ import {
   treeHangBounds,
   treeRigBounds,
   treeRigFocusY,
+  treeRigYawTo,
   treeTopY,
   twistTreeRig,
   type TreeRigState,
@@ -422,5 +423,27 @@ describe("getTreeFindMyPose (MFW-111)", () => {
       expect({ angleDeg, cross: Math.abs(cx * pz - cz * px) < 1e-9 }).toEqual({ angleDeg, cross: true });
       expect({ angleDeg, dot: cx * px + cz * pz > 0 }).toEqual({ angleDeg, dot: true });
     }
+  });
+});
+
+describe("treeRigYawTo (MFW-170)", () => {
+  const RAD = Math.PI / 180;
+
+  it("YT1 at rest: the shorter way, signed", () => {
+    const rig = createTreeRigState(0);
+    expect(treeRigYawTo(rig, 90 * RAD)).toBeCloseTo(90 * RAD, 9);
+    expect(treeRigYawTo(rig, 195 * RAD)).toBeCloseTo(-165 * RAD, 9);
+    rig.yawRad = 5 * Math.PI; // after full turns
+    expect(treeRigYawTo(rig, 195 * RAD)).toBeCloseTo(15 * RAD, 9);
+  });
+
+  it("YT2 in a flight: the way round the camera is going, even past half a turn; 0 at its end", () => {
+    const rig = createTreeRigState(0);
+    beginTreeRigFlight(rig, { yawRad: 170 * RAD, depth: 0 });
+    rig.yawRad = 10 * RAD;
+    beginTreeRigFlight(rig, getTreeFindMyPose(rig, M, 12, 2, 200));
+    expect(treeRigYawTo(rig, 200 * RAD)).toBeCloseTo(190 * RAD, 9);
+    rig.yawRad = 200 * RAD;
+    expect(treeRigYawTo(rig, 200 * RAD)).toBeCloseTo(0, 9);
   });
 });

@@ -16,6 +16,7 @@ import {
   collectOrnamentInstances,
   findOrnamentInstance,
   findTreeOrnamentAngleDeg,
+  findTreeOrnamentCoord,
   ornamentBands,
   treeSlotPlacement,
   treeTierBaseYs,
@@ -323,6 +324,9 @@ describe("Find My lookups (MFW-111)", () => {
     expect(findTreeOrnamentAngleDeg(undefined, "a")).toBeNull();
     expect(findTreeOrnamentAngleDeg(items, "spline")).toBeNull();
     expect(findTreeOrnamentAngleDeg(items, "bad")).toBeNull();
+    // MFW-170: the whole coord.
+    expect(findTreeOrnamentCoord(items, "a")).toEqual({ ...slot, angleDeg: 195 });
+    for (const id of ["nope", "spline", "bad"]) expect(findTreeOrnamentCoord(items, id)).toBeNull();
   });
 
   it("TO-F2 findOrnamentInstance returns the plan's design / index / placement for every id; unknown -> null", () => {

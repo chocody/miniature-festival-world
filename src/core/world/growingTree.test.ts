@@ -16,7 +16,9 @@ import {
   tierDepthFromTop,
   tierShape,
   tiersOfBand,
+  treeCoordDepth,
   treeCoordToWorld,
+  treeHullRadiusAtDepth,
   treeSlotKey,
   treeTierGeometry,
   treeWorldToCoord,
@@ -225,5 +227,31 @@ describe("growing tree model (MFW-93)", () => {
     expect(latticeFingerprint(radius)).toBe(base);
     expect(latticeFingerprint({ ...TINY, trunkHeight: 2 })).toBe(base);
     expect(latticeFingerprint({ ...TINY, maxBands: 9 })).toBe(base);
+  });
+
+  it("GT15 (MFW-170) the depth of a coord is measured from the top of tier 0, whatever the band count", () => {
+    for (const [band, n] of [[1, 1], [2, 2], [2, 9], [7, 12]]) {
+      const top = treeTierGeometry(CHRISTMAS_TREE, 0, n);
+      for (const s of slotsOfBand(CHRISTMAS_TREE, band)) {
+        expect(top.baseY + top.height - treeCoordDepth(CHRISTMAS_TREE, s)).toBeCloseTo(treeCoordToWorld(CHRISTMAS_TREE, s, n).y, 9);
+      }
+    }
+  });
+
+  it("GT16 (MFW-170) every tier is inside the hull, which touches each rim and has no steps", () => {
+    let previous = treeHullRadiusAtDepth(CHRISTMAS_TREE, -1);
+    expect(previous).toBe(tierShape(CHRISTMAS_TREE, 0).topRadius);
+    for (let t = 0; t < 12; t++) {
+      const { height, topRadius, bottomRadius } = tierShape(CHRISTMAS_TREE, t);
+      const top = tierDepthFromTop(CHRISTMAS_TREE, t);
+      for (let k = 0; k <= 1; k += 0.125) {
+        const hull = treeHullRadiusAtDepth(CHRISTMAS_TREE, top + k * height);
+        expect(hull).toBeGreaterThanOrEqual(topRadius + (bottomRadius - topRadius) * k - 1e-12);
+        expect(hull).toBeGreaterThanOrEqual(previous);
+        expect(hull - previous).toBeLessThan(0.1);
+        previous = hull;
+      }
+      expect(previous).toBe(bottomRadius);
+    }
   });
 });

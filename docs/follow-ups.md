@@ -148,3 +148,4 @@ real device. Newest first. Remove an item when its fix is merged.
 | MFW-19 | Low | Dev-mode StrictMode may skip freeing shared krathong assets; no real-R3F-frame test of `UprightAnchor`. | fix later |
 | MFW-11 | — | Where/how often the loss warning shows; behaviour when LocalStorage is unavailable (`persisted: false`). | owner decision |
 | all 3D | — | On-device checks: FPS/draw calls on LOW, memory across zone switches, antialias flip on LOW, moon shadow coverage. | re-test on device |
+| MFW-170 | — | DRAFT for owner review (guiding star, `src/config/events/christmas.guidingStar.config.ts`): one warm gold star with a sparkle trail; 1.5 s on a long flight, 1.1 s hop when the ornament is already in view; on a long flight it lands about 0.8 s after the camera settles, and the ornament's own bounce waits for it. On a flight over many bands the first frames show bare sky, because only the bands near the camera are mounted. | owner decision · re-test on device |

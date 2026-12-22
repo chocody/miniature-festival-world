@@ -127,7 +127,12 @@ export function TreeCameraRig({
         firedBand.current = b;
         if (b !== band) onBandChange(b);
       }
-      if (reducedMotion) {
+      // MFW-170: already there. A spring with nothing to do never rests, so the flight (and its frames) would never end.
+      const there =
+        rig.phase !== "FLIGHT" &&
+        Math.abs(rig.yawRad - to.yawRad) <= CAMERA_PAN_REST_EPSILON &&
+        Math.abs(rig.depth - to.depth) <= CAMERA_PAN_REST_EPSILON;
+      if (reducedMotion || there) {
         api.set({ yawRad: to.yawRad, depth: to.depth });
         cutTreeRigTo(rig, to);
       } else {
