@@ -45,12 +45,16 @@ export function skyRigMetrics(sky: ConstellationSkyConfig, plazaFocusY: number):
   });
 }
 
-/** Depth bounds (zone 1's focus to the plaza focus) and the pan bounds (the focus x stays within the zone width). Frozen. */
-export function skyRigBounds(m: TreeBandMetrics, zoneCount: number, sky: ConstellationSkyConfig): TreeRigBounds {
+/**
+ * Depth bounds (zone 1's focus to the plaza focus) and the pan bounds: a view `viewWidth` wide (the narrowest framed one, a phone)
+ * reaches both sides of the zone and stops there. Frozen.
+ */
+export function skyRigBounds(m: TreeBandMetrics, zoneCount: number, sky: ConstellationSkyConfig, viewWidth: number): TreeRigBounds {
+  const half = Math.max(0, (sky.zoneWidth - viewWidth) / 2);
   return Object.freeze({
     ...treeRigBounds(m, zoneCount),
-    minPanX: sky.centerX - sky.zoneWidth / 2,
-    maxPanX: sky.centerX + sky.zoneWidth / 2,
+    minPanX: sky.centerX - half,
+    maxPanX: sky.centerX + half,
   });
 }
 

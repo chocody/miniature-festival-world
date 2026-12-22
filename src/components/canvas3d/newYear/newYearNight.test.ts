@@ -4,7 +4,7 @@ import { InstancedMesh, Matrix4, Raycaster, Vector3, type BufferAttribute, type 
 import { NEW_YEAR_PLAZA } from "@/config/events/newYear.look.config";
 import { NEW_YEAR_LAMP_POOL, NEW_YEAR_NIGHT_SKY } from "@/config/events/newYear.night.config";
 import { NEW_YEAR_SCULPTURE_SIGN, NEW_YEAR_SHELL_VIEW, NEW_YEAR_SKY_BACKDROP } from "@/config/events/newYear.scene.config";
-import { NEW_YEAR_SKY, SKY_PLANE_Z, SKY_ZONE_WIDTH } from "@/config/events/newYear.sky.config";
+import { NEW_YEAR_SKY, NEW_YEAR_SKY_FRAME_VIEW_SIZE, SKY_PLANE_Z, SKY_ZONE_WIDTH } from "@/config/events/newYear.sky.config";
 import { LAMP_GROUND_LIGHT_LOOK } from "@/config/gimmicks.config";
 import { QUALITY_TIERS } from "@/config/performance.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
@@ -54,9 +54,9 @@ describe("New Year night scene (MFW-172)", () => {
       }
       geometry.dispose();
     }
-    // A 16:10 desktop frames the view height; the pan moves the focus by up to half a zone width.
+    // A 16:10 desktop frames the view height; the pan stops where a phone sees the side of the zone (skyRigBounds).
     const halfWidth = (NEW_YEAR_SHELL_VIEW.frameViewSize.height * 16) / 10 / 2;
-    expect(Math.hypot(halfWidth + SKY_ZONE_WIDTH / 2, near)).toBeLessThanOrEqual(NEW_YEAR_PLAZA.drawnRadius);
+    expect(Math.hypot(halfWidth + (SKY_ZONE_WIDTH - NEW_YEAR_SKY_FRAME_VIEW_SIZE.width) / 2, near)).toBeLessThanOrEqual(NEW_YEAR_PLAZA.drawnRadius);
   });
 
   it("NYN3 one light pool under each lamp, close above the ground and below a tapped lamp's light", () => {

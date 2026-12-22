@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CAMERA_PAN_MAX_OVERSHOOT, CAMERA_PAN_RELEASE_IDLE_MS, DEFAULT_VIEW_YAW_RAD } from "@/config/camera.config";
 import { NEW_YEAR_SKY_FLIGHT, NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
 import { NEW_YEAR_SKY_PLAZA_FOCUS_Y } from "@/config/events/newYear.camera.config";
-import { NEW_YEAR_SKY, SKY_PLANE_Z, SKY_ROW_PITCH, SKY_ZONE_HEIGHT, SKY_ZONE_WIDTH } from "@/config/events/newYear.sky.config";
+import { NEW_YEAR_SKY, NEW_YEAR_SKY_FRAME_VIEW_SIZE, SKY_PLANE_Z, SKY_ROW_PITCH, SKY_ZONE_HEIGHT, SKY_ZONE_WIDTH } from "@/config/events/newYear.sky.config";
 import { skyZoneRect } from "@/core/world/constellationSky";
 import { beginSkyFlight, skyRigBounds, skyRigMetrics, skyRigView, stepSkyFlight } from "./skyRig";
 import { createTreeRiseState } from "./treeGrowth";
@@ -28,7 +28,7 @@ const h = NEW_YEAR_SKY_RIG.bandSwitchHysteresis;
 const PHI = (NEW_YEAR_SKY_RIG.elevationDeg * Math.PI) / 180;
 const ZOOM = 80;
 const N6 = 6;
-const bounds6 = skyRigBounds(M, N6, sky);
+const bounds6 = skyRigBounds(M, N6, sky, NEW_YEAR_SKY_FRAME_VIEW_SIZE.width);
 
 describe("skyRig (MFW-137)", () => {
   it("SKR1 treeTopY is the top of zone 1; the metrics are frozen; bad input throws", () => {
@@ -43,13 +43,16 @@ describe("skyRig (MFW-137)", () => {
     expect(() => skyRigMetrics(sky, Number.NaN)).toThrow(RangeError);
   });
 
-  it("SKR2 bounds: zone 1 focus to the plaza focus; pan within the zone width; frozen", () => {
-    const b = skyRigBounds(M, 6, sky);
+  it("SKR2 bounds: zone 1 focus to the plaza focus; the pan ends with the view on the side of the zone; frozen", () => {
+    const b = skyRigBounds(M, 6, sky, NEW_YEAR_SKY_FRAME_VIEW_SIZE.width);
     expect(b.minDepth).toBeCloseTo(P / 2, 9);
     expect(b.maxDepth).toBeCloseTo(treeTopY(M, 6) - NEW_YEAR_SKY_PLAZA_FOCUS_Y, 9);
-    expect(b.minPanX).toBe(-SKY_ZONE_WIDTH / 2);
-    expect(b.maxPanX).toBe(SKY_ZONE_WIDTH / 2);
-    const one = skyRigBounds(M, 1, sky);
+    expect(b.minPanX).toBe(-4);
+    expect(b.maxPanX).toBe(4);
+    expect(b.maxPanX! + NEW_YEAR_SKY_FRAME_VIEW_SIZE.width / 2).toBe(SKY_ZONE_WIDTH / 2);
+    const wide = skyRigBounds(M, 6, sky, SKY_ZONE_WIDTH + 1);
+    expect([wide.minPanX, wide.maxPanX]).toEqual([0, 0]);
+    const one = skyRigBounds(M, 1, sky, NEW_YEAR_SKY_FRAME_VIEW_SIZE.width);
     expect(one.minDepth).toBeCloseTo(one.maxDepth, 9);
     expect(Object.isFrozen(b)).toBe(true);
   });

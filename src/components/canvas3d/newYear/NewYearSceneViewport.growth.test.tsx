@@ -13,7 +13,7 @@ import { NEW_YEAR_PLAZA_FX_OBJECT_NAMES, NEW_YEAR_SKY_RISE_GROUP_NAME } from "./
 
 /* MFW-143 (17.18): the viewport wires the sky rise: the group, the camera rule and the reduced-motion branch. */
 
-type FrameCallback = (state: { invalidate: () => void; camera: OrthographicCamera }, delta: number) => void;
+type FrameCallback = (state: { invalidate: () => void; camera: OrthographicCamera; size: { width: number; height: number } }, delta: number) => void;
 const r3f = vi.hoisted(() => ({ camera: null as OrthographicCamera | null, useFrame: vi.fn<(cb: FrameCallback) => void>() }));
 const zones = vi.hoisted(() => ({ setStreamRadius: vi.fn(), setCurrentStretch: vi.fn() }));
 vi.mock("@/services/api/zonePagination", () => ({ getZonePagination: () => zones }));
@@ -86,7 +86,7 @@ const fullZone = (z: number): PublicCreation[] =>
     displayName: null,
   }));
 const flush = () => act(async () => {});
-const frame = () => act(() => r3f.useFrame.mock.lastCall![0]({ invalidate: vi.fn(), camera: r3f.camera! }, 0.016));
+const frame = () => act(() => r3f.useFrame.mock.lastCall![0]({ invalidate: vi.fn(), camera: r3f.camera!, size: { width: 390, height: 844 } }, 0.016));
 const setWorld = (zoneCount: number, currentZoneId: number) => act(() => useWorldStore.setState({ zoneCount, currentZoneId }));
 
 beforeEach(() => {

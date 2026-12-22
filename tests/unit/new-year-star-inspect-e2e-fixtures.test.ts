@@ -10,7 +10,7 @@ import {
   NEW_YEAR_E2E_FIND_MY_SLOT,
   NEW_YEAR_E2E_FIND_MY_ZONE,
   NEW_YEAR_E2E_INSPECT_DIALOG_TITLE,
-  NEW_YEAR_E2E_INSPECT_MIN_SLOT,
+  NEW_YEAR_E2E_INSPECT_MIN_V,
   NEW_YEAR_E2E_REVEAL_LABEL,
   NEW_YEAR_E2E_STAR_IDS_KEY,
   NEW_YEAR_E2E_VISIT_LABEL,
@@ -31,7 +31,8 @@ describe("new year star inspect e2e fixtures (MFW-145)", () => {
     const [uq] = NEW_YEAR_E2E_SLOT_TABLE[NEW_YEAR_E2E_FIND_MY_SLOT];
     const u = uq / 4096;
     expect(Math.abs(u * NEW_YEAR_SKY.zoneWidth - NEW_YEAR_SKY.zoneWidth / 2)).toBeLessThanOrEqual(0.5);
-    expect(NEW_YEAR_E2E_INSPECT_MIN_SLOT).toBeLessThan(NEW_YEAR_E2E_ZONE_CAPACITY);
+    // As the first two rows of the old table were left out: half of the zone or more remains.
+    expect(NEW_YEAR_E2E_SLOT_TABLE.filter(([, vq]) => vq / 4096 >= NEW_YEAR_E2E_INSPECT_MIN_V).length).toBeGreaterThanOrEqual(NEW_YEAR_E2E_ZONE_CAPACITY / 2);
 
     const closed = new Set<string>();
     const open = makeNewYearInspectZoneBody(NEW_YEAR_E2E_FIND_MY_ZONE, closed);

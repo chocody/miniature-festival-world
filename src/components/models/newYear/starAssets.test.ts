@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
+import type { MeshStandardMaterial } from "three";
 import { STAR_DESIGN_IDS } from "@/config/starDesigns.config";
 import { buildStarDesignMeshData } from "@/core/customization/starMeshData";
 import { createStarAssets } from "./starAssets";
@@ -85,5 +86,22 @@ describe("createStarAssets (MFW-140)", () => {
     expect(assets.listMaterials().filter((m) => m === assets.designMaterial)).toHaveLength(1);
     for (const id of STAR_DESIGN_IDS) expect(assets.fallbackMaterial(id).vertexColors).toBe(false);
     assets.dispose();
+  });
+
+  it("SA6 the glow (MFW-178) changes uniforms only: brighter colour and an emissive on every material; without it nothing changes", () => {
+    const plain = createStarAssets();
+    const glow = createStarAssets({ glow: { brightness: 1.5, emissive: "#ff8000", emissiveIntensity: 0.25 } });
+    const [a, b] = [plain.listMaterials(), glow.listMaterials()] as unknown as [MeshStandardMaterial[], MeshStandardMaterial[]];
+    expect(b).toHaveLength(a.length);
+    b.forEach((m, i) => {
+      expect(a[i].emissive.getHex()).toBe(0);
+      expect(m.color.r).toBeCloseTo(a[i].color.r * 1.5, 6);
+      expect(m.emissive.getHexString()).toBe("ff8000");
+      expect(m.emissiveIntensity).toBe(0.25);
+      expect(m.customProgramCacheKey()).toBe(a[i].customProgramCacheKey());
+      expect(m.defines).toEqual(a[i].defines);
+    });
+    plain.dispose();
+    glow.dispose();
   });
 });

@@ -9,11 +9,12 @@ import type { StarDesignLoad } from "@/components/models/newYear/starDesignLoade
 import { NEW_YEAR_STAR_FLIGHT_ORIGIN_Y } from "@/config/events/newYear.flight.config";
 import { NEW_YEAR_SEND_GHOST_NAME, SEND_GHOST_USERDATA_KEY } from "@/config/events/newYear.send.config";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
-import { NEW_YEAR_STAR_TIERS, SKY_STAR_WORLD_SCALE } from "@/config/events/newYear.stars.config";
+import { NEW_YEAR_STAR_TIERS, SKY_STAR_GLOW, SKY_STAR_WORLD_SCALE } from "@/config/events/newYear.stars.config";
 import type { StarDesignId } from "@/config/starDesigns.config";
 import type { WorldVec3 } from "@/core/coordinates/types";
 import type { HangMotionFrame } from "@/core/effects/treeHangMotion";
 import { skyCoordToWorld } from "@/core/world/constellationSky";
+import { skyStarSize } from "@/core/world/skyStars";
 import { skyGhostKey, writeSkyStarFlightPose, type SkyGhost, type SkyStarPose } from "@/core/world/skySend";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { STAR_SOURCE_USERDATA_KEY, type StarBatchSource } from "./newYearStarBatches";
@@ -53,6 +54,8 @@ interface PoseCache {
   shown: SkyGhost | null;
   zoneCount: number;
   at: WorldVec3;
+  /** The rest scale of the star on `shown`: the size the streamed star will have, so nothing pops when it takes over. */
+  scale: number;
   frame: Readonly<HangMotionFrame<SkyGhost>> | null;
   fromGhost: SkyGhost | null;
   fromZoneCount: number;
@@ -67,6 +70,7 @@ function createPoseCache(): PoseCache {
     shown: null,
     zoneCount: -1,
     at: ORIGIN,
+    scale: SKY_STAR_WORLD_SCALE,
     frame: null,
     fromGhost: null,
     fromZoneCount: -1,
@@ -84,7 +88,7 @@ function poseMesh(mesh: Mesh, cache: PoseCache): void {
     const f = frame.from;
     cache.from = f !== null && f.zone <= cache.zoneCount ? skyCoordToWorld(NEW_YEAR_SKY, f.slot, f.zone, cache.zoneCount) : null;
   }
-  const p = writeSkyStarFlightPose(cache.pose, cache.at, frame === null ? null : cache.from, NEW_YEAR_STAR_FLIGHT_ORIGIN_Y, frame, SKY_STAR_WORLD_SCALE);
+  const p = writeSkyStarFlightPose(cache.pose, cache.at, frame === null ? null : cache.from, NEW_YEAR_STAR_FLIGHT_ORIGIN_Y, frame, cache.scale);
   mesh.position.set(p.x, p.y, p.z);
   mesh.scale.setScalar(p.scale);
 }
@@ -112,6 +116,7 @@ function applySendGhost(
     cache.shown = shown;
     cache.zoneCount = zoneCount;
     cache.at = skyCoordToWorld(NEW_YEAR_SKY, shown.slot, shown.zone, zoneCount);
+    cache.scale = SKY_STAR_WORLD_SCALE * skyStarSize(NEW_YEAR_SKY, shown.zone, shown.slot);
     cache.fromZoneCount = -1; // the `from` point depends on the zone count
     poseMesh(mesh, cache);
     mesh.rotation.set(0, 0, 0);
@@ -166,7 +171,7 @@ function SendGhostView({ design, ghost, zoneCount, mesh: meshProp, handleRef }: 
 /** The send ghost star (RITUAL_RELEASE). */
 export function NewYearSendGhost({ loadDesign, ...rest }: NewYearSendGhostProps): JSX.Element {
   return (
-    <StarAssetsProvider loadDesign={loadDesign}>
+    <StarAssetsProvider loadDesign={loadDesign} glow={SKY_STAR_GLOW}>
       <SendGhostView {...rest} />
     </StarAssetsProvider>
   );

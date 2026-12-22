@@ -22,6 +22,13 @@ vi.mock("@react-three/fiber", () => ({
   useThree: (selector: (state: { invalidate: () => void }) => unknown) => selector({ invalidate: r3f.invalidate }),
 }));
 
+// MFW-178 turned the lines off on every tier; these tests keep the switch working, so they run with it on.
+const tiers = vi.hoisted(() => ({ HIGH: { lines: true }, MEDIUM: { lines: true }, LOW: { lines: false } }));
+vi.mock("@/config/events/newYear.constellations.config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/config/events/newYear.constellations.config")>()),
+  NEW_YEAR_CONSTELLATION_TIERS: tiers,
+}));
+
 const created = vi.hoisted(() => ({ lines: [] as ConstellationZoneLines[], materials: [] as Material[] }));
 vi.mock("./newYearConstellationLines", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./newYearConstellationLines")>();
@@ -43,7 +50,7 @@ vi.mock("./newYearConstellationLines", async (importOriginal) => {
 const SLOTS = skySlots(NEW_YEAR_SKY);
 const COORDS: readonly (readonly [number, number])[] = [
   ...SLOTS.map((s) => [s.u, s.v] as const),
-  ...Array.from({ length: 16 }, (_, k) => [(((k * 7) % 16) + 1) / 17, (((k * 11) % 16) + 1) / 17] as const),
+  ...Array.from({ length: 24 }, (_, k) => [(((k * 7) % 24) + 1) / 25, (((k * 11) % 24) + 1) / 25] as const),
 ];
 
 function star(id: string, zone: number, u: number, v: number): PublicCreation {

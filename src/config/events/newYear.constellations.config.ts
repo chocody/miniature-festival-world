@@ -14,10 +14,13 @@ export interface NewYearConstellationTier {
   readonly lines: boolean;
 }
 
-/** Lines per tier: none on LOW (the AC), on for HIGH and MEDIUM. */
+/**
+ * Lines per tier. DRAFT (MFW-178): off on every tier. Over a sky full of scattered stars the lines, also when dimmed, read as a net
+ * and pull the eye from the stars. Setting HIGH and MEDIUM to true brings them back; LOW never draws them (the 17-25 AC).
+ */
 export const NEW_YEAR_CONSTELLATION_TIERS: Readonly<Record<RenderTier, Readonly<NewYearConstellationTier>>> = Object.freeze({
-  HIGH: Object.freeze({ lines: true }),
-  MEDIUM: Object.freeze({ lines: true }),
+  HIGH: Object.freeze({ lines: false }),
+  MEDIUM: Object.freeze({ lines: false }),
   LOW: Object.freeze({ lines: false }),
 });
 

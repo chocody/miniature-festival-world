@@ -6,7 +6,7 @@ import { STAR_DESIGN_IDS, type StarDesignId } from "@/config/starDesigns.config"
 import { GIMMICK_BOUNCE, KRATHONG_MARK_CUE } from "@/config/gimmicks.config";
 import { createBounceFrame, writeMarkCueAt } from "@/core/effects/gimmickCurves";
 import { skySlots } from "@/core/world/constellationSky";
-import { collectSkyStars, type SkyStarPlan } from "@/core/world/skyStars";
+import { collectSkyStars, skyStarSize, type SkyStarPlan } from "@/core/world/skyStars";
 import { createStarAssets } from "@/components/models/newYear/starAssets";
 import type { PublicCreation } from "@/services/api/creationTypes";
 import { loadStarGlbFromDisk } from "../../../../tests/unit/fixtures/starGlbLoader";
@@ -17,8 +17,6 @@ import { createStarMark, resolveStarMarkTarget, writeStarInstanceScale } from ".
 
 const SKY = NEW_YEAR_SKY;
 const SLOTS = skySlots(SKY);
-const REST = 0.3125;
-const MARKED = Math.fround(REST * KRATHONG_MARK_CUE.scale);
 
 function star(id: string, zone: number, slot: number, design: StarDesignId): PublicCreation {
   return {
@@ -44,6 +42,9 @@ function build(items: readonly PublicCreation[]): { b: NewYearStarBatches; plan:
   return { b, plan };
 }
 const ID = "z2-32";
+/** The own size of the marked star (MFW-178), and its steady marked size. */
+const REST = Math.fround(0.140625 * skyStarSize(SKY, 2, SLOTS[32]));
+const MARKED = Math.fround(REST * KRATHONG_MARK_CUE.scale);
 const diag = (b: NewYearStarBatches, d: StarDesignId, i: number) => {
   const a = b.meshes[d].instanceMatrix.array as Float32Array;
   return [a[i * 16], a[i * 16 + 5], a[i * 16 + 10]];
@@ -74,7 +75,7 @@ describe("starMark (MFW-144)", () => {
       const isDiag = inTarget && [0, 5, 10].includes(k - t.index * 16);
       if (!isDiag) expect(after[k], `float ${k}`).toBe(before[k]);
     }
-    expect(MARKED).toBe(Math.fround(0.3125 * 1.2));
+    expect(MARKED).toBe(Math.fround(REST * 1.2));
   });
 
   it("SM3 flying holds the steady size and returns true; after it the bounce plays, then the steady size and false", () => {

@@ -3,7 +3,7 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type JSX, type RefObject } from "react";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
-import { NEW_YEAR_STAR_TIERS, STAR_TWINKLE } from "@/config/events/newYear.stars.config";
+import { NEW_YEAR_STAR_TIERS, SKY_STAR_GLOW, STAR_TWINKLE } from "@/config/events/newYear.stars.config";
 import { STAR_DESIGN_IDS } from "@/config/starDesigns.config";
 import type { InteractionMode } from "@/core/interaction";
 import { collectSkyStars, skyStarZones } from "@/core/world/skyStars";
@@ -123,7 +123,7 @@ function NewYearStarBatchesView({
 /** The wish stars of the streamed sky zones. */
 export function NewYearStars({ loadDesign, ...rest }: NewYearStarsProps): JSX.Element {
   return (
-    <StarAssetsProvider loadDesign={loadDesign}>
+    <StarAssetsProvider loadDesign={loadDesign} glow={SKY_STAR_GLOW}>
       <NewYearStarBatchesView {...rest} />
     </StarAssetsProvider>
   );

@@ -33,8 +33,8 @@ function fullZone(zoneId: number): PublicCreation[] {
 describe("NEW_YEAR_CONSTELLATION_RENDER_BUDGETS", () => {
   it("NCB1: pinned literal, frozen, derived from the tiers", () => {
     expect(NEW_YEAR_CONSTELLATION_RENDER_BUDGETS).toEqual({
-      HIGH: { maxDrawCalls: 5, maxSegments: 395 },
-      MEDIUM: { maxDrawCalls: 5, maxSegments: 395 },
+      HIGH: { maxDrawCalls: 0, maxSegments: 0 },
+      MEDIUM: { maxDrawCalls: 0, maxSegments: 0 },
       LOW: { maxDrawCalls: 0, maxSegments: 0 },
     });
     expect(Object.isFrozen(NEW_YEAR_CONSTELLATION_RENDER_BUDGETS)).toBe(true);
@@ -46,13 +46,12 @@ describe("NEW_YEAR_CONSTELLATION_RENDER_BUDGETS", () => {
     }
   });
 
-  it("NCB2: five full zones stay inside the budget on HIGH and MEDIUM", () => {
+  it("NCB2: with the lines switched on, five full zones stay inside the capacity on HIGH and MEDIUM", () => {
     for (const t of ["HIGH", "MEDIUM"] as const) {
       const zones = skyStarZones({ zoneCount: 6, zone: 3 }, NEW_YEAR_STAR_TIERS[t].renderedZoneMax);
       expect(zones).toHaveLength(5);
       const total = zones.reduce((n, z) => n + skyConstellationEdges(NEW_YEAR_SKY, z, fullZone(z)).length, 0);
-      expect(total).toBeLessThanOrEqual(NEW_YEAR_CONSTELLATION_RENDER_BUDGETS[t].maxSegments);
-      expect(zones.length).toBeLessThanOrEqual(NEW_YEAR_CONSTELLATION_RENDER_BUDGETS[t].maxDrawCalls);
+      expect(total).toBeLessThanOrEqual(zones.length * CONSTELLATION_LINE_SEGMENT_CAPACITY);
     }
   });
 });

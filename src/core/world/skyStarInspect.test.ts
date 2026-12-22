@@ -9,6 +9,10 @@ import { collectSkyStars } from "./skyStars";
 const SKY = NEW_YEAR_SKY;
 const SLOTS = skySlots(SKY);
 const R = SKY_STAR_HIT_RADIUS;
+/** The highest slot, and the one nearest slot 27. */
+const TOP = SLOTS.reduce((best, s, i) => (s.v > SLOTS[best].v ? i : best), 0);
+const apart = (i: number) => Math.hypot((SLOTS[i].u - SLOTS[27].u) * SKY.zoneWidth, (SLOTS[i].v - SLOTS[27].v) * SKY.zoneHeight);
+const NEAR = SLOTS.reduce((best, _, i) => (i !== 27 && apart(i) < apart(best) ? i : best), 0);
 
 function star(id: string, zone: number, slot: number): PublicCreation {
   return {
@@ -28,7 +32,7 @@ const streamed = { 4: fullZone(4), 5: fullZone(5), 6: fullZone(6) };
 const plan = collectSkyStars(SKY, [6, 5, 4], streamed);
 
 describe("resolveSkyStarTap (MFW-145)", () => {
-  it("RS1 a tap at the derived position of each of the 192 stars returns its id", () => {
+  it("RS1 a tap at the derived position of each of the 168 stars returns its id", () => {
     let n = 0;
     for (const zone of [6, 5, 4]) {
       for (let i = 0; i < SLOTS.length; i++) {
@@ -37,7 +41,7 @@ describe("resolveSkyStarTap (MFW-145)", () => {
         n += 1;
       }
     }
-    expect(n).toBe(192);
+    expect(n).toBe(168);
   });
 
   it("RS2 the hit radius is inclusive just inside and exclusive just outside", () => {
@@ -48,7 +52,7 @@ describe("resolveSkyStarTap (MFW-145)", () => {
 
   it("RS3 the nearest star wins between two neighbours", () => {
     const a = skyCoordToWorld(SKY, SLOTS[27], 6, 6);
-    const b = skyCoordToWorld(SKY, SLOTS[28], 6, 6);
+    const b = skyCoordToWorld(SKY, SLOTS[NEAR], 6, 6);
     const p = { x: a.x + 0.4 * (b.x - a.x), y: a.y + 0.4 * (b.y - a.y) };
     expect(resolveSkyStarTap(SKY, 6, plan, p, 10)).toBe("z6-27");
   });
@@ -62,8 +66,8 @@ describe("resolveSkyStarTap (MFW-145)", () => {
 
   it("RS5 N 6 → 7 moves the zone-6 stars up one row pitch", () => {
     const top = collectSkyStars(SKY, [6], { 6: fullZone(6) });
-    const old = skyCoordToWorld(SKY, SLOTS[56], 6, 6);
-    expect(resolveSkyStarTap(SKY, 7, top, { x: old.x, y: old.y + SKY.rowPitch }, R)).toBe("z6-56");
+    const old = skyCoordToWorld(SKY, SLOTS[TOP], 6, 6);
+    expect(resolveSkyStarTap(SKY, 7, top, { x: old.x, y: old.y + SKY.rowPitch }, R)).toBe(`z6-${TOP}`);
     expect(resolveSkyStarTap(SKY, 7, top, { x: old.x, y: old.y }, R)).toBeNull();
   });
 
@@ -72,7 +76,7 @@ describe("resolveSkyStarTap (MFW-145)", () => {
     expect(r.x).toBeCloseTo(0, 6);
     expect(r.y).toBeCloseTo(9.0625, 6);
     expect(r.z).toBeCloseTo(-4, 6);
-    expect(r.width).toBeCloseTo(6.825, 6);
+    expect(r.width).toBeCloseTo(13.625, 6);
     expect(r.height).toBeCloseTo(17.5, 6);
     expect(skyStarTapRect(SKY, 6, [], R)).toBeNull();
     expect(() => skyStarTapRect(SKY, 6, [7], R)).toThrow(RangeError);

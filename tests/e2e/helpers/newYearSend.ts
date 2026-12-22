@@ -38,13 +38,15 @@ export async function toNewYearSend(
   options: {
     readonly fullZoneIds: readonly number[];
     readonly postZoneId: number;
+    /** zone -> number of stars served (the first slots). */
+    readonly partialZones?: Readonly<Record<number, number>>;
     /** MFW-142: what the mocked server stores for the sent coord (a server move); default: the echo on `postZoneId`. */
     readonly respond?: Parameters<typeof mockChristmasHang>[1]["respond"];
   },
 ): ReturnType<typeof mockChristmasHang> {
   await forceTier(page, 8, 8);
   await installSceneProbe(page);
-  await routeNewYearSky(page, { zoneCount: ZONE_COUNT, fullZoneIds: options.fullZoneIds });
+  await routeNewYearSky(page, { zoneCount: ZONE_COUNT, fullZoneIds: options.fullZoneIds, partialZones: options.partialZones });
   const mock = await mockChristmasHang(page, { zoneId: options.postZoneId, respond: options.respond });
   await page.goto(E2E_PINNED_TIER_URL);
   await waitForNewYearEvent(page);
@@ -115,6 +117,34 @@ export async function readSendGhostMesh(page: Page): Promise<SendGhostMeshState>
     },
     { name: E2E_NEW_YEAR_SEND_GHOST_NAME, ghostKey: E2E_NEW_YEAR_SEND_GHOST_KEY, sourceKey: E2E_NEW_YEAR_STAR_SOURCE_KEY },
   );
+}
+
+interface ProbePoint {
+  clone(): ProbePoint;
+  setFromMatrixPosition(m: unknown): ProbePoint;
+  project(camera: unknown): ProbePoint;
+  x: number;
+  y: number;
+}
+
+/** Where the send ghost is on screen (client px), and whether the canvas is the topmost element there; null when it is not drawn. */
+export async function readSendGhostPoint(page: Page): Promise<{ x: number; y: number; onCanvas: boolean } | null> {
+  return page.evaluate((name) => {
+    const probe = (window as unknown as { __mfwProbe?: { scene: unknown; camera: { position: ProbePoint } | null } }).__mfwProbe;
+    const scene = probe?.scene as { traverse(visit: (o: ProbeObject & { matrixWorld: unknown }) => void): void } | null | undefined;
+    const canvas = document.querySelector("canvas");
+    if (!scene || !probe?.camera || !canvas) return null;
+    let matrix: unknown = null;
+    scene.traverse((o) => {
+      if (o.name === name && o.visible) matrix = o.matrixWorld;
+    });
+    if (matrix === null) return null;
+    const p = probe.camera.position.clone().setFromMatrixPosition(matrix).project(probe.camera);
+    const rect = canvas.getBoundingClientRect();
+    const x = rect.left + ((p.x + 1) / 2) * rect.width;
+    const y = rect.top + ((1 - p.y) / 2) * rect.height;
+    return { x, y, onCanvas: document.elementFromPoint(x, y) === canvas };
+  }, E2E_NEW_YEAR_SEND_GHOST_NAME);
 }
 
 export interface StarLogEntry {

@@ -2,12 +2,14 @@ import type { OrthographicCamera } from "three";
 import { NEW_YEAR_SKY_PLAZA_FOCUS_Y, NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
 import { NEW_YEAR_HERO } from "@/config/events/newYear.hero.config";
 import { NEW_YEAR_HERO_ANCHOR, NEW_YEAR_SHELL_VIEW } from "@/config/events/newYear.scene.config";
-import { NEW_YEAR_SKY, NEW_YEAR_SKY_CAMERA_ELEVATION_DEG } from "@/config/events/newYear.sky.config";
+import { SKY_SEND_HUD, SKY_SEND_WIDE_FROM_PX } from "@/config/events/newYear.send.config";
+import { NEW_YEAR_SKY, NEW_YEAR_SKY_CAMERA_ELEVATION_DEG, NEW_YEAR_SKY_FRAME_VIEW_SIZE } from "@/config/events/newYear.sky.config";
 import { treeRiseCameraTopY, type TreeRiseState } from "@/core/camera/treeGrowth";
 import { applyTreeRigPose, treeTopY, type TreeBandMetrics, type TreeRigState } from "@/core/camera/treeRig";
 import { skyRigMetrics } from "@/core/camera/skyRig";
-import type { ViewFrameSize } from "@/core/camera/viewportFraming";
+import { getFramedCameraZoom, type ViewFrameSize, type ViewportPixelSize } from "@/core/camera/viewportFraming";
 import type { InteractionMode } from "@/core/interaction";
+import type { SkySendView } from "@/core/world/skySend";
 
 /*
  * MFW-135: the two static New Year camera poses. HERO frames the customizer hero at its anchor; SHELL frames the plaza, the "2027"
@@ -86,4 +88,19 @@ export function applyNewYearSkyPose(
   const topY =
     rise === undefined ? treeTopY(NEW_YEAR_SKY_RIG_METRICS, zoneCount) : treeRiseCameraTopY(NEW_YEAR_SKY_RIG_METRICS, zoneCount, rise);
   applyTreeRigPose(rig, NEW_YEAR_SKY_RIG, topY, camera);
+}
+
+/** MFW-178: what a stage of `size` CSS px shows of the sky plane in the send step, with the camera focus at (panX, focusY). */
+export function newYearSendView(size: ViewportPixelSize, panX: number, focusY: number): SkySendView {
+  const zoom = getFramedCameraZoom(size, NEW_YEAR_SHELL_POSE.frameViewSize);
+  const width = size.width / zoom;
+  const room = NEW_YEAR_SKY.zoneWidth - Math.max(width, NEW_YEAR_SKY_FRAME_VIEW_SIZE.width);
+  return {
+    panX,
+    focusY,
+    halfWidth: width / 2,
+    halfHeight: size.height / zoom / Math.cos(NEW_YEAR_SKY_CAMERA_ELEVATION_DEG * DEG) / 2,
+    maxPan: Math.max(0, room / 2),
+    hud: size.width >= SKY_SEND_WIDE_FROM_PX ? SKY_SEND_HUD.wide : SKY_SEND_HUD.stacked,
+  };
 }

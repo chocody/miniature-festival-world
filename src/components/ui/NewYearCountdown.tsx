@@ -55,10 +55,14 @@ const PART_CLASS = "relative [[data-flow-state^=WRITE]_&]:hidden";
 const REPLAY_BANNER_CLASS = "[@media(max-height:30rem)]:[[data-countdown-replay=playing]_&]:text-[2.5rem] [@media(max-height:30rem)]:[[data-countdown-replay=playing]_&]:leading-[3rem]";
 /** The greeting is wider than the digits: while customizing and sending it stays below the festival button. */
 const BANNER_TOP_CLASS = "max-lg:[[data-flow-state^=CUSTOMIZE]_&]:mt-12 max-lg:[[data-flow-state^=RITUAL]_&]:mt-12";
-/** A soft veil in the night sky's own colours (COUNTDOWN_VEIL): it fades the wish stars behind the digits, not the sky. */
+/**
+ * A soft veil in the night sky's own colours (COUNTDOWN_VEIL): it fades the wish stars behind the digits, not the sky. It goes while Find My
+ * is zoomed in (MFW-178): the sky behind is then another part of the gradient, and the veil would show as a box.
+ */
 const VEIL_CLASS = [
   "absolute -inset-x-3 -top-8 -bottom-4 -z-10 xl:-inset-x-6 xl:-inset-y-8 [--veil-fade:1.25rem] xl:[--veil-fade:2rem]",
   "[mask-image:linear-gradient(to_right,transparent,black_var(--veil-fade),black_calc(100%-var(--veil-fade)),transparent),linear-gradient(transparent,black_var(--veil-fade),black_calc(100%-var(--veil-fade)),transparent)] [mask-composite:intersect]",
+  "motion-safe:transition-opacity motion-safe:duration-300 [:root:has([data-sky-zoom=in])_&]:opacity-0!",
 ].join(" ");
 
 const elevationDeg = NEW_YEAR_SKY_CAMERA_ELEVATION_DEG;

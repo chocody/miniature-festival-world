@@ -9,11 +9,18 @@ import type { InteractionMode } from "@/core/interaction";
 import type { HangMotionFrame } from "@/core/effects/treeHangMotion";
 import { isSkySlot, type RitualState, type SavedRelease } from "@/core/ritual/ritualStateMachine";
 import type { PublicCreation } from "@/services/api/creationTypes";
-import { nearestFreeSkySlot, skySlotKey, skySlots, skyZoneRect, type ConstellationSkyConfig } from "./constellationSky";
+import {
+  nearestFreeSkySlot,
+  skySlotKey,
+  skySlots,
+  skyZoneRect,
+  spreadFreeSkySlot,
+  type ConstellationSkyConfig,
+} from "./constellationSky";
 
 /*
- * MFW-141 (story 17.16, plan L17 §B.1): send mode on the New Year sky — the open zone, the camera hold on it, the ghost slot (the
- * free slot nearest the view centre, or the tapped one) and the slot the send ghost mesh shows per ritual phase. Pure and three-free;
+ * MFW-141 (story 17.16, plan L17 §B.1): send mode on the New Year sky — the open zone, the camera hold on it, the ghost slot (a
+ * free slot spread over the zone, or the tapped one) and the slot the send ghost mesh shows per ritual phase. Pure and three-free;
  * not exported from the `@/core/world` barrel. A ghost is parametric only (zone + PlanarZoneCoord, invariant A); the one world point
  * here (a tap hit) is an input that never leaves the 3D layer.
  */
@@ -68,36 +75,83 @@ export function sendView(base: SkyRigView, open: OpenSkyZone | null): SkyRigView
   return Object.freeze({ zoneCount: base.zoneCount, zone: open.zone });
 }
 
-/**
- * The coord at the held view centre of `zone` in an `n`-zone sky: u from the pan x, v from the zone's focus height. Not clamped.
- * Throws RangeError for a zone not in the sky (skyZoneRect).
- */
-export function skyViewCentreCoord(
-  sky: ConstellationSkyConfig,
-  m: TreeBandMetrics,
-  n: number,
-  zone: number,
-  panX: number,
-): PlanarZoneCoord {
-  const rect = skyZoneRect(sky, zone, n);
-  return {
-    mode: "PLANAR_ZONE",
-    u: (panX - rect.origin.x) / sky.zoneWidth,
-    v: (treeTopY(m, n) - bandFocusDepth(m, n, zone) - rect.origin.y) / sky.zoneHeight,
-  };
+/** A part of the screen the HUD covers in the send step, as fractions of the view (0,0 = top left). */
+export interface SkySendHudRect {
+  readonly left: number;
+  readonly right: number;
+  readonly bottom: number;
 }
 
-/** The free slot of the open zone nearest the view centre; null when the zone is full. */
-export function skyCentreGhost(
+/** What the visitor sees in the send step: the framed view on the sky plane (world units) and the HUD over it. */
+export interface SkySendView {
+  /** Focus of the held camera. */
+  readonly panX: number;
+  readonly focusY: number;
+  readonly halfWidth: number;
+  readonly halfHeight: number;
+  /** The camera may pan this far to either side of centerX to show the spot (0: the view already covers the zone). */
+  readonly maxPan: number;
+  readonly hud: readonly SkySendHudRect[];
+}
+
+/** Technical: distance between two tried pans (world units). */
+const PAN_STEP = 0.25;
+
+/** The world y of the camera focus while it holds `zone` in an `n`-zone sky. */
+export function skyFocusY(m: TreeBandMetrics, n: number, zone: number): number {
+  return treeTopY(m, n) - bandFocusDepth(m, n, zone);
+}
+
+/**
+ * The pan nearest the current one that shows world point (x, y) clear of the HUD and at least `margin` inside the sides; null when no
+ * allowed pan does. The current pan wins when it already shows it.
+ */
+export function skySpotPan(sky: ConstellationSkyConfig, view: SkySendView, x: number, y: number, margin: number): number | null {
+  const down = (1 - (y - view.focusY) / view.halfHeight) / 2;
+  const shows = (pan: number) => {
+    if (Math.abs(x - pan) > view.halfWidth - margin) return false;
+    const across = (1 + (x - pan) / view.halfWidth) / 2;
+    return !view.hud.some((r) => down < r.bottom && across > r.left && across < r.right);
+  };
+  if (shows(view.panX)) return view.panX;
+  let best: number | null = null;
+  for (let pan = sky.centerX - view.maxPan; pan <= sky.centerX + view.maxPan; pan += PAN_STEP) {
+    if (shows(pan) && (best === null || Math.abs(pan - view.panX) < Math.abs(best - view.panX))) best = pan;
+  }
+  return best;
+}
+
+/** The default spot, and where the camera pans to show it. */
+export interface SkyDefaultSpot {
+  readonly ghost: SkyGhost;
+  readonly panX: number;
+}
+
+/**
+ * MFW-178: the spot of a visitor who chose none (spreadFreeSkySlot): spread over the whole zone, preferring one the camera can show
+ * clear of the HUD. `roll` in [0, 1) is fixed per attempt. Null when the zone is full.
+ */
+export function skyDefaultSpot(
   sky: ConstellationSkyConfig,
-  m: TreeBandMetrics,
   open: OpenSkyZone,
   n: number,
-  panX: number,
+  view: SkySendView,
   occ: Occ,
-): SkyGhost | null {
-  const slot = nearestFreeSkySlot(sky, skyViewCentreCoord(sky, m, n, open.zone, panX), occ);
-  return slot === null ? null : Object.freeze({ zone: open.zone, slot });
+  roll: number,
+  look: Readonly<{ spread: number; margins: readonly number[] }>,
+): SkyDefaultSpot | null {
+  const rect = skyZoneRect(sky, open.zone, n);
+  const panFor = (s: PlanarZoneCoord): number | null => {
+    for (const margin of look.margins) {
+      const pan = skySpotPan(sky, view, rect.origin.x + s.u * sky.zoneWidth, rect.origin.y + s.v * sky.zoneHeight, margin);
+      if (pan !== null) return pan;
+    }
+    return null;
+  };
+  const slot =
+    spreadFreeSkySlot(sky, occ, roll, look.spread, (s) => panFor(s) !== null) ?? spreadFreeSkySlot(sky, occ, roll, look.spread);
+  if (slot === null) return null;
+  return Object.freeze({ ghost: Object.freeze({ zone: open.zone, slot }), panX: panFor(slot) ?? view.panX });
 }
 
 /** A tap's sky-plane hit → the nearest free slot of the open zone; null off the zone (past `tolerance`) or when it is full. */

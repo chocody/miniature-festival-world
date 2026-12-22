@@ -1,19 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { NEW_YEAR_FIND_MY_VIEW } from "@/config/events/newYear.camera.config";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import {
   beginSkyPanFlight,
-  cancelSkyPanFlight,
-  createSkyPanFlight,
+  beginSkyZoom,
   cutSkyPanFlight,
+  isSkyZoomMoving,
   skyFindMyPose,
   type SkyPanFlightState,
+  type SkyZoomState,
 } from "@/core/camera/skyFindMy";
 import { beginSkyFlight } from "@/core/camera/skyRig";
 import { cutTreeRise, type TreeRiseState } from "@/core/camera/treeGrowth";
 import { cutTreeRigTo, type TreeRigState } from "@/core/camera/treeRig";
-import type { InteractionAction, InteractionMode } from "@/core/interaction";
+import type { InteractionMode } from "@/core/interaction";
 import { zoneStarPlacements } from "@/core/world/skyStars";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useWorldStore } from "@/store/useWorldStore";
@@ -24,6 +26,7 @@ import { NEW_YEAR_SKY_RIG_METRICS } from "./newYearCamera";
  * focusRequestId; the zone follow (useSkyCamera) already travels there. This hook adds the pan to the star's u (a second flight on
  * the tree-rise integrator, stepped in SkyCameraRig) and exposes the mark. It only reads the world store; it never writes a store and
  * never opens the wish bubble or popup. The pose is derived from the stored coord of the drawn star (A, B); nothing is persisted.
+ * MFW-178: it also zooms in until the star's design is easy to see; useSkyCamera owns that zoom and ends it.
  */
 
 export interface UseNewYearFindMyArgs {
@@ -32,6 +35,8 @@ export interface UseNewYearFindMyArgs {
   readonly zoneCount: number;
   readonly getRig: () => TreeRigState;
   readonly getFlight: () => TreeRiseState;
+  readonly getPanFlight: () => SkyPanFlightState;
+  readonly getSkyZoom: () => SkyZoomState;
   /** Stable: asks the demand-mode canvas for a frame. */
   readonly requestFrame: () => void;
 }
@@ -39,17 +44,22 @@ export interface UseNewYearFindMyArgs {
 export interface NewYearFindMyControls {
   readonly markedId: string | null;
   readonly requestId: number;
-  readonly getPanFlight: () => SkyPanFlightState;
-  /** True while the rig is in FLIGHT or the pan flight runs. */
+  /** True while the camera is on its way to the star: the rig in FLIGHT, the pan flight or the zoom in. */
   readonly isFlying: () => boolean;
-  /** Stable: a drag takes over the camera and ends the pan flight. */
-  readonly onAction: (a: InteractionAction) => void;
 }
 
-export function useNewYearFindMy({ mode, sceneShown, zoneCount, getRig, getFlight, requestFrame }: UseNewYearFindMyArgs): NewYearFindMyControls {
+export function useNewYearFindMy({
+  mode,
+  sceneShown,
+  zoneCount,
+  getRig,
+  getFlight,
+  getPanFlight,
+  getSkyZoom,
+  requestFrame,
+}: UseNewYearFindMyArgs): NewYearFindMyControls {
   const focusedCreationId = useWorldStore((s) => s.focusedCreationId);
   const focusRequestId = useWorldStore((s) => s.focusRequestId);
-  const [pan] = useState(createSkyPanFlight);
   const zoneCountRef = useRef(zoneCount);
   useLayoutEffect(() => {
     zoneCountRef.current = zoneCount;
@@ -58,14 +68,10 @@ export function useNewYearFindMy({ mode, sceneShown, zoneCount, getRig, getFligh
   const seenRequestIdRef = useRef(focusRequestId);
   const active = mode === "WORLD_EXPLORE" && sceneShown;
 
-  const getPanFlight = useCallback(() => pan, [pan]);
-  const isFlying = useCallback(() => getRig().phase === "FLIGHT" || pan.active, [getRig, pan]);
-  const onAction = useCallback(
-    (action: InteractionAction) => {
-      if (action.type === "PAN_RIVER") cancelSkyPanFlight(pan);
-    },
-    [pan],
-  );
+  const isFlying = useCallback(() => {
+    const zoom = getSkyZoom();
+    return getRig().phase === "FLIGHT" || getPanFlight().active || (zoom.held && isSkyZoomMoving(zoom));
+  }, [getRig, getPanFlight, getSkyZoom]);
 
   useEffect(() => {
     if (seenRequestIdRef.current === focusRequestId) return;
@@ -80,7 +86,9 @@ export function useNewYearFindMy({ mode, sceneShown, zoneCount, getRig, getFligh
       const pose = skyFindMyPose(NEW_YEAR_SKY_RIG_METRICS, NEW_YEAR_SKY, zoneCountRef.current, item.zoneId, placement.coord);
       const rig = getRig();
       const flight = getFlight();
-      if (useDeviceStore.getState().reducedMotion) {
+      const pan = getPanFlight();
+      const { reducedMotion } = useDeviceStore.getState();
+      if (reducedMotion) {
         cutTreeRigTo(rig, { yawRad: rig.yawRad, depth: pose.depth });
         cutTreeRise(flight);
         cutSkyPanFlight(rig, pan, pose.panX);
@@ -88,16 +96,15 @@ export function useNewYearFindMy({ mode, sceneShown, zoneCount, getRig, getFligh
         beginSkyFlight(rig, flight, { yawRad: rig.yawRad, depth: pose.depth });
         beginSkyPanFlight(rig, pan, pose.panX);
       }
+      beginSkyZoom(getSkyZoom(), NEW_YEAR_FIND_MY_VIEW.zoom / placement.size, reducedMotion);
       requestFrame();
       return;
     }
-  }, [focusRequestId, focusedCreationId, active, getRig, getFlight, pan, requestFrame]);
+  }, [focusRequestId, focusedCreationId, active, getRig, getFlight, getPanFlight, getSkyZoom, requestFrame]);
 
   return {
     markedId: active ? focusedCreationId : null,
     requestId: focusRequestId,
-    getPanFlight,
     isFlying,
-    onAction,
   };
 }

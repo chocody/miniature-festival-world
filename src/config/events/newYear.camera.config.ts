@@ -43,6 +43,14 @@ export const NEW_YEAR_SKY_FLIGHT: TreeRiseConfig = Object.freeze({
   restSpeed: CAMERA_PAN_STOP_SPEED,
 });
 
+/**
+ * MFW-178: Find My zooms in on the visitor's own star. DRAFT.
+ * - zoom: the factor on the framed zoom for a star of size 1. A smaller star gets more and a larger one less, so every star ends
+ *   equally large.
+ * - drop: how far below the middle of the view the star comes to rest (a fraction of the view height), clear of the countdown digits.
+ */
+export const NEW_YEAR_FIND_MY_VIEW = Object.freeze({ zoom: 5, drop: 0.14 });
+
 /** MFW-143 (17.18): the spring that raises the zones after a growth: the sky flight spring (the CHRISTMAS_TREE_RISE values; no new product number). */
 export const NEW_YEAR_SKY_RISE: TreeRiseConfig = NEW_YEAR_SKY_FLIGHT;
 

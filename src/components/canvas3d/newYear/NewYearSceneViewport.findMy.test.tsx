@@ -1,20 +1,23 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrthographicCamera } from "three";
+import { NEW_YEAR_FIND_MY_VIEW } from "@/config/events/newYear.camera.config";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { STAR_DESIGN_IDS, type StarDesignId } from "@/config/starDesigns.config";
 import { skyFindMyPose } from "@/core/camera/skyFindMy";
 import { skySlots } from "@/core/world/constellationSky";
+import { skyStarSize } from "@/core/world/skyStars";
 import type { PublicCreation } from "@/services/api/creationTypes";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useWorldStore } from "@/store/useWorldStore";
 import type { NewYearStarBatches, NewYearStarsInput } from "./newYearStarBatches";
 import { NEW_YEAR_SKY_RIG_METRICS } from "./newYearCamera";
+import { NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
 import { NewYearSceneViewport } from "./NewYearSceneViewport";
 
 /* MFW-144: Find My in the viewport: the pan to the star and its mark, both driven from SkyCameraRig's one frame loop. */
 
-type FrameCallback = (state: { invalidate: () => void; camera: OrthographicCamera }, delta: number) => void;
+type FrameCallback = (state: { invalidate: () => void; camera: OrthographicCamera; size: { width: number; height: number } }, delta: number) => void;
 const r3f = vi.hoisted(() => ({ camera: null as OrthographicCamera | null, useFrame: vi.fn<(cb: FrameCallback) => void>() }));
 vi.mock("@react-spring/three", () => {
   throw new Error("the New Year viewport must not use a spring");
@@ -81,8 +84,11 @@ vi.mock("./newYearStarBatches", async (importOriginal) => {
 });
 
 const SLOTS = skySlots(NEW_YEAR_SKY);
-const REST = 0.3125;
-const MARKED = Math.fround(REST * 1.2);
+/** The own size of the star of zone 2 in slot `i` (MFW-178). */
+const size = (i: number) => skyStarSize(NEW_YEAR_SKY, 2, SLOTS[i]);
+const rest = (i: number) => Math.fround(0.140625 * size(i));
+const MARKED = Math.fround(rest(32) * 1.2);
+const ZOOM = NEW_YEAR_FIND_MY_VIEW.zoom / size(32);
 const N = 6;
 const POSE = skyFindMyPose(NEW_YEAR_SKY_RIG_METRICS, NEW_YEAR_SKY, N, 2, SLOTS[32]);
 function star(id: string, zone: number, slot: number, design: StarDesignId): PublicCreation {
@@ -117,7 +123,7 @@ const diag = (b: NewYearStarBatches, id: string) => {
 const frameOnce = (dt = 0.016) => {
   const callback = r3f.useFrame.mock.lastCall![0];
   const camera = r3f.camera!;
-  act(() => callback({ invalidate: vi.fn(), camera }, dt));
+  act(() => callback({ invalidate: vi.fn(), camera, size: { width: 390, height: 844 } }, dt));
 };
 const bump = () => act(() => useWorldStore.setState((s) => ({ focusedCreationId: ID, focusRequestId: s.focusRequestId + 1 })));
 async function mountAtZone2(reducedMotion: boolean) {
@@ -150,7 +156,7 @@ describe("NewYearSceneViewport Find My (MFW-144)", () => {
     expect(r3f.camera!.position.x).toBe(POSE.panX);
     const b = lastBatches();
     expect(diag(b, ID)).toBe(MARKED);
-    expect(diag(b, "z2-33")).toBe(REST);
+    expect(diag(b, "z2-33")).toBe(rest(33));
   });
 
   it("VFY2 default motion: frames to rest end exactly on the star and the mark settles at the steady size", async () => {
@@ -183,7 +189,56 @@ describe("NewYearSceneViewport Find My (MFW-144)", () => {
       frameOnce();
       expect(diag(lastBatches(), ID), `frame ${k}`).toBe(MARKED);
     }
-    const others = SLOTS.map((_, i) => `z2-${i}`).filter((id) => id !== ID).map((id) => diag(lastBatches(), id));
-    expect(others.some((s) => s !== REST)).toBe(true);
+    const others = SLOTS.map((_, i) => `z2-${i}`).filter((id) => id !== ID);
+    expect(others.some((id) => diag(lastBatches(), id) !== rest(Number(id.slice(3))))).toBe(true);
+  });
+
+  it("VFY4 (MFW-178) the zoom: in on the star, `data-sky-zoom` follows it, and leaving the world view is the normal zoom at once", async () => {
+    useDeviceStore.setState({ reducedMotion: true });
+    useWorldStore.setState({ zoneCount: N, currentZoneId: 2, streamedZoneItems: { 2: fullZone(2) } });
+    const { rerender } = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    await flush();
+    frameOnce();
+    const el = screen.getByLabelText(NEW_YEAR_SCENE_SECTION_LABEL);
+    const normal = r3f.camera!.zoom;
+    expect(el.dataset.skyZoom).toBe("out");
+    bump();
+    frameOnce();
+    expect(r3f.camera!.zoom / normal).toBeCloseTo(ZOOM, 9);
+    expect(el.dataset.skyZoom).toBe("in");
+    rerender(<NewYearSceneViewport mode="CUSTOMIZE" />);
+    await flush();
+    rerender(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    await flush();
+    frameOnce();
+    expect(r3f.camera!.zoom).toBe(normal);
+    expect(el.dataset.skyZoom).toBe("out");
+  });
+
+  it("VFY5 (MFW-178) the midnight show returns to the normal zoom, never in one step", async () => {
+    let t = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => t);
+    useDeviceStore.setState({ reducedMotion: false });
+    useWorldStore.setState({ zoneCount: N, currentZoneId: 2, streamedZoneItems: { 2: fullZone(2) } });
+    const { rerender } = render(<NewYearSceneViewport mode="WORLD_EXPLORE" fireworkShowAtMs={null} />);
+    await flush();
+    frameOnce();
+    const normal = r3f.camera!.zoom;
+    bump();
+    for (let k = 0; k < 400; k++) {
+      t += 16;
+      frameOnce();
+    }
+    expect(r3f.camera!.zoom / normal).toBeCloseTo(ZOOM, 9);
+    rerender(<NewYearSceneViewport mode="WORLD_EXPLORE" fireworkShowAtMs={5000} />);
+    await flush();
+    let last = r3f.camera!.zoom;
+    for (let k = 0; k < 400; k++) {
+      t += 16;
+      frameOnce();
+      expect(last / r3f.camera!.zoom).toBeLessThan(1.15);
+      last = r3f.camera!.zoom;
+    }
+    expect(last).toBe(normal);
   });
 });

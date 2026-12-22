@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { STAR_DEFAULT_DESIGN } from "@/config/starDesigns.config";
 import { parsePersistableCoord } from "@/core/coordinates/validateCoord";
-import { nearestFreeSkySlot, skySlots } from "@/core/world/constellationSky";
+import { nearestFreeSkySlot, skySlots, spreadFreeSkySlot } from "@/core/world/constellationSky";
+import { createNewYearReleaseAdapter } from "./newYearReleaseAdapter";
 import { slotsOfBand } from "@/core/world/growingTree";
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
 import { buildReleaseCoord } from "@/core/ritual";
@@ -45,8 +46,17 @@ describe("new_year release adapter", () => {
     expect(adapter.acceptsOrigin({ kind: "hang", candidate: TREE })).toBe(false);
   });
 
-  it("NA2: default candidate is the first sky slot", () => {
-    expect(adapter.defaultCandidate(ctxFor(none).ctx)).toEqual(slot(0));
+  it("NA2: default candidate is a free slot spread over the zone (MFW-178); a full zone gives the first slot", () => {
+    const at = (r: number) => createNewYearReleaseAdapter(NEW_YEAR_SKY, () => r);
+    const taken = [slot(0), slot(1), slot(2)];
+    const ctx = ctxFor(z(1, taken.map(item))).ctx;
+    for (const r of [0, 0.3, 0.9]) {
+      expect(at(r).defaultCandidate(ctxFor(none).ctx)).toEqual(spreadFreeSkySlot(NEW_YEAR_SKY, [], r, 0.7));
+      expect(at(r).defaultCandidate(ctx)).toEqual(spreadFreeSkySlot(NEW_YEAR_SKY, taken, r, 0.7));
+    }
+    expect(at(0).defaultCandidate(ctx)).not.toEqual(at(0.9).defaultCandidate(ctx));
+    expect(at(0.5).defaultCandidate(ctxFor(z(1, skySlots(NEW_YEAR_SKY).map(item))).ctx)).toEqual(slot(0));
+    expect(skySlots(NEW_YEAR_SKY)).toContainEqual(adapter.defaultCandidate(ctxFor(none).ctx));
   });
 
   it("NA3: buildCoord is a fresh 3-key planar coord", () => {
@@ -80,7 +90,7 @@ describe("new_year release adapter", () => {
     expect(skySlots(NEW_YEAR_SKY)).toContainEqual(out.landing);
 
     const all = skySlots(NEW_YEAR_SKY);
-    expect(all).toHaveLength(64);
+    expect(all).toHaveLength(56);
     const full = await adapter.resolveLanding(slot(3), ctxFor(z(1, all.map(item))).ctx);
     expect(full).toEqual({ landing: slot(3), collided: false });
 

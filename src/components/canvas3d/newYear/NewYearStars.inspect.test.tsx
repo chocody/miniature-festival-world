@@ -3,7 +3,6 @@ import { OrthographicCamera } from "three";
 import { createRef, type RefObject } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NEW_YEAR_SKY, SKY_STAR_HIT_RADIUS } from "@/config/events/newYear.sky.config";
-import { SKY_STAR_WORLD_SCALE } from "@/config/events/newYear.stars.config";
 import type { QualityTier } from "@/config/performance.config";
 import { STAR_DESIGN_IDS, type StarDesignId } from "@/config/starDesigns.config";
 import { skySlots } from "@/core/world/constellationSky";
@@ -148,7 +147,7 @@ describe("NewYearStars inspect (MFW-145)", () => {
     for (const d of STAR_DESIGN_IDS) {
       const m = b.meshes[d].instanceMatrix.array;
       for (let i = 0; i < b.meshes[d].count; i++) {
-        for (const k of [0, 5, 10]) expect(m[i * 16 + k]).toBeCloseTo(SKY_STAR_WORLD_SCALE, 6);
+        for (const k of [0, 5, 10]) expect(m[i * 16 + k]).toBe(b.restScales[d][i]);
       }
     }
   });

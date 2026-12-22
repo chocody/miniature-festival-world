@@ -5,6 +5,7 @@ import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { STAR_DESIGN_IDS, type StarDesignId } from "@/config/starDesigns.config";
 import type { InteractionMode } from "@/core/interaction";
 import { skySlots } from "@/core/world/constellationSky";
+import { skyStarSize } from "@/core/world/skyStars";
 import type { PublicCreation } from "@/services/api/creationTypes";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useWorldStore } from "@/store/useWorldStore";
@@ -13,7 +14,7 @@ import { NewYearSceneViewport } from "./NewYearSceneViewport";
 
 /* MFW-138: the viewport mounts the wish stars in every mode and runs their twinkle from SkyCameraRig's one frame loop. */
 
-type FrameCallback = (state: { invalidate: () => void; camera: OrthographicCamera }, delta: number) => void;
+type FrameCallback = (state: { invalidate: () => void; camera: OrthographicCamera; size: { width: number; height: number } }, delta: number) => void;
 const r3f = vi.hoisted(() => ({ camera: null as OrthographicCamera | null, useFrame: vi.fn<(cb: FrameCallback) => void>() }));
 vi.mock("@react-spring/three", () => {
   throw new Error("the New Year viewport must not use a spring");
@@ -122,7 +123,7 @@ describe("NewYearSceneViewport wish stars (MFW-138)", () => {
       const { unmount } = render(<NewYearSceneViewport mode={mode} />);
       await flush();
       expect(lastApplied().plan.zones.join(","), mode).toBe("3,2,4,1,5");
-      expect(lastApplied().plan.total, mode).toBe(320);
+      expect(lastApplied().plan.total, mode).toBe(280);
       unmount();
     }
   });
@@ -141,11 +142,13 @@ describe("NewYearSceneViewport wish stars (MFW-138)", () => {
     const b = lastBatches();
     const classic = b.meshes.star_classic_01;
     expect(classic.count).toBeGreaterThan(0);
-    expect(classic.instanceMatrix.array[0]).toBe(0.3125);
+    const rest = b.restScales.star_classic_01[0];
+    expect(rest).toBe(Math.fround(0.140625 * skyStarSize(NEW_YEAR_SKY, 6, SLOTS[STAR_DESIGN_IDS.indexOf("star_classic_01")])));
+    expect(classic.instanceMatrix.array[0]).toBe(rest);
     vi.spyOn(Date, "now").mockReturnValue(1150);
     const callback = r3f.useFrame.mock.lastCall![0];
-    act(() => callback({ invalidate: vi.fn(), camera: r3f.camera! }, 0.016));
-    if (reducedMotion) expect(classic.instanceMatrix.array[0], label).toBe(0.3125);
-    else expect(classic.instanceMatrix.array[0], label).not.toBe(0.3125);
+    act(() => callback({ invalidate: vi.fn(), camera: r3f.camera!, size: { width: 390, height: 844 } }, 0.016));
+    if (reducedMotion) expect(classic.instanceMatrix.array[0], label).toBe(rest);
+    else expect(classic.instanceMatrix.array[0], label).not.toBe(rest);
   });
 });

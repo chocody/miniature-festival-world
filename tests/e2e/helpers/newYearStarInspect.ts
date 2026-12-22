@@ -1,9 +1,15 @@
 import { expect, type Page } from "@playwright/test";
 import { CHRISTMAS_E2E_MY_CREATIONS_STORAGE_KEY, CHRISTMAS_E2E_OWNER_TOKEN_STORAGE_KEY } from "../fixtures/christmasInspectFixtures";
 import { e2eOwnerToken } from "../fixtures/createCreationFixtures";
-import { NEW_YEAR_E2E_CREATIONS_PATH, NEW_YEAR_E2E_EVENT_ID, NEW_YEAR_E2E_FIRST_ZONE } from "../fixtures/newYearFixtures";
+import {
+  NEW_YEAR_E2E_CREATIONS_PATH,
+  NEW_YEAR_E2E_EVENT_ID,
+  NEW_YEAR_E2E_FIRST_ZONE,
+  NEW_YEAR_E2E_SLOT_TABLE,
+  NEW_YEAR_E2E_SLOT_UV_DENOMINATOR,
+} from "../fixtures/newYearFixtures";
 import { E2E_NEW_YEAR_STAR_BATCH_PREFIX, E2E_NEW_YEAR_STAR_VIEWS } from "../fixtures/newYearStarFixtures";
-import { NEW_YEAR_E2E_INSPECT_MIN_SLOT, NEW_YEAR_E2E_STAR_IDS_KEY, makeNewYearInspectZoneBody } from "../fixtures/newYearStarInspectFixtures";
+import { NEW_YEAR_E2E_INSPECT_MIN_V, NEW_YEAR_E2E_STAR_IDS_KEY, makeNewYearInspectZoneBody } from "../fixtures/newYearStarInspectFixtures";
 import { routeNewYearSky, waitForNewYearEvent } from "./newYear";
 import { E2E_PINNED_TIER_URL, installSceneProbe } from "./sceneProbe";
 import { forceTier } from "./stage";
@@ -124,7 +130,7 @@ export function readStarPoints(page: Page): Promise<StarPoint[]> {
   );
 }
 
-/** Polls for `n` stars of the newest zone, slot >= NEW_YEAR_E2E_INSPECT_MIN_SLOT, on the canvas; returns their ids. */
+/** Polls for `n` stars of the newest zone, at or above NEW_YEAR_E2E_INSPECT_MIN_V, on the canvas; returns their ids. */
 export async function pickStarIds(page: Page, n: number): Promise<string[]> {
   let found: string[] = [];
   await expect
@@ -133,7 +139,7 @@ export async function pickStarIds(page: Page, n: number): Promise<string[]> {
       found = points
         .filter((p) => {
           const parts = starIdParts(p.id);
-          return p.onCanvas && parts.zone === NEWEST_ZONE && parts.slot >= NEW_YEAR_E2E_INSPECT_MIN_SLOT;
+          return p.onCanvas && parts.zone === NEWEST_ZONE && NEW_YEAR_E2E_SLOT_TABLE[parts.slot][1] / NEW_YEAR_E2E_SLOT_UV_DENOMINATOR >= NEW_YEAR_E2E_INSPECT_MIN_V;
         })
         .map((p) => p.id)
         .slice(0, n);
