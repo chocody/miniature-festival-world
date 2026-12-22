@@ -106,6 +106,9 @@ export interface EventCountdownCopy {
   readonly finalMinute: string;
   readonly thaiTimeNote: string;
   readonly greeting: string;
+  /** The button that plays the midnight show again, and the same button while it plays (MFW-177). */
+  readonly replay: string;
+  readonly stopReplay: string;
 }
 /** The loading screen (MFW-162, DRAFT copy): a status line and the greetings that rotate below it (at least one). */
 export interface EventLoadingCopy {

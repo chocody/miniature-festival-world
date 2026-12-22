@@ -1,8 +1,8 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { NEW_YEAR_E2E_TIME_PATH } from "./fixtures/newYearFixtures";
+import { expect, test, type Page } from "@playwright/test";
 import { E2E_NEW_YEAR_FIREWORK_SHOW, E2E_SCENE_FIREWORKS_NAME } from "./fixtures/newYearPlazaFxFixtures";
 import { locateNewYearFxTargets } from "./helpers/newYearPlazaFx";
-import { openNewYearPlaza, type NewYearPlazaTier } from "./helpers/newYearScene";
+import type { NewYearPlazaTier } from "./helpers/newYearScene";
+import { openNewYearShowAt as openAt, readFireworks as readShow, shootNewYear as shoot } from "./helpers/newYearShow";
 import { sceneObjectVisible } from "./helpers/sceneProbe";
 
 /**
@@ -18,74 +18,8 @@ const LOAD_AT = "2026-12-31T16:59:20.000Z";
 /** 00:00:05: a visitor who opens the page in the middle of the show. */
 const LATE_AT = "2026-12-31T17:00:05.000Z";
 const MIDNIGHT_MS = Date.parse("2026-12-31T17:00:00.000Z");
-const STARS_PER_ZONE = 30;
 /** From one launch to a moment when the newest burst is open and older ones still fall. */
 const OPEN_BURST_MS = 1_300;
-
-async function openAt(page: Page, time: string, options: { zoneCount: number; tier: NewYearPlazaTier }): Promise<void> {
-  await page.clock.install({ time: new Date(time) });
-  await page.route(
-    (url) => url.pathname === NEW_YEAR_E2E_TIME_PATH,
-    async (route) => {
-      if (route.request().method() !== "GET") return route.fallback();
-      return route.fulfill({ status: 200, json: { now: await page.evaluate(() => new Date().toISOString()) } });
-    },
-  );
-  await openNewYearPlaza(page, { ...options, starsPerZone: STARS_PER_ZONE });
-  await expect(page.getByTestId("loading-screen")).toHaveCount(0, { timeout: 25_000 });
-  await expect(page.locator(HUD)).toHaveAttribute("data-countdown-synced", "true");
-}
-
-interface ProbeObject {
-  name: string;
-  visible: boolean;
-  count: number;
-  instanceMatrix: { array: ArrayLike<number> };
-  matrixWorld: { elements: number[] };
-}
-interface ProbeVector {
-  set(x: number, y: number, z: number): ProbeVector;
-  applyMatrix4(m: unknown): ProbeVector;
-  project(camera: unknown): ProbeVector;
-  x: number;
-  y: number;
-}
-interface ProbeWindow {
-  __mfwProbe?: {
-    scene: { traverse(visit: (o: ProbeObject) => void): void } | null;
-    camera: { position: { clone(): ProbeVector } } | null;
-    renderer: { info: { render: { frame: number } } } | null;
-  };
-}
-
-/** The drawn firework dots: how many, and the part of them on the screen; `frame` counts the frames drawn so far. */
-async function readShow(page: Page): Promise<{ dots: number; onScreen: number; frame: number; sum: number }> {
-  return page.evaluate((name) => {
-    const probe = (window as unknown as ProbeWindow).__mfwProbe;
-    const out = { dots: 0, onScreen: 0, frame: probe?.renderer?.info.render.frame ?? -1, sum: 0 };
-    const camera = probe?.camera;
-    if (!probe?.scene || !camera) return out;
-    const v = camera.position.clone();
-    probe.scene.traverse((o) => {
-      if (o.name !== name || !o.visible) return;
-      out.dots = o.count;
-      for (let i = 0; i < o.count; i++) {
-        const m = o.instanceMatrix.array;
-        out.sum += m[16 * i] + m[16 * i + 12] + m[16 * i + 13];
-        v.set(m[16 * i + 12], m[16 * i + 13], m[16 * i + 14]).applyMatrix4(o.matrixWorld).project(camera);
-        if (Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1) out.onScreen += 1;
-      }
-    });
-    return out;
-  }, E2E_SCENE_FIREWORKS_NAME);
-}
-
-async function shoot(page: Page, testInfo: TestInfo, file: string): Promise<void> {
-  await page.evaluate(() => document.getAnimations().forEach((a) => a instanceof CSSTransition && a.finish()));
-  const path = testInfo.outputPath(file);
-  await page.screenshot({ path });
-  await testInfo.attach(file, { path, contentType: "image/png" });
-}
 
 /** Holds the page's clock at `launch` + OPEN_BURST_MS of the show, with the fireworks before it drawn as they went. */
 async function holdMidShow(page: Page, tier: NewYearPlazaTier): Promise<void> {

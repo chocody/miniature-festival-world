@@ -20,7 +20,7 @@ import { CustomizerPanel } from "./CustomizerPanel";
 import { EventCopyProvider } from "./EventCopyContext";
 import { NewYearCountdown } from "./NewYearCountdown";
 import { getEventCopy } from "@/config/events/eventCopy.config";
-import { newYearCountdownConfig } from "@/config/events/newYear.config";
+import { newYearConfig, newYearCountdownConfig } from "@/config/events/newYear.config";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { FlowStepPlaceholder } from "./FlowStepPlaceholder";
 import { LoadingScreen } from "./LoadingScreen";
@@ -48,6 +48,8 @@ const ChristmasSceneViewport = lazy(() =>
 const NewYearSceneViewport = lazy(() =>
   import("@/components/canvas3d/newYear/NewYearSceneViewport").then((m) => ({ default: m.NewYearSceneViewport })),
 );
+
+const NEW_YEAR_CLOSES_AT_MS = Math.max(...newYearConfig.dateWindows.map((w) => Date.parse(w.endsAt)));
 
 /** Mounts with the lazy scene (same Suspense boundary) and reports it once (MFW-162). */
 function SceneMountedMarker({ onMounted }: { readonly onMounted: () => void }): null {
@@ -86,7 +88,7 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
   const starDesign = useBuilderStore((s) => s.starAppearance?.design ?? STAR_DEFAULT_DESIGN);
   const world = EVENT_WORLDS[eventId];
   const countdownCopy = getEventCopy(eventId).countdown;
-  // MFW-172, MFW-148: the one countdown phase and midnight the scene follows (the HUD's server clock); null = no countdown.
+  // MFW-172, MFW-148: the one countdown phase and midnight the scene follows (the HUD's server clock, or its replay: MFW-177); null = no countdown.
   const [countdownShow, setCountdownShow] = useState<CountdownShow | null>(null);
   const onCountdownPhase = useCallback((phase: CountdownPhase, midnightAtMs: number) => setCountdownShow({ phase, midnightAtMs }), []);
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
@@ -178,6 +180,7 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
           targetAtMs={countdownTargetAtMs}
           timings={newYearCountdownConfig}
           onPhase={onCountdownPhase}
+          replay={{ eventClosesAtMs: NEW_YEAR_CLOSES_AT_MS, exploring: flowState === "SHARED_WORLD_EXPLORE" }}
         />
       )}
     </>

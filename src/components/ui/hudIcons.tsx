@@ -136,6 +136,25 @@ export function StarIcon({ className }: HudIconProps): JSX.Element {
   );
 }
 
+/** MFW-177: a round arrow (play the show again). */
+export function ReplayIcon({ className }: HudIconProps): JSX.Element {
+  return (
+    <Svg glyph="replay" className={className}>
+      <path d="M5.6 7.2A8 8 0 1 1 4 12" stroke="currentColor" strokeWidth="2.2" />
+      <path d="M5 3v4.8h4.8" stroke="currentColor" strokeWidth="2.2" />
+    </Svg>
+  );
+}
+
+/** MFW-177: a filled square (stop the replay). */
+export function StopIcon({ className }: HudIconProps): JSX.Element {
+  return (
+    <Svg glyph="stop" className={className}>
+      <rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" />
+    </Svg>
+  );
+}
+
 /** Per-event Find My row icon (MFW-91). The exhaustive switch makes a new icon id a type error until it is drawn. */
 export function FindMyIcon({ icon, className }: HudIconProps & { readonly icon: EventFindMyIconId }): JSX.Element {
   switch (icon) {
