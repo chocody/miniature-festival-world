@@ -23,6 +23,9 @@ const SMALL = { name: "small", width: 360, height: 640 } as const;
 const DESKTOP = { name: "desktop", width: 1440, height: 900 } as const;
 const PANEL = '[data-overlay-slot="panel"]';
 const NAV = '[data-testid="zone-navigator"]';
+/** HIGH trees of up to 40 bands on SwiftShader: a desktop view needs about 30 s on the CI runner. Every wait keeps its own limit. */
+const TEST_TIMEOUT_MS = 180_000;
+test.describe.configure({ timeout: TEST_TIMEOUT_MS });
 /** Test only: a pixel of rounding. */
 const PX = 1;
 
