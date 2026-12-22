@@ -2,7 +2,7 @@ import { type BufferGeometry, MeshStandardMaterial, SphereGeometry } from "three
 import { KRATHONG_MATTE_SURFACE } from "@/config/krathongModel.config";
 import { ORNAMENT_FALLBACK_SPHERE_SEGMENTS } from "@/config/ornamentModels.config";
 import { STAR_DESIGN_IDS, type StarDesignId } from "@/config/starDesigns.config";
-import { STAR_DESIGN_BODY_MATERIAL, STAR_MODEL_RADIUS, starDesignSource, type StarLod } from "@/config/starModels.config";
+import { STAR_DESIGN_BODY_MATERIAL, STAR_MODEL_RADIUS, starDesignSource, type StarGlowSpec, type StarLod } from "@/config/starModels.config";
 import { buildStarDesignMeshData } from "@/core/customization/starMeshData";
 import { buildDesignGeometry } from "../designGeometry";
 import { loadStarDesign, type StarDesignLoad } from "./starDesignLoader";
@@ -35,6 +35,8 @@ export interface CreateStarAssetsOptions {
   readonly loadDesign?: StarDesignLoad;
   /** Default: buildStarDesignMeshData. Tests inject a spy. */
   readonly buildProcedural?: typeof buildStarDesignMeshData;
+  /** MFW-178: makes the small stars of the sky shine; the same shader program (uniforms only). Default: the matte clay look. */
+  readonly glow?: StarGlowSpec;
 }
 
 const key = (design: string, lod: string) => `${design}@${lod}`;
@@ -59,6 +61,14 @@ export function createStarAssets(options: CreateStarAssetsOptions = {}): StarAss
   for (const id of STAR_DESIGN_IDS) {
     const tint = starDesignSource(id).fallbackColor;
     if (!fallbackByColor.has(tint)) fallbackByColor.set(tint, new MeshStandardMaterial({ ...KRATHONG_MATTE_SURFACE, color: tint }));
+  }
+  if (options.glow !== undefined) {
+    const { brightness, emissive, emissiveIntensity } = options.glow;
+    for (const m of [designMaterial, ...fallbackByColor.values()]) {
+      m.color.multiplyScalar(brightness);
+      m.emissive.set(emissive);
+      m.emissiveIntensity = emissiveIntensity;
+    }
   }
   const requested = new Set<string>();
   const geometries = new Map<string, BufferGeometry>();

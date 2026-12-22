@@ -1,5 +1,5 @@
 import { LIVING_WORLD_TIERS, type RenderTier } from "@/config/performance.config";
-import { STAR_MODEL_RADIUS, type StarLod } from "@/config/starModels.config";
+import { STAR_MODEL_RADIUS, type StarGlowSpec, type StarLod } from "@/config/starModels.config";
 import { ZONE_ITEM_CAP } from "@/config/world.config";
 import { SKY_STAR_HIT_RADIUS } from "./newYear.sky.config";
 
@@ -44,11 +44,20 @@ export const NEW_YEAR_STAR_TIERS: Readonly<Record<RenderTier, Readonly<NewYearSt
 /** Instances of each design batch: one design may fill every slot of every star zone (400). Technical. */
 export const STAR_BATCH_CAPACITY = Math.max(...Object.values(NEW_YEAR_STAR_TIERS).map((t) => t.renderedZoneMax)) * ZONE_ITEM_CAP;
 
-/** World bounding radius of one sky star. DRAFT (Q1; the Christmas D7 rule): equals the star hit radius. */
-export const SKY_STAR_WORLD_RADIUS = SKY_STAR_HIT_RADIUS;
+/**
+ * World bounding radius of one sky star of size 1. DRAFT (MFW-178, owner: "เป็นดาวดวงเล็กๆ"): 45 % of the hit radius, which keeps the
+ * 44 px touch target around the small star.
+ */
+export const SKY_STAR_WORLD_RADIUS = SKY_STAR_HIT_RADIUS * 0.45;
+
+/** MFW-178: each star keeps its own size, a factor of the radius above (skyStarSize). DRAFT. */
+export const STAR_SIZE_RANGE = Object.freeze({ min: 0.8, max: 1.25 });
 
 /** Uniform instance scale of a sky star at rest (world radius / model radius). */
 export const SKY_STAR_WORLD_SCALE = SKY_STAR_WORLD_RADIUS / STAR_MODEL_RADIUS;
+
+/** MFW-178: the shine of the wish stars, so a small star reads as a light in the night and not as a brown shape. DRAFT. */
+export const SKY_STAR_GLOW: StarGlowSpec = Object.freeze({ brightness: 1.7, emissive: "#FFDFA0", emissiveIntensity: 0.3 });
 
 export interface StarTwinkleSpec {
   /** One full shrink-and-return cycle. */

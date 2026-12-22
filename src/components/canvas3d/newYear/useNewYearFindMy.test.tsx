@@ -1,11 +1,14 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
-import { skyFindMyPose } from "@/core/camera/skyFindMy";
+import { NEW_YEAR_FIND_MY_VIEW, NEW_YEAR_SKY_FLIGHT } from "@/config/events/newYear.camera.config";
+import { NEW_YEAR_SKY, NEW_YEAR_SKY_FRAME_VIEW_SIZE } from "@/config/events/newYear.sky.config";
+import { createSkyPanFlight, createSkyZoom, skyFindMyPose, skyZoomFactor, stepSkyZoom } from "@/core/camera/skyFindMy";
 import { createTreeRiseState } from "@/core/camera/treeGrowth";
 import { bandFocusDepth, createTreeRigState } from "@/core/camera/treeRig";
 import type { InteractionMode } from "@/core/interaction";
+import { skyRigBounds } from "@/core/camera/skyRig";
 import { skySlots } from "@/core/world/constellationSky";
+import { skyStarSize } from "@/core/world/skyStars";
 import type { PublicCreation } from "@/services/api/creationTypes";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { useWorldStore } from "@/store/useWorldStore";
@@ -39,10 +42,15 @@ interface Props {
 const requestFrame = vi.fn();
 let rig = createTreeRigState(bandFocusDepth(M, N, N));
 let flight = createTreeRiseState();
+let pan = createSkyPanFlight();
+let zoom = createSkyZoom();
+const getters = { getRig: () => rig, getFlight: () => flight, getPanFlight: () => pan, getSkyZoom: () => zoom };
+/** Every star ends equally large: a small one is zoomed in on more. */
+const ZOOM = NEW_YEAR_FIND_MY_VIEW.zoom / skyStarSize(NEW_YEAR_SKY, 2, SLOTS[32]);
 
 function setup(initial: Props = { mode: "WORLD_EXPLORE", sceneShown: true }) {
   return renderHook(
-    (p: Props) => useNewYearFindMy({ ...p, zoneCount: N, getRig: () => rig, getFlight: () => flight, requestFrame }),
+    (p: Props) => useNewYearFindMy({ ...p, zoneCount: N, ...getters, requestFrame }),
     { initialProps: initial },
   );
 }
@@ -52,6 +60,8 @@ const request = (id: string | null) =>
 beforeEach(() => {
   rig = createTreeRigState(bandFocusDepth(M, N, N));
   flight = createTreeRiseState();
+  pan = createSkyPanFlight();
+  zoom = createSkyZoom();
   requestFrame.mockReset();
   useDeviceStore.setState({ ...useDeviceStore.getInitialState(), reducedMotion: false }, true);
   useWorldStore.setState(useWorldStore.getInitialState(), true);
@@ -63,14 +73,17 @@ afterEach(() => {
 });
 
 describe("useNewYearFindMy (MFW-144)", () => {
-  it("NFH1 a request flies to the zone focus, pans to the star, marks it and asks for a frame", () => {
+  it("NFH1 a request flies and pans to the star, zooms in, marks it and asks for a frame", () => {
     const { result } = setup();
     expect(result.current.markedId).toBeNull();
     request("mine");
     expect(rig.phase).toBe("FLIGHT");
     expect(rig.targetDepth).toBe(POSE.depth);
-    expect(result.current.getPanFlight().active).toBe(true);
-    expect(result.current.getPanFlight().targetPanX).toBe(POSE.panX);
+    expect(pan.active).toBe(true);
+    expect(pan.targetPanX).toBe(POSE.panX);
+    expect(zoom.held).toBe(true);
+    expect(Math.exp(zoom.target)).toBeCloseTo(ZOOM, 12);
+    expect(skyZoomFactor(zoom)).toBeCloseTo(1, 12);
     expect(result.current.markedId).toBe("mine");
     expect(result.current.requestId).toBe(1);
     expect(requestFrame).toHaveBeenCalled();
@@ -78,14 +91,15 @@ describe("useNewYearFindMy (MFW-144)", () => {
 
   it("NFH2 reduced motion: an instant cut to the pose", () => {
     useDeviceStore.setState({ reducedMotion: true });
-    const { result } = setup();
+    setup();
     request("mine");
     expect(rig.depth).toBe(POSE.depth);
     expect(rig.panX).toBe(POSE.panX);
     expect(rig.phase).toBe("MANUAL");
-    expect(result.current.getPanFlight().active).toBe(false);
-    expect(result.current.getPanFlight().spring.offset).toBe(0);
+    expect(pan.active).toBe(false);
+    expect(pan.spring.offset).toBe(0);
     expect(flight.offset).toBe(0);
+    expect(skyZoomFactor(zoom)).toBeCloseTo(ZOOM, 12);
   });
 
   it("NFH3 CUSTOMIZE, RITUAL_RELEASE or a hidden scene: no move and no mark", () => {
@@ -99,7 +113,8 @@ describe("useNewYearFindMy (MFW-144)", () => {
       request("mine");
       expect(rig.phase, p.mode).toBe("MANUAL");
       expect(rig.panX).toBe(0);
-      expect(result.current.getPanFlight().active).toBe(false);
+      expect(pan.active).toBe(false);
+      expect(zoom.held).toBe(false);
       expect(result.current.markedId).toBeNull();
       unmount();
     }
@@ -109,53 +124,47 @@ describe("useNewYearFindMy (MFW-144)", () => {
     useWorldStore.setState({ focusedCreationId: "mine", focusRequestId: 3 });
     const { result } = setup();
     expect(rig.phase).toBe("MANUAL");
-    expect(result.current.getPanFlight().active).toBe(false);
+    expect(pan.active).toBe(false);
     expect(result.current.markedId).toBe("mine");
     request("mine");
     expect(rig.phase).toBe("FLIGHT");
-    expect(result.current.getPanFlight().active).toBe(true);
+    expect(pan.active).toBe(true);
   });
 
   it("NFH5 the item is found in a streamed zone that is not current", () => {
     useWorldStore.setState({ zoneItems: [star("cur", 6, 1)], streamedZoneItems: { 6: [star("cur", 6, 1)], 2: [MINE] }, currentZoneId: 6 });
-    const { result } = setup();
+    setup();
     request("mine");
     expect(rig.targetDepth).toBe(POSE.depth);
-    expect(result.current.getPanFlight().targetPanX).toBe(POSE.panX);
+    expect(pan.targetPanX).toBe(POSE.panX);
   });
 
   it("NFH6 an unknown id, or a coord that is not PLANAR_ZONE, leaves the rig unchanged", () => {
     const bad = star("bad", 2, 0, { mode: "CYLINDRICAL_SURFACE", tierId: 1, angleDeg: 10, heightRatio: 0.5 });
     useWorldStore.setState({ streamedZoneItems: { 2: [MINE, bad] } });
-    const { result } = setup();
+    setup();
     request("unknown");
     request("bad");
     expect(rig.phase).toBe("MANUAL");
     expect(rig.depth).toBe(bandFocusDepth(M, N, N));
     expect(rig.panX).toBe(0);
-    expect(result.current.getPanFlight().active).toBe(false);
+    expect(pan.active).toBe(false);
+    expect(zoom.held).toBe(false);
     expect(requestFrame).not.toHaveBeenCalled();
   });
 
-  it("NFH7 PAN_RIVER cancels the pan flight and keeps panX; other actions do not", () => {
-    const { result } = setup();
-    request("mine");
-    rig.panX = -1;
-    act(() => result.current.onAction({ type: "PAN_END", time: 0 } as never));
-    expect(result.current.getPanFlight().active).toBe(true);
-    act(() => result.current.onAction({ type: "PAN_RIVER", deltaX: 1, deltaY: 0, time: 0 } as never));
-    expect(result.current.getPanFlight().active).toBe(false);
-    expect(rig.panX).toBe(-1);
-  });
-
-  it("NFH8 isFlying is true while the rig is in FLIGHT or the pan runs, false otherwise", () => {
+  it("NFH8 isFlying is true while the rig is in FLIGHT the pan runs or the zoom goes in, false otherwise", () => {
     const { result } = setup();
     expect(result.current.isFlying()).toBe(false);
     request("mine");
     expect(result.current.isFlying()).toBe(true);
     rig.phase = "MANUAL";
     expect(result.current.isFlying()).toBe(true);
-    result.current.getPanFlight().active = false;
+    pan.active = false;
+    expect(result.current.isFlying()).toBe(true);
+    const bounds = skyRigBounds(M, N, NEW_YEAR_SKY, NEW_YEAR_SKY_FRAME_VIEW_SIZE.width);
+    while (stepSkyZoom(zoom, rig, false, bounds, 16, false, NEW_YEAR_SKY_FLIGHT));
+    expect(zoom.held).toBe(true);
     expect(result.current.isFlying()).toBe(false);
     rig.phase = "FLIGHT";
     expect(result.current.isFlying()).toBe(true);

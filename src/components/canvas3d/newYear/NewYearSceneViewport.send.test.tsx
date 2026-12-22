@@ -106,7 +106,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("NewYearSceneViewport send mode (MFW-141)", () => {
-  it("SV1 RITUAL_RELEASE, zone 6 with free slots → open zone 6, held; the centre ghost S[11]; ready; the ref", async () => {
+  it("SV1 RITUAL_RELEASE, zone 6 with free slots → open zone 6, held; a free default ghost; ready; the ref", async () => {
     const { ghostRef, onReady } = mount();
     await flush();
     const el = section();
@@ -114,12 +114,13 @@ describe("NewYearSceneViewport send mode (MFW-141)", () => {
     expect(el.dataset.sendZoneVirtual).toBe("false");
     expect(el.dataset.skyZoneCount).toBe("6");
     expect(el.dataset.skyCurrentZone).toBe("6");
-    expect(el.dataset.sendGhost).toBe(`6|${skySlotKey(S[11])}`);
+    // MFW-178: spread over the free slots, never one of the ten taken ones (the choice itself: skySend.test.ts SS10).
+    expect(S.slice(10).map((s) => `6|${skySlotKey(s)}`)).toContain(el.dataset.sendGhost);
     expect(onReady).toHaveBeenCalledWith(true);
-    expect(ghostRef.current).toEqual(S[11]);
+    expect(el.dataset.sendGhost).toBe(`6|${skySlotKey(ghostRef.current!)}`);
   });
 
-  it("SV2 zone 6 full → a virtual zone 7: the sky shows 7 zones and holds zone 7; ghost S[11] there", async () => {
+  it("SV2 zone 6 full → a virtual zone 7: the sky shows 7 zones and holds zone 7; the default ghost is there", async () => {
     useWorldStore.setState({ streamedZoneItems: { 6: fullZone(6) } });
     mount();
     await flush();
@@ -128,7 +129,7 @@ describe("NewYearSceneViewport send mode (MFW-141)", () => {
     expect(el.dataset.sendZoneVirtual).toBe("true");
     expect(el.dataset.skyZoneCount).toBe("7");
     expect(el.dataset.skyCurrentZone).toBe("7");
-    expect(el.dataset.sendGhost).toBe(`7|${skySlotKey(S[11])}`);
+    expect(S.map((s) => `7|${skySlotKey(s)}`)).toContain(el.dataset.sendGhost);
   });
 
   it("SV3 WORLD_EXPLORE → no send attributes, no ghost mesh", async () => {
@@ -175,7 +176,7 @@ describe("NewYearSceneViewport send mode (MFW-141)", () => {
     // The rig ends on zone 7's focus: run one frame (the jsdom rise group is a DOM node, so give it a position to write).
     const group = document.querySelector('[name="new-year-sky-rise"]') as unknown as { position?: { setY: (y: number) => void } };
     group.position = { setY: () => {} };
-    act(() => r3f.useFrame.mock.lastCall![0]({ invalidate: vi.fn(), camera: r3f.camera! }, 0.016));
+    act(() => r3f.useFrame.mock.lastCall![0]({ invalidate: vi.fn(), camera: r3f.camera!, size: { width: 390, height: 844 } }, 0.016));
     const focusY = r3f.camera!.position.y - NEW_YEAR_SKY_RIG.cameraDistance * Math.sin((NEW_YEAR_SKY_RIG.elevationDeg * Math.PI) / 180);
     expect(focusY).toBeCloseTo(treeTopY(M, 7) - bandFocusDepth(M, 7, 7), 9);
   });

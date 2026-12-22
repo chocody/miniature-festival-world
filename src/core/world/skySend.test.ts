@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { NEW_YEAR_SKY_PLAZA_FOCUS_Y } from "@/config/events/newYear.camera.config";
-import { SKY_SEND_TAP_TOLERANCE } from "@/config/events/newYear.send.config";
-import { NEW_YEAR_SKY, SKY_BASE_Y, SKY_MAX_ZONES, SKY_ZONE_HEIGHT } from "@/config/events/newYear.sky.config";
+import { SKY_SEND_DEFAULT_SPOT, SKY_SEND_HUD, SKY_SEND_TAP_TOLERANCE } from "@/config/events/newYear.send.config";
+import { NEW_YEAR_SKY, SKY_MAX_ZONES, SKY_ZONE_HEIGHT } from "@/config/events/newYear.sky.config";
 import { skyRigMetrics } from "@/core/camera/skyRig";
 import type { PersistableCoord } from "@/core/coordinates/types";
 import { INITIAL_RITUAL_STATE, type RitualState, type SavedRelease } from "@/core/ritual/ritualStateMachine";
@@ -18,11 +18,13 @@ import {
   sendMeshGhost,
   sendMeshWanted,
   sendView,
-  skyCentreGhost,
+  skyDefaultSpot,
+  skyFocusY,
   skyGhostKey,
+  skySpotPan,
   skyTapGhost,
-  skyViewCentreCoord,
   writeSkyStarFlightPose,
+  type SkySendView,
   type SkyStarPose,
 } from "./skySend";
 
@@ -86,25 +88,79 @@ describe("skySend (MFW-141)", () => {
     expect(sendView(base, { zone: 7, virtual: true })).toEqual({ zoneCount: 7, zone: 7 });
   });
 
-  it("SS3 skyViewCentreCoord: the held focus of the zone, u from the pan", () => {
-    const v0 = (NEW_YEAR_SKY_PLAZA_FOCUS_Y - SKY_BASE_Y) / SKY_ZONE_HEIGHT;
-    const c = skyViewCentreCoord(SKY, M, 6, 6, 0);
-    expect(c.mode).toBe("PLANAR_ZONE");
-    expect(c.u).toBeCloseTo(0.5, 12);
-    expect(Math.abs(c.v - v0)).toBeLessThan(1e-12);
-    const c7 = skyViewCentreCoord(SKY, M, 7, 7, 0);
-    expect(c7.u).toBeCloseTo(0.5, 12);
-    expect(Math.abs(c7.v - v0)).toBeLessThan(1e-12);
-    expect(Math.abs(skyViewCentreCoord(SKY, M, 6, 3, 0).v - 0.5)).toBeLessThan(1e-12);
-    expect(Math.abs(skyViewCentreCoord(SKY, M, 6, 6, 1.55).u - 0.75)).toBeLessThan(1e-12);
-    expect(() => skyViewCentreCoord(SKY, M, 6, 7, 0)).toThrow(RangeError);
+  const LOOK = SKY_SEND_DEFAULT_SPOT;
+  /** The view of a phone (all of frameViewSize) and of a 16:10 desktop, held on `zone` of `n`. */
+  const viewOf = (kind: "phone" | "desktop", n: number, zone: number, panX = 0): SkySendView => ({
+    panX,
+    focusY: skyFocusY(M, n, zone),
+    halfWidth: kind === "phone" ? 2.5 : 8.96,
+    halfHeight: kind === "phone" ? 5.41 : 5.6,
+    maxPan: kind === "phone" ? 4 : 0,
+    hud: kind === "phone" ? SKY_SEND_HUD.stacked : SKY_SEND_HUD.wide,
+  });
+  const shown = (view: SkySendView, zone: number, n: number, slot: (typeof S)[number], pan: number) => {
+    const at = skyCoordToWorld(SKY, slot, zone, n);
+    const [across, down] = [(1 + (at.x - pan) / view.halfWidth) / 2, (1 - (at.y - view.focusY) / view.halfHeight) / 2];
+    return across > 0 && across < 1 && down > 0 && down < 1 && !view.hud.some((r) => down < r.bottom && across > r.left && across < r.right);
+  };
+
+  it("SS3 skyFocusY: the plaza focus in the newest zone, the zone's middle above it", () => {
+    for (const n of [1, 6, 7]) expect(skyFocusY(M, n, n)).toBeCloseTo(NEW_YEAR_SKY_PLAZA_FOCUS_Y, 9);
+    const rect = skyZoneRect(SKY, 3, 6);
+    expect(skyFocusY(M, 6, 3)).toBeCloseTo(rect.origin.y + SKY_ZONE_HEIGHT / 2, 9);
   });
 
-  it("SS4 skyCentreGhost: the free slot nearest the centre; the next one when taken; null when full", () => {
-    expect(skyCentreGhost(SKY, M, { zone: 6, virtual: false }, 6, 0, [])).toEqual({ zone: 6, slot: S[11] });
-    expect(skyCentreGhost(SKY, M, { zone: 6, virtual: false }, 6, 0, [S[11]])).toEqual({ zone: 6, slot: S[20] });
-    expect(skyCentreGhost(SKY, M, { zone: 7, virtual: true }, 7, 0, [])).toEqual({ zone: 7, slot: S[11] });
-    expect(skyCentreGhost(SKY, M, { zone: 6, virtual: false }, 6, 0, S)).toBeNull();
+  it("SS4 skySpotPan: the pan stays when it shows the spot, moves the least when not, null when no pan can", () => {
+    const view: SkySendView = { panX: 0.5, focusY: 0, halfWidth: 2.5, halfHeight: 5, maxPan: 4, hud: [{ left: 0.25, right: 0.75, bottom: 0.3 }] };
+    expect(skySpotPan(SKY, view, 1, 0, 1)).toBe(0.5);
+    expect(skySpotPan(SKY, view, 5.5, 0, 1)).toBe(4);
+    expect(skySpotPan(SKY, view, 5.6, 0, 1)).toBeNull();
+    expect(skySpotPan(SKY, view, 5, 0, 1)).toBe(3.5);
+    expect(skySpotPan(SKY, view, -5, 0, 1)).toBe(-3.5);
+    // Under the digits in the middle of the view: it goes to the side.
+    const aside = skySpotPan(SKY, view, 0.5, 4.5, 0.4)!;
+    const across = (1 + (0.5 - aside) / 2.5) / 2;
+    expect(across <= 0.25 || across >= 0.75).toBe(true);
+    expect(skySpotPan(SKY, { ...view, maxPan: 0, panX: 0 }, 5, 0, 1)).toBeNull();
+  });
+
+  it("SS10 skyDefaultSpot (MFW-178): a free slot, in view and clear of the HUD at its pan; the same for the same roll; null when full", () => {
+    const occ = [0, 5, 9, 14, 23, 31, 40, 48].map((i) => S[i]);
+    for (const kind of ["phone", "desktop"] as const) {
+      for (const [zone, n, virtual] of [[6, 6, false], [1, 1, false], [7, 7, true]] as const) {
+        const view = viewOf(kind, n, zone);
+        const seen = new Set<string>();
+        for (let i = 0; i < 50; i++) {
+          const roll = i / 50;
+          const spot = skyDefaultSpot(SKY, { zone, virtual }, n, view, occ, roll, LOOK)!;
+          const label = `${kind} zone ${zone} roll ${roll}`;
+          expect(spot.ghost.zone, label).toBe(zone);
+          expect(S, label).toContain(spot.ghost.slot);
+          expect(occ, label).not.toContain(spot.ghost.slot);
+          expect(Math.abs(spot.panX), label).toBeLessThanOrEqual(view.maxPan);
+          expect(shown(view, zone, n, spot.ghost.slot, spot.panX), label).toBe(true);
+          expect(skyDefaultSpot(SKY, { zone, virtual }, n, view, occ, roll, LOOK)).toEqual(spot);
+          // Never next to a star: at least two tap targets away while the zone is this empty.
+          const at = skyCoordToWorld(SKY, spot.ghost.slot, zone, n);
+          for (const o of occ) {
+            const w = skyCoordToWorld(SKY, o, zone, n);
+            expect(Math.hypot(w.x - at.x, w.y - at.y), label).toBeGreaterThan(1.25);
+          }
+          seen.add(skySlotKey(spot.ghost.slot));
+        }
+        expect(seen.size, `${kind} zone ${zone}`).toBeGreaterThan(4);
+      }
+    }
+    expect(skyDefaultSpot(SKY, { zone: 6, virtual: false }, 6, viewOf("phone", 6, 6), S, 0.5, LOOK)).toBeNull();
+  });
+
+  it("SS11 the last free slot is always offered, on every pan and view", () => {
+    for (const kind of ["phone", "desktop"] as const) {
+      for (const free of S) {
+        const spot = skyDefaultSpot(SKY, { zone: 6, virtual: false }, 6, viewOf(kind, 6, 6), S.filter((s) => s !== free), 0.3, LOOK)!;
+        expect(spot.ghost.slot).toBe(free);
+      }
+    }
   });
 
   it("SS5 skyTapGhost: a hit on a slot picks it (or the nearest free one); off the zone → null; within the tolerance → a slot", () => {

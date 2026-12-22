@@ -20,6 +20,8 @@ export interface NewYearEnvironmentProps {
   readonly sculptureRef?: RefObject<InstancedMesh | null>;
   /** MFW-172: set to the light pools (the plaza effects light the one in front of the "2027"); cleared on unmount. */
   readonly lampPoolsRef?: RefObject<InstancedMesh | null>;
+  /** MFW-178: set to the small background stars (SkyCameraRig keeps their size on screen while it zooms); cleared on unmount. */
+  readonly backgroundStarsRef?: RefObject<InstancedMesh | null>;
   /** MFW-143: the group SkyCameraRig moves after a zone-count growth (the sky rise). */
   readonly riseGroupRef?: Ref<Group>;
   /** MFW-143: zone-anchored children (wish stars, send ghost) that rise with the sky. */
@@ -45,6 +47,7 @@ export function NewYearEnvironment({
   layout,
   sculptureRef,
   lampPoolsRef,
+  backgroundStarsRef,
   riseGroupRef,
   children,
   turnGroupRef,
@@ -81,6 +84,15 @@ export function NewYearEnvironment({
       if (lampPoolsRef.current === mesh) lampPoolsRef.current = null;
     };
   }, [assets, lampPoolsRef]);
+
+  useLayoutEffect(() => {
+    if (backgroundStarsRef === undefined) return;
+    const mesh = assets.backgroundStars;
+    backgroundStarsRef.current = mesh;
+    return () => {
+      if (backgroundStarsRef.current === mesh) backgroundStarsRef.current = null;
+    };
+  }, [assets, backgroundStarsRef]);
 
   return (
     <>

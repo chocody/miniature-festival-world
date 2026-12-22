@@ -1,5 +1,4 @@
 import type { RefObject } from "react";
-import { SKY_STAR_WORLD_SCALE } from "@/config/events/newYear.stars.config";
 import { STAR_DESIGN_IDS, type StarDesignId } from "@/config/starDesigns.config";
 import { createBounceFrame, createMarkCueState, writeMarkCueAt } from "@/core/effects/gimmickCurves";
 import type { SkyStarPlan } from "@/core/world/skyStars";
@@ -57,13 +56,13 @@ export function resolveStarMarkTarget(plan: SkyStarPlan, id: string): StarMarkTa
 }
 
 /**
- * Sets the scale diagonal of the target instance to SKY_STAR_WORLD_SCALE × factor. Returns false (writing nothing) when the index is
+ * Sets the scale diagonal of the target instance to its rest scale × factor. Returns false (writing nothing) when the index is
  * out of range, the instance holds another id, or the diagonal already equals the value (needsUpdate untouched). Never touches the translation.
  */
 export function writeStarInstanceScale(b: NewYearStarBatches, t: StarMarkTarget, factor: number): boolean {
   const mesh = b.meshes[t.design];
   if (!(t.index >= 0 && t.index < mesh.count) || b.creationIds[t.design][t.index] !== t.id) return false;
-  const s = Math.fround(SKY_STAR_WORLD_SCALE * factor);
+  const s = Math.fround(b.restScales[t.design][t.index] * factor);
   const array = mesh.instanceMatrix.array as Float32Array;
   const o = t.index * MATRIX_FLOATS;
   if (array[o] === s && array[o + 5] === s && array[o + 10] === s) return false;

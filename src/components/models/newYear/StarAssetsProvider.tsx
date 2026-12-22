@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { BufferGeometry } from "three";
 import type { StarDesignId } from "@/config/starDesigns.config";
-import type { StarLod } from "@/config/starModels.config";
+import type { StarGlowSpec, StarLod } from "@/config/starModels.config";
 import { useDeviceStore } from "@/store/useDeviceStore";
 import { createStarAssets, type StarAssets } from "./starAssets";
 import type { StarDesignLoad } from "./starDesignLoader";
@@ -15,11 +15,21 @@ const StarAssetsContext = createContext<StarAssets | null>(null);
  * once, at mount. The set is created in an effect so StrictMode's simulated unmount disposes the first set and the re-run effect
  * creates the one the children get. Children render from the commit after the set exists.
  */
-export function StarAssetsProvider({ children, loadDesign }: { children: ReactNode; loadDesign?: StarDesignLoad }) {
+export function StarAssetsProvider({
+  children,
+  loadDesign,
+  glow,
+}: {
+  children: ReactNode;
+  loadDesign?: StarDesignLoad;
+  /** MFW-178: the shine of the sky stars (read once, on mount). */
+  glow?: StarGlowSpec;
+}) {
   const loadRef = useRef(loadDesign);
+  const glowRef = useRef(glow);
   const [assets, setAssets] = useState<StarAssets | null>(null);
   useEffect(() => {
-    const created = createStarAssets({ loadDesign: loadRef.current });
+    const created = createStarAssets({ loadDesign: loadRef.current, glow: glowRef.current });
     setAssets(created);
     return () => created.dispose();
   }, []);

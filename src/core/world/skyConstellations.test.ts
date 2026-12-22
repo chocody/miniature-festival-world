@@ -64,10 +64,10 @@ describe("skyConstellationEdges", () => {
   });
 
   it("SC6: a full zone is deterministic under any array order", () => {
-    // The sky has 64 slots; 16 more valid coords fill the ZONE_ITEM_CAP (80) the zone can hold in the store.
+    // The sky has 56 slots; 24 more valid coords fill the ZONE_ITEM_CAP (80) the zone can hold in the store.
     const coords = [
       ...skySlots(NEW_YEAR_SKY).map((s) => [s.u, s.v] as const),
-      ...Array.from({ length: 16 }, (_, k) => [((k * 7) % 16 + 0.5) / 16, ((k * 11) % 16 + 0.5) / 16] as const),
+      ...Array.from({ length: 24 }, (_, k) => [((k * 7) % 24 + 0.5) / 24, ((k * 11) % 24 + 0.5) / 24] as const),
     ];
     const items = coords.map(([u, v], i) => star(`s${i}`, u, v, T0 + ((i * 37) % 80) * 1000));
     const rotated = [...items.slice(29), ...items.slice(0, 29)];

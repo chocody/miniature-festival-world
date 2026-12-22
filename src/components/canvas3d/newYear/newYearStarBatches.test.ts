@@ -4,7 +4,7 @@ import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { STAR_BATCH_CAPACITY, STAR_TWINKLE } from "@/config/events/newYear.stars.config";
 import { STAR_DESIGN_IDS, type StarDesignId } from "@/config/starDesigns.config";
 import { skyCoordToWorld, skySlots } from "@/core/world/constellationSky";
-import { collectSkyStars, twinkleScale, type SkyStarPlan } from "@/core/world/skyStars";
+import { collectSkyStars, skyStarSize, twinkleScale, type SkyStarPlan } from "@/core/world/skyStars";
 import { createStarAssets } from "@/components/models/newYear/starAssets";
 import { STAR_DESIGN_USERDATA_KEY } from "@/components/models/newYear/StarModel";
 import type { PublicCreation } from "@/services/api/creationTypes";
@@ -96,7 +96,7 @@ describe("newYearStarBatches (MFW-138)", () => {
     assets.dispose();
   });
 
-  it("WSTB3 instances sit at skyCoordToWorld with the rest scale; N 6 → 7 moves only y, by one row", () => {
+  it("WSTB3 instances sit at skyCoordToWorld with their own rest scale; N 6 → 7 moves only y, by one row", () => {
     const assets = newAssets();
     const b = createNewYearStarBatches(assets);
     const streamed = { 6: fullZone(6), 5: fullZone(5) };
@@ -111,7 +111,7 @@ describe("newYearStarBatches (MFW-138)", () => {
         expect(m[o + 12]).toBeCloseTo(w.x, 6);
         expect(m[o + 13]).toBeCloseTo(w.y, 6);
         expect(m[o + 14]).toBeCloseTo(w.z, 6);
-        for (const k of [0, 5, 10]) expect(m[o + k]).toBe(0.3125);
+        for (const k of [0, 5, 10]) expect(m[o + k]).toBe(Math.fround(0.140625 * skyStarSize(SKY, p.zoneId, p.coord)));
         for (const k of [1, 2, 3, 4, 6, 7, 8, 9, 11]) expect(m[o + k]).toBe(0);
         expect(m[o + 15]).toBe(1);
         before.set(p.id, Float32Array.from(m.slice(o, o + 16)));
@@ -183,7 +183,7 @@ describe("newYearStarBatches (MFW-138)", () => {
       const r = rest[d];
       for (let i = 0; i < mesh.count; i++) {
         const o = i * 16;
-        const want = Math.fround(0.3125 * twinkleScale(1150, b.phases[d][i], STAR_TWINKLE));
+        const want = Math.fround(r[o] * twinkleScale(1150, b.phases[d][i], STAR_TWINKLE));
         for (let k = 0; k < 16; k++) {
           if (k === 0 || k === 5 || k === 10) expect(m[o + k]).toBe(want);
           else expect(m[o + k]).toBe(r[o + k]);

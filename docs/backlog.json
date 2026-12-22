@@ -2781,6 +2781,26 @@
           "blockedBy": [
             "17.35"
           ]
+        },
+        {
+          "id": "17.38",
+          "summary": "Wish stars: small and scattered over the whole sky; Find My zooms in",
+          "goal": "Owner (2026-12-22, from a firework screenshot): \"ดาวมันดูกระจุกแน่นแปลกๆ เป็นดาวดวงเล็กๆ เต็มฟ้าแต่มีระยะห่างๆกระจายๆแบบไม่เป๊ะได้ไหม แล้วตอนกดหาดาวค่อยซูมไปดาวตัวเอง\".",
+          "ac": [
+            "Wish stars are small and lie scattered over the whole visible sky with uneven gaps: no rows, columns or clump can be made out with 1, 10 or a full zone of stars, on a phone and on a desktop; sizes vary a little; they still stand out from the background stars",
+            "A new star lands on a free spot spread over the sky the visitor sees, not next to the others by default; tapping the sky still chooses the spot; the slot table gets a new version, stored coords stay parametric, and stars stored with the old table still show and never share a spot with a new one",
+            "Find My flies to the visitor's own star and zooms in on it so that its design is easy to see; a drag, a pinch, the navigator or leaving the world returns to the normal zoom without a jump",
+            "Every star keeps a touch target of at least 44 px that never overlaps another star's; the countdown digits, the greeting and the fireworks stay readable in front of the stars; tier budgets hold",
+            "Reduced motion: Find My cuts to the zoomed view; unit tests cover the slot table, the default spot and the zoom, and an e2e covers Find My on phone and desktop"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "3d"
+          ],
+          "blockedBy": [
+            "17.35"
+          ]
         }
       ]
     },

@@ -1,4 +1,4 @@
-import { STAR_TWINKLE_PHASE_STEP, type StarTwinkleSpec } from "@/config/events/newYear.stars.config";
+import { STAR_SIZE_RANGE, STAR_TWINKLE_PHASE_STEP, type StarTwinkleSpec } from "@/config/events/newYear.stars.config";
 import { STAR_DESIGN_IDS, type StarDesignId } from "@/config/starDesigns.config";
 import { ZONE_ITEM_CAP, ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
 import type { PlanarZoneCoord } from "@/core/coordinates/PlanarGridCoord";
@@ -22,6 +22,8 @@ export interface SkyStarPlacement {
   readonly coord: PlanarZoneCoord;
   /** In [0, 1): offset of this star's twinkle cycle. */
   readonly twinklePhase: number;
+  /** This star's own size: a factor of SKY_STAR_WORLD_SCALE (skyStarSize). */
+  readonly size: number;
 }
 
 export interface SkyStarPlan {
@@ -52,6 +54,20 @@ export function skyStarTwinklePhase(sky: ConstellationSkyConfig, zoneId: number,
   return frac((zoneId * skyZoneCapacity(sky) + i) * STAR_TWINKLE_PHASE_STEP);
 }
 
+const UINT32 = 4294967296;
+
+/**
+ * MFW-178: the size of the star at `coord` in `zoneId`, a factor in STAR_SIZE_RANGE. Hashed from the zone and the stored coord, so a
+ * star keeps its size on every device and visit, and two stars never share one by position in a list.
+ */
+export function skyStarSize(sky: ConstellationSkyConfig, zoneId: number, coord: PlanarZoneCoord): number {
+  const d = sky.slotUvDenominator;
+  let h = Math.imul(zoneId, 0x9e3779b1) ^ Math.imul(Math.round(coord.u * d), 0x85ebca6b) ^ Math.imul(Math.round(coord.v * d), 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return STAR_SIZE_RANGE.min + ((STAR_SIZE_RANGE.max - STAR_SIZE_RANGE.min) * ((h ^ (h >>> 15)) >>> 0)) / UINT32;
+}
+
 interface CachedZone {
   readonly zoneId: number;
   readonly result: readonly SkyStarPlacement[];
@@ -75,6 +91,7 @@ function computeZonePlacements(sky: ConstellationSkyConfig, zoneId: number, item
         zoneId,
         coord,
         twinklePhase: skyStarTwinklePhase(sky, zoneId, coord),
+        size: skyStarSize(sky, zoneId, coord),
       }),
     );
   }

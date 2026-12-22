@@ -2,9 +2,10 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_VIEW_YAW_RAD } from "@/config/camera.config";
 import { NEW_YEAR_SKY_RIG } from "@/config/events/newYear.camera.config";
-import { NEW_YEAR_SKY, SKY_ROW_PITCH } from "@/config/events/newYear.sky.config";
+import { NEW_YEAR_SKY, NEW_YEAR_SKY_FRAME_VIEW_SIZE, SKY_ROW_PITCH } from "@/config/events/newYear.sky.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
-import { skyRigBounds } from "@/core/camera/skyRig";
+import { beginSkyPanFlight, beginSkyZoom, isSkyZoomMoving, skyZoomFactor } from "@/core/camera/skyFindMy";
+import { beginSkyFlight, skyRigBounds } from "@/core/camera/skyRig";
 import { bandFocusDepth } from "@/core/camera/treeRig";
 import type { InteractionAction, InteractionMode } from "@/core/interaction";
 import { useDeviceStore } from "@/store/useDeviceStore";
@@ -114,7 +115,7 @@ describe("useSkyCamera (MFW-137)", () => {
     const rigA = a.result.current.getRig();
     act(() => a.result.current.onAction(pan(-10_000, 0, 0)));
     act(() => a.result.current.onAction({ type: "PAN_END", time: 1 }));
-    expect(rigA.panX).toBe(skyRigBounds(M, 6, NEW_YEAR_SKY).maxPanX);
+    expect(rigA.panX).toBe(skyRigBounds(M, 6, NEW_YEAR_SKY, NEW_YEAR_SKY_FRAME_VIEW_SIZE.width).maxPanX);
     expect(rigA.phase).toBe("MANUAL");
 
     useDeviceStore.setState({ reducedMotion: false });
@@ -145,5 +146,89 @@ describe("useSkyCamera (MFW-137)", () => {
     expect(r.result.current.getFlight).toBe(first.getFlight);
     first.onZoneChange(3);
     expect(zones.setCurrentStretch).toHaveBeenCalledWith(3);
+  });
+
+  /** MFW-178: a viewer zoomed in on a star of zone 3. */
+  const zoomedIn = (reducedMotion = true) => {
+    const r = renderHook((x: UseSkyCameraArgs) => useSkyCamera(x), { initialProps: base({ zone: 3, currentZoneId: 3 }) });
+    beginSkyZoom(r.result.current.getSkyZoom(), 5, reducedMotion);
+    return r;
+  };
+
+  it("USC8 (MFW-178) a drag, a pinch, a twist and a new zone (the navigator) release the zoom from where it is; a drag still moves the camera", () => {
+    const ways: [string, (r: ReturnType<typeof zoomedIn>) => void][] = [
+      ["drag", (r) => act(() => r.result.current.onAction(pan(40, 0, 0)))],
+      ["pinch", (r) => act(() => r.result.current.onAction({ type: "PINCH_ZOOM", scale: 2 }))],
+      ["twist", (r) => act(() => r.result.current.onAction({ type: "ROTATE_VIEW", deltaRad: 1 }))],
+      ["navigator", (r) => r.rerender(base({ zone: 5, currentZoneId: 5 }))],
+      ["releaseZoom", (r) => act(() => r.result.current.releaseZoom())],
+    ];
+    for (const [name, end] of ways) {
+      const r = zoomedIn();
+      const zoom = r.result.current.getSkyZoom();
+      requestFrame.mockClear();
+      end(r);
+      expect(zoom.held, name).toBe(false);
+      expect(skyZoomFactor(zoom), name).toBeCloseTo(5, 9); // no jump: the frame loop brings it back
+      expect(isSkyZoomMoving(zoom), name).toBe(true);
+      expect(requestFrame, name).toHaveBeenCalled();
+      if (name === "drag") expect(r.result.current.getRig().panX).toBeCloseTo(-0.5, 12);
+      if (name === "navigator") expect(r.result.current.getRig().phase).toBe("FLIGHT");
+      r.unmount();
+    }
+  });
+
+  it("USC9 (MFW-178) a drag cancels a sideways flight and keeps the pan; a pan end does not", () => {
+    const r = renderHook((x: UseSkyCameraArgs) => useSkyCamera(x), { initialProps: base({ zone: 3, currentZoneId: 3 }) });
+    const c = r.result.current;
+    act(() => c.panTo(3));
+    expect(c.getPanFlight().active).toBe(true);
+    expect(c.getPanFlight().targetPanX).toBe(3);
+    c.getRig().panX = 1;
+    act(() => c.onAction({ type: "PAN_END", time: 0 }));
+    expect(c.getPanFlight().active).toBe(true);
+    act(() => c.onAction(pan(0, 0, 1)));
+    expect(c.getPanFlight().active).toBe(false);
+    expect(c.getRig().panX).toBe(1);
+    useDeviceStore.setState({ reducedMotion: true });
+    act(() => c.panTo(-2));
+    expect(c.getRig().panX).toBe(-2);
+    expect(c.getPanFlight().active).toBe(false);
+  });
+
+  it("USC10 (MFW-178) a release on the way to the star stops the flight there", () => {
+    const r = zoomedIn(false);
+    const c = r.result.current;
+    beginSkyFlight(c.getRig(), c.getFlight(), { yawRad: c.getRig().yawRad, depth: 1.5 * P });
+    beginSkyPanFlight(c.getRig(), c.getPanFlight(), 3);
+    const depth = c.getRig().depth;
+    act(() => c.releaseZoom());
+    expect(c.getRig().phase).toBe("MANUAL");
+    expect(c.getRig().depth).toBe(depth);
+    expect(c.getPanFlight().active).toBe(false);
+  });
+
+  it("USC11 (MFW-178) leaving the world view cuts to the normal zoom, inside the bounds", () => {
+    for (const mode of ["CUSTOMIZE", "RITUAL_RELEASE", null] as const) {
+      const r = zoomedIn();
+      const c = r.result.current;
+      c.getRig().panX = 6;
+      r.rerender(base({ mode, zone: 3, currentZoneId: 3 }));
+      expect(skyZoomFactor(c.getSkyZoom())).toBe(1);
+      expect(isSkyZoomMoving(c.getSkyZoom())).toBe(false);
+      expect(c.getRig().panX).toBe(4);
+      r.unmount();
+    }
+  });
+
+  it("USC12 (MFW-178) a new zone at the bottom keeps a zoomed-in viewer on the star, the newest zone's too", () => {
+    const r = renderHook((x: UseSkyCameraArgs) => useSkyCamera(x), { initialProps: base() });
+    const c = r.result.current;
+    beginSkyZoom(c.getSkyZoom(), 5, true);
+    c.getRig().depth = 5.4 * P;
+    r.rerender(base({ zoneCount: 7 }));
+    expect(c.getSkyZoom().held).toBe(true);
+    expect(c.getRig().depth).toBe(5.4 * P);
+    expect(zones.setCurrentStretch).not.toHaveBeenCalledWith(7);
   });
 });

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Vector3, type Camera, type OrthographicCamera } from "three";
-import { NEW_YEAR_FLICK, SKY_SEND_TAP_TOLERANCE } from "@/config/events/newYear.send.config";
+import { NEW_YEAR_FLICK, SKY_SEND_DEFAULT_SPOT, SKY_SEND_TAP_TOLERANCE } from "@/config/events/newYear.send.config";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { DRAG_START_DISTANCE_PX, TAP_MAX_DURATION_MS } from "@/config/interaction.config";
 import { ZONE_ID_MIN } from "@/config/world.config";
@@ -14,20 +14,22 @@ import {
   occupiedSkyCoords,
   openSkyZone,
   sendMeshGhost,
-  skyCentreGhost,
+  skyDefaultSpot,
+  skyFocusY,
   skyTapGhost,
   type OpenSkyZone,
+  type SkyDefaultSpot,
   type SkyGhost,
 } from "@/core/world/skySend";
 import type { PublicCreation } from "@/services/api/creationTypes";
 import { getZonePagination } from "@/services/api/zonePagination";
 import { useUIStore } from "@/store/useUIStore";
 import { useWorldStore } from "@/store/useWorldStore";
-import { NEW_YEAR_SKY_RIG_METRICS } from "./newYearCamera";
+import { NEW_YEAR_SKY_RIG_METRICS, newYearSendView } from "./newYearCamera";
 
 /*
  * MFW-141 (story 17-16): send mode of the New Year viewport. In RITUAL_RELEASE the camera holds the open zone (the viewport's
- * sendView); the ghost is the free slot nearest the held view centre, or the slot a tap on the open zone picked. An upward flick
+ * sendView); the ghost is a free slot spread over the zone (MFW-178; the camera pans to show it), or the slot a tap picked. An upward flick
  * (classifyFlick, NEW_YEAR_FLICK) sends at the ghost; the ส่งดาว button reads the same ghost through `ghostRef`. Tap hits (world points)
  * stay in this hook: only a parametric slot reaches onSend or the ref (invariant A). The gesture is read on pointer down and up only;
  * no frame hook, and nothing is allocated per down or up (the tap path allocates once per tap, D9).
@@ -111,6 +113,8 @@ export interface UseSkySendArgs {
   getCamera: () => OrthographicCamera | null;
   /** The held camera's pan x (world units). */
   getPanX: () => number;
+  /** MFW-178, stable: pans the camera to show the default spot. */
+  panTo: (panX: number) => void;
   /** Written with the ghost slot (null when there is none); read by the ส่งดาว button. */
   ghostRef?: RefObject<SkySlot | null>;
   /** An upward flick at the ghost: only the parametric slot leaves the 3D layer (A). */
@@ -183,6 +187,11 @@ interface MutableFlickSample {
 
 const NO_OCC: readonly SkySlot[] = Object.freeze([]);
 
+function isFreeSlot(slot: SkySlot, occ: readonly SkySlot[]): boolean {
+  const nearest = nearestFreeSkySlot(SKY, slot, occ);
+  return nearest !== null && skySlotKey(nearest) === skySlotKey(slot);
+}
+
 export function useSkySend({
   sectionRef,
   mode,
@@ -190,6 +199,7 @@ export function useSkySend({
   displayZoneCount,
   getCamera,
   getPanX,
+  panTo,
   ghostRef,
   onSend,
   onGhostReady,
@@ -202,11 +212,20 @@ export function useSkySend({
     () => (shownOpen === null || shownOpen.virtual ? NO_OCC : occupiedSkyCoords(shownOpen.zone, openItems)),
     [shownOpen, openItems],
   );
-  // The held view centre: the camera holds the open zone, so its pan x is read once per open zone / sky size (D3).
-  const centre = useMemo(
-    () => (shownOpen === null ? null : skyCentreGhost(SKY, M, shownOpen, displayZoneCount, getPanX(), occ)),
-    [shownOpen, displayZoneCount, getPanX, occ],
-  );
+  const idle = mode === "RITUAL_RELEASE" && ritual.phase === "IDLE";
+  // MFW-178: the default spot. It stays while its slot is free, so the ghost never jumps while the visitor looks at it. The stage fills the
+  // window, whose size is known before the canvas measures itself.
+  const [roll] = useState(Math.random);
+  const [kept, setKept] = useState<SkyDefaultSpot | null>(null);
+  const spot = useMemo(() => {
+    if (shownOpen === null) return null;
+    if (!idle || (kept !== null && kept.ghost.zone === shownOpen.zone && isFreeSlot(kept.ghost.slot, occ))) return kept;
+    const size = { width: window.innerWidth, height: window.innerHeight };
+    const view = newYearSendView(size, getPanX(), skyFocusY(M, displayZoneCount, shownOpen.zone));
+    return skyDefaultSpot(SKY, shownOpen, displayZoneCount, view, occ, roll, SKY_SEND_DEFAULT_SPOT);
+  }, [shownOpen, idle, kept, occ, displayZoneCount, getPanX, roll]);
+  // Information from earlier renders (React's documented pattern).
+  if (spot !== null && spot !== kept) setKept(spot);
 
   const [tapped, setTapped] = useState<SkyGhost | null>(null);
   // A new mode forgets the tapped slot (information from earlier renders, React's documented pattern).
@@ -216,13 +235,15 @@ export function useSkySend({
     setTapped(null);
   }
 
-  const idle = mode === "RITUAL_RELEASE" && ritual.phase === "IDLE";
-  const tappedFree = useMemo(() => {
-    if (tapped === null || shownOpen === null || tapped.zone !== shownOpen.zone) return false;
-    const nearest = nearestFreeSkySlot(SKY, tapped.slot, occ);
-    return nearest !== null && skySlotKey(nearest) === skySlotKey(tapped.slot);
-  }, [tapped, shownOpen, occ]);
-  const ghost = idle ? (tappedFree ? tapped : centre) : null;
+  const tappedFree = useMemo(
+    () => tapped !== null && shownOpen !== null && tapped.zone === shownOpen.zone && isFreeSlot(tapped.slot, occ),
+    [tapped, shownOpen, occ],
+  );
+  const showSpot = idle && !tappedFree ? spot : null;
+  const ghost = idle ? (tappedFree ? tapped : (spot?.ghost ?? null)) : null;
+  useEffect(() => {
+    if (showSpot !== null) panTo(showSpot.panX);
+  }, [showSpot, panTo]);
   const openZone = shownOpen?.zone ?? null;
   const meshGhost = useMemo(
     () => sendMeshGhost(mode, ritual, ghost, openZone, displayZoneCount, streamed),

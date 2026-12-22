@@ -8,8 +8,8 @@ import {
 import { NEW_YEAR_BACKGROUND_STAR_MATERIAL } from "./newYear.look.config";
 
 describe("newYear.constellations.config", () => {
-  it("NCC1: tiers are HIGH/MEDIUM on, LOW off, frozen at both levels", () => {
-    expect(NEW_YEAR_CONSTELLATION_TIERS).toEqual({ HIGH: { lines: true }, MEDIUM: { lines: true }, LOW: { lines: false } });
+  it("NCC1: the lines are off on every tier (MFW-178), frozen at both levels", () => {
+    expect(NEW_YEAR_CONSTELLATION_TIERS).toEqual({ HIGH: { lines: false }, MEDIUM: { lines: false }, LOW: { lines: false } });
     expect(Object.isFrozen(NEW_YEAR_CONSTELLATION_TIERS)).toBe(true);
     for (const t of Object.values(NEW_YEAR_CONSTELLATION_TIERS)) expect(Object.isFrozen(t)).toBe(true);
   });

@@ -553,12 +553,12 @@ export const NEW_YEAR_STAR_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<
 
 /**
  * MFW-150 (17-25): main pass, constellation lines only (0 triangles). Lead regression guard: draw calls = renderedZoneMax when
- * lines are on, else 0; segments = that x CONSTELLATION_LINE_SEGMENT_CAPACITY (79). Literals here (this file must not import the
+ * lines are on, else 0 (MFW-178: off on every tier); segments = that x CONSTELLATION_LINE_SEGMENT_CAPACITY (79). Literals here (this file must not import the
  * event configs); checked by newYearConstellationBudget.test.ts.
  */
 export const NEW_YEAR_CONSTELLATION_RENDER_BUDGETS: Readonly<Record<RenderTier, Readonly<{ maxDrawCalls: number; maxSegments: number }>>> =
   Object.freeze({
-    HIGH: Object.freeze({ maxDrawCalls: 5, maxSegments: 395 }),
-    MEDIUM: Object.freeze({ maxDrawCalls: 5, maxSegments: 395 }),
+    HIGH: Object.freeze({ maxDrawCalls: 0, maxSegments: 0 }),
+    MEDIUM: Object.freeze({ maxDrawCalls: 0, maxSegments: 0 }),
     LOW: Object.freeze({ maxDrawCalls: 0, maxSegments: 0 }),
   });

@@ -16,11 +16,11 @@ export const NEW_YEAR_E2E_REVEAL_LABEL = "อ่านคำอธิษฐา�
 /** = NEW_YEAR_COPY.myCreations.found */
 export const NEW_YEAR_E2E_FIND_MY_FOUND_TEXT = "พบดาวของคุณแล้ว";
 
-/** Test choices: the own star of the visit e2e sits in zone 2, in the central slot (x ≈ −0.24 world units, in view without a pan). */
+/** Test choices: the own star of the visit e2e sits in zone 2, in the central slot (x ≈ −0.14 world units, in view without a pan). */
 export const NEW_YEAR_E2E_FIND_MY_ZONE = 2;
 export const NEW_YEAR_E2E_FIND_MY_SLOT = 27;
-/** The inspect e2e taps stars of slot >= 16: rows 0 and 1 are nearest the sculpture proxy. */
-export const NEW_YEAR_E2E_INSPECT_MIN_SLOT = 16;
+/** The inspect e2e taps stars at or above this v: the lower ones are nearest the sculpture proxy. */
+export const NEW_YEAR_E2E_INSPECT_MIN_V = 0.43;
 
 /** The public wish of the star in slot `i`. */
 export const newYearInspectWish = (i: number): string => `สวัสดีปีใหม่ ${i}`;

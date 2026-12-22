@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { NEW_YEAR_E2E_NAV_MIN_TARGET_PX } from "./fixtures/newYearFindMyFixtures";
 import { NEW_YEAR_E2E_SLOT_TABLE, NEW_YEAR_E2E_SLOT_UV_DENOMINATOR } from "./fixtures/newYearFixtures";
 import {
   E2E_NEW_YEAR_FLICK_UP,
@@ -6,7 +7,7 @@ import {
   E2E_NEW_YEAR_SEND_GHOST_READY_TIMEOUT_MS,
   NEW_YEAR_E2E_SEND_KEYS,
 } from "./fixtures/newYearSendFixtures";
-import { flickUp, parseSendGhost, readSendGhostMesh, toNewYearSend, waitForSendGhost } from "./helpers/newYearSend";
+import { flickUp, parseSendGhost, readSendGhostMesh, readSendGhostPoint, toNewYearSend, waitForSendGhost } from "./helpers/newYearSend";
 import { expectWorldAfterRelease } from "./helpers/release";
 
 /**
@@ -17,6 +18,9 @@ import { expectWorldAfterRelease } from "./helpers/release";
 const SCENE = "[data-new-year-scene]";
 /** = TIER_MAX_RENDER_PIXELS.LOW (390 × 844): the documented phone size. */
 const PHONE = { width: 390, height: 844 } as const;
+
+/** Stars already in the open zone (the first slots of the table). */
+const TAKEN = 10;
 
 const scene = (page: Page) => page.locator(SCENE);
 const twoFrames = (page: Page) =>
@@ -61,6 +65,36 @@ test("NYS2 an upward swipe sends at the ghost in a new zone 7: one POST, the exa
   await expectWorldAfterRelease(page);
   expect(mock.requests).toHaveLength(1);
 });
+
+for (const [size, viewport] of [
+  ["phone", PHONE],
+  ["desktop", { width: 1440, height: 900 }],
+] as const) {
+  test(`NYS4 ${size} (MFW-178): the default spot is a free slot in view, clear of the HUD, and it does not move`, async ({ page }) => {
+    test.slow();
+    await page.setViewportSize(viewport);
+    await toNewYearSend(page, { fullZoneIds: [], partialZones: { 6: TAKEN }, postZoneId: 6 });
+    const ghost = await waitForSendGhost(page, 6);
+    const { coord } = parseSendGhost(ghost);
+    const row = NEW_YEAR_E2E_SLOT_TABLE.findIndex(
+      ([uq, vq]) => uq === coord.u * NEW_YEAR_E2E_SLOT_UV_DENOMINATOR && vq === coord.v * NEW_YEAR_E2E_SLOT_UV_DENOMINATOR,
+    );
+    expect(row).toBeGreaterThanOrEqual(TAKEN);
+    // The camera pans to it on a phone; then the whole touch target is on screen and nothing covers its middle.
+    await expect
+      .poll(
+        async () => {
+          const p = await readSendGhostPoint(page);
+          if (p === null) return null;
+          const half = NEW_YEAR_E2E_NAV_MIN_TARGET_PX / 2;
+          return p.onCanvas && p.x >= half && p.x <= viewport.width - half && p.y >= half && p.y <= viewport.height - half;
+        },
+        { timeout: E2E_NEW_YEAR_SEND_GHOST_READY_TIMEOUT_MS },
+      )
+      .toBe(true);
+    await expect(scene(page)).toHaveAttribute("data-send-ghost", ghost);
+  });
+}
 
 for (const [name, fullZoneIds, zone] of [
   ["send-ghost-open.png", [5], 6],
