@@ -29,7 +29,7 @@ jobs:
 
   e2e:
     # The e2e suite outgrew one 20-minute job (owner decision 2026-11-27: Loy is two parallel shards); every further
-    # festival project is one shard of its own (MFW-89). Every job runs `pnpm e2e` (its webServers build and start the app).
+    # festival project is one shard of its own (MFW-89), and Christmas two since it passed 25 minutes on a slow runner (MFW-175). Every job runs `pnpm e2e` (its webServers build and start the app).
     name: e2e (${{ matrix.label }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -39,7 +39,8 @@ jobs:
         include:
           - { label: "1/2", args: "--project=chromium --shard=1/2", report: "1" }
           - { label: "2/2", args: "--project=chromium --shard=2/2", report: "2" }
-          - { label: "christmas", args: "--project=christmas", report: "christmas" }
+          - { label: "christmas 1/2", args: "--project=christmas --shard=1/2", report: "christmas-1" }
+          - { label: "christmas 2/2", args: "--project=christmas --shard=2/2", report: "christmas-2" }
           - { label: "new-year", args: "--project=new-year", report: "new-year" }
     steps:
       - uses: actions/checkout@v4

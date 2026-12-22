@@ -147,10 +147,17 @@ describe("playwright.config", () => {
     const yml = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
     const doc = readFileSync(join(root, "docs/ci.md"), "utf8");
     for (const row of E2E_EVENT_PROJECTS.filter((r) => r.testMatch !== null)) {
-      expect(yml).toContain(`--project=${row.name}"`);
-      expect(yml).toContain(`report: "${row.name}"`);
-      expect(doc).toContain(`\`e2e (${row.name})\``);
-      expect(doc).toContain(`playwright-report-${row.name}`);
+      // One job without a shard, or every shard 1/n … n/n exactly once.
+      const jobs = [...yml.matchAll(new RegExp(`label: "([^"]+)", args: "--project=${row.name}(?: --shard=(\\d+/\\d+))?", report: "([^"]+)"`, "g"))];
+      const n = jobs.length;
+      expect(jobs.map((j) => j[2])).toEqual(n === 1 ? [undefined] : Array.from({ length: n }, (_, i) => `${i + 1}/${n}`));
+      expect(n).toBeGreaterThan(0);
+      jobs.forEach(([, label, shard, report], i) => {
+        expect(label).toBe(shard ? `${row.name} ${shard}` : row.name);
+        expect(report).toBe(shard ? `${row.name}-${i + 1}` : row.name);
+        expect(doc).toContain(`\`e2e (${label})\``);
+        expect(doc).toContain(`playwright-report-${report}`);
+      });
     }
     expect(yml).toContain("--project=chromium --shard=1/2");
     expect(yml).toContain("--shard=2/2");

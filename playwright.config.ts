@@ -21,6 +21,8 @@ export const E2E_EVENT_PROJECTS: readonly E2eEventProject[] = [
 /** Port of row i = E2E port + i × stride (3100 → 3200 → 3300). Clear of the QA ports 3150–3199 (loop-ticket). */
 export const E2E_PROJECT_PORT_STRIDE = 100;
 export const E2E_WEB_SERVER_TIMEOUT_MS = 240_000;
+/** Per test on CI. The runner's speed varies about twofold, and a HIGH desktop scene with its screenshot can need over 30 s there (MFW-175). */
+export const E2E_CI_TEST_TIMEOUT_MS = 180_000;
 
 const DEFAULT_E2E_PORT = 3100;
 const MIN_PORT = 1024;
@@ -60,6 +62,7 @@ export default defineConfig({
   testDir: "tests/e2e",
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
+  ...(isCI ? { timeout: E2E_CI_TEST_TIMEOUT_MS } : {}),
   reporter: isCI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     // Record a trace only on the first retry: recording on every attempt costs time on the 2-vCPU CI runner (MFW-1). Retries
