@@ -5,7 +5,7 @@ import { ORNAMENT_DEFAULT_DESIGN } from "@/config/ornamentDesigns.config";
 import { useOrnamentModelPrefetch } from "@/components/models/christmas/ornamentPrefetch";
 import { EVENT_WORLDS } from "@/config/events/eventWorld.config";
 import { STAR_DEFAULT_DESIGN } from "@/config/starDesigns.config";
-import { isCountdownCelebration, type CountdownPhase } from "@/core/events/countdown";
+import { fireworkShowStart, isCountdownCelebration, type CountdownPhase, type CountdownShow } from "@/core/events/countdown";
 import { getInteractionMode, type CustomizeViewControl } from "@/core/interaction";
 import { useBuilderStore } from "@/store/useBuilderStore";
 import { useDeviceStore } from "@/store/useDeviceStore";
@@ -86,8 +86,9 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
   const starDesign = useBuilderStore((s) => s.starAppearance?.design ?? STAR_DEFAULT_DESIGN);
   const world = EVENT_WORLDS[eventId];
   const countdownCopy = getEventCopy(eventId).countdown;
-  // MFW-172: the one countdown phase the scene follows (the HUD's server clock); null = no countdown.
-  const [countdownPhase, setCountdownPhase] = useState<CountdownPhase | null>(null);
+  // MFW-172, MFW-148: the one countdown phase and midnight the scene follows (the HUD's server clock); null = no countdown.
+  const [countdownShow, setCountdownShow] = useState<CountdownShow | null>(null);
+  const onCountdownPhase = useCallback((phase: CountdownPhase, midnightAtMs: number) => setCountdownShow({ phase, midnightAtMs }), []);
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
   const show3D = profiled && webglAvailable;
   // MFW-71: the stage shows a notice; MFW-154: the flow overlays (start button, customizer, wish, ritual) still work over it.
@@ -176,7 +177,7 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
           copy={countdownCopy}
           targetAtMs={countdownTargetAtMs}
           timings={newYearCountdownConfig}
-          onPhase={setCountdownPhase}
+          onPhase={onCountdownPhase}
         />
       )}
     </>
@@ -254,7 +255,8 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
                   mode={interactionMode}
                   viewControlRef={viewControlRef}
                   heroDesign={starDesign}
-                  signLit={isCountdownCelebration(countdownPhase)}
+                  signLit={isCountdownCelebration(countdownShow?.phase ?? null)}
+                  fireworkShowAtMs={fireworkShowStart(countdownShow)}
                   starInspect={starInspect}
                   sendGhostRef={sendGhostRef}
                   onSendGhostReady={setSendGhostReady}

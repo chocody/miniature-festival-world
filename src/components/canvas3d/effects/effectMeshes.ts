@@ -467,6 +467,8 @@ export function createFireworkMesh(
  * shellTrailCount smaller dots below it, colour palette[p]. Burst phase: per spark i a head at the burst centre + the spark offset
  * (scale = spark size) and a tail at sparkTailRatio of the offset (scale × sparkTailSize), colour palette[(p + (i mod 2)) mod len]
  * at full strength (sparks fade by shrinking). Returns the number of active bursts. Allocation-free.
+ * MFW-148: a state's `burstHeight` moves the burst, its shell and its rising stars; a state with a
+ * `stillAgeMs` is one frozen frame of the firework, held until its owner releases it and not counted (it needs no further frame).
  */
 export function writeFireworkInstances(
   target: FireworkMesh,
@@ -483,27 +485,32 @@ export function writeFireworkInstances(
   for (let s = 0; s < pool.capacity; s++) {
     const e = pool.entryAt(s);
     if (!e.active) continue;
-    const age = nowMs - e.startedAtMs;
-    if (age >= life) {
+    const st = e.state;
+    const frozen = st.stillAgeMs !== undefined;
+    const age = st.stillAgeMs ?? nowMs - e.startedAtMs;
+    const still = reducedMotion && !frozen;
+    if (age >= life && !frozen) {
       pool.release(e);
       continue;
     }
-    bursts++;
-    const st = e.state;
+    if (!frozen) bursts++;
+    const burstHeight = st.burstHeight ?? L.burstHeight;
+    const riseScale = burstHeight / L.burstHeight;
+    const starScale = 1 + (burstHeight - L.burstHeight) / FIREWORK_STARS_LOOK.riseHeight;
     const p = ((st.paletteIndex % len) + len) % len;
     // MFW-164: the New Year stars rise beside the shell and on through the burst (none under reduced motion).
     for (let k = 0; k < target.risingStars && n < target.capacity; k++) {
-      const r = writeRisingStarAt(age, reducedMotion, k, target.risingStars, scratch.risingStar);
+      const r = writeRisingStarAt(age, still, k, target.risingStars, scratch.risingStar);
       if (!r.visible) continue;
-      scratch.matrix.makeScale(r.size, r.size, r.size).setPosition(st.x + r.dx, st.y + r.dy, st.z + r.dz);
+      scratch.matrix.makeScale(r.size, r.size, r.size).setPosition(st.x + r.dx, st.y + r.dy * starScale, st.z + r.dz);
       target.mesh.setMatrixAt(n, scratch.matrix);
       target.mesh.setColorAt(n, target.starPalette[(p + k) % target.starPalette.length]);
       n++;
     }
-    const shell = writeFireworkShellAt(age, reducedMotion, scratch.shell);
+    const shell = writeFireworkShellAt(age, still, scratch.shell);
     if (!shell.done) {
       for (let k = 0; k <= L.shellTrailCount && n < target.capacity; k++) {
-        const lift = shell.liftY - k * L.shellTrailSpacing;
+        const lift = shell.liftY * riseScale - k * L.shellTrailSpacing;
         if (lift < 0) break;
         const size = (shell.size * (L.shellTrailCount + 1 - k)) / (L.shellTrailCount + 1);
         scratch.matrix.makeScale(size, size, size).setPosition(st.x, st.y + lift, st.z);
@@ -513,13 +520,13 @@ export function writeFireworkInstances(
       }
       continue;
     }
-    const cy = st.y + L.burstHeight;
+    const cy = st.y + burstHeight;
     const d = target.directions;
     for (let i = 0; i < target.sparksPerBurst && n + 1 < target.capacity; i++) {
       const f =
         target.style === "snow"
-          ? writeSnowSparkAt(age, reducedMotion, d[3 * i], d[3 * i + 1], d[3 * i + 2], GOLDEN_ANGLE_RAD * i, scratch.spark)
-          : writeFireworkSparkAt(age, reducedMotion, d[3 * i], d[3 * i + 1], d[3 * i + 2], scratch.spark);
+          ? writeSnowSparkAt(age, still, d[3 * i], d[3 * i + 1], d[3 * i + 2], GOLDEN_ANGLE_RAD * i, scratch.spark)
+          : writeFireworkSparkAt(age, still, d[3 * i], d[3 * i + 1], d[3 * i + 2], scratch.spark);
       if (!f.visible || f.size <= 0) continue;
       const color = target.palette[(p + (i % 2)) % len];
       scratch.matrix.makeScale(f.size, f.size, f.size).setPosition(st.x + f.dx, cy + f.dy, st.z + f.dz);

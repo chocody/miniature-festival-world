@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { newYearCountdownConfig } from "@/config/events/newYear.config";
-import { countdownParts, countdownState } from "./countdown";
+import { countdownParts, countdownState, fireworkShowStart, type CountdownPhase } from "./countdown";
 
 const T = Date.parse(newYearCountdownConfig.countdownTargetAt);
 const at = (iso: string) => Date.parse(iso);
@@ -75,5 +75,13 @@ describe("countdown", () => {
     const parts = countdownParts(-5);
     expect(parts).toEqual({ days: 0, hours: 0, minutes: 0, seconds: 0, totalSeconds: 0 });
     for (const v of Object.values(parts)) expect(Object.is(v, 0)).toBe(true);
+  });
+
+  it("CD11 (MFW-148) the firework show starts at midnight on the device clock, in the show phase only", () => {
+    expect(fireworkShowStart(null)).toBeNull();
+    for (const phase of ["before", "final_minute", "greeting", "after"] satisfies CountdownPhase[]) {
+      expect(fireworkShowStart({ phase, midnightAtMs: T }), phase).toBeNull();
+    }
+    expect(fireworkShowStart({ phase: "show", midnightAtMs: T })).toBe(T);
   });
 });

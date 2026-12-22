@@ -56,6 +56,7 @@ import {
   NEW_YEAR_LAUNCHPAD_TAP_TARGETS,
   NEW_YEAR_LAUNCHPAD_TRANSFORMS,
   NEW_YEAR_SCULPTURE_TAP_TARGET,
+  recordFireworkShow,
   recordNewYearFx,
   signBaseIntensity,
   startSculptureFx,
@@ -63,6 +64,7 @@ import {
   writeSculptureGlow,
   writeSignPool,
 } from "./newYearPlazaFx";
+import { beginFireworkShow, createFireworkShowState, endFireworkShow, placeStillShow, stepFireworkShow, type LaunchShowFirework } from "./newYearFireworkShow";
 import { NEW_YEAR_PLAZA_FX_OBJECT_NAMES } from "./newYearSceneNames";
 import { NEW_YEAR_VILLAGE_LAYOUT } from "./newYearVillageLayout";
 import {
@@ -84,13 +86,16 @@ import {
  * shakes and drops leaves, a lamp glows, an empty-ground tap launches the New Year firework where it landed. SceneEffects now drives
  * the lamp glow from `pools`; the "2027" glow and its confetti use their own `sculpturePools`, so a lamp entry never meets the
  * sculpture entry.
+ *
+ * MFW-148 (story 17-23): the midnight firework show launches from the pads on the same pooled fireworks and the same tick
+ * (newYearFireworkShow); while it runs, the pads and the empty ground launch nothing.
  */
 
 /** One plaza effects frame: true = an effect still runs (the frame loop requests another frame). */
 export type NewYearPlazaFxTick = () => boolean;
 
 export interface NewYearPlazaFxHandle {
-  /** Launches a firework from pad `padIndex` (0 = leftmost). Non-integer / out of range / rate-limited → false. */
+  /** Launches a firework from pad `padIndex` (0 = leftmost). Non-integer / out of range / rate-limited / during the show → false. */
   launchFromPad(padIndex: number): boolean;
   /** Lights the "2027" and rains confetti over it. Always true. */
   tapSculpture(): boolean;
@@ -115,6 +120,10 @@ export interface NewYearPlazaFxProps {
   readonly lampPoolsRef?: RefObject<InstancedMesh | null>;
   /** MFW-172: the "2027" is lit (from midnight until the greeting ends). */
   readonly signLit?: boolean;
+  /** MFW-148: when the midnight firework show began on the effect clock; null = no show. */
+  readonly fireworkShowAtMs?: number | null;
+  /** MFW-148: how far above the plaza the visitor looks (world units); the show bursts that much higher. */
+  readonly getSkyLift?: () => number;
   /** MFW-166: the village pine clumps (NewYearVillage sets it); the tap shake writes it. */
   readonly pineClumpsRef?: RefObject<InstancedMesh | null>;
   readonly shadows: boolean;
@@ -125,6 +134,7 @@ export interface NewYearPlazaFxProps {
 }
 
 const NO_MESH: RefObject<InstancedMesh | null> = { current: null };
+const NO_LIFT = () => 0;
 
 /** MFW-166: a pad or the "2027" anywhere along the ray keeps the tap (a lamp or house proxy in front of it on screen defers). */
 function plazaFxDefers(event: ThreeEvent<MouseEvent>): boolean {
@@ -144,6 +154,8 @@ export function NewYearPlazaFx({
   sculptureRef,
   lampPoolsRef = NO_MESH,
   signLit = false,
+  fireworkShowAtMs = null,
+  getSkyLift = NO_LIFT,
   pineClumpsRef = NO_MESH,
   shadows,
   handleRef,
@@ -190,15 +202,18 @@ export function NewYearPlazaFx({
   const effectsRef = useRef<SceneEffectsHandle | null>(null);
   const effectsTick = useRef<SceneEffectsTick | null>(null);
   const sculptureTaps = useRef(0);
+  const show = useMemo(() => createFireworkShowState(), []); // once per mount
+  const showOn = fireworkShowAtMs !== null;
 
   const launchFromPad = useCallback(
     (padIndex: number): boolean => {
       if (!Number.isInteger(padIndex) || padIndex < 0 || padIndex >= NEW_YEAR_LAUNCHPAD_POINTS.length) return false;
+      if (showOn) return false; // the show has the whole pool
       const launched = effectsRef.current?.launchFirework(NEW_YEAR_LAUNCHPAD_POINTS[padIndex]) ?? false;
       if (launched) recordNewYearFx(sectionRef.current, "firework");
       return launched;
     },
-    [sectionRef],
+    [sectionRef, showOn],
   );
   const tapSculpture = useCallback((): boolean => {
     const paletteIndex = sculptureTaps.current % NEW_YEAR_CONFETTI_PALETTE.length;
@@ -210,6 +225,7 @@ export function NewYearPlazaFx({
   }, [sculpturePools, now, invalidate, sectionRef]);
   const tapVillage = useCallback(
     (kind: SceneTargetKind, index: number, at: WorldXZ | null): string | null => {
+      if (kind === "sky" && showOn) return null; // the empty ground launches fireworks too
       // Stretch index 0 always: the plaza has no river stretches.
       const gimmick = effectsRef.current?.react(kind, index, at, 0) ?? null;
       if (gimmick !== null) {
@@ -218,7 +234,11 @@ export function NewYearPlazaFx({
       }
       return gimmick;
     },
-    [sectionRef, invalidate],
+    [sectionRef, invalidate, showOn],
+  );
+  const launchShowFirework = useCallback<LaunchShowFirework>(
+    (at, paletteIndex, burstHeight, dueAtMs) => effectsRef.current?.launchFirework(at, paletteIndex, burstHeight, dueAtMs) ?? false,
+    [],
   );
 
   useImperativeHandle(handleRef, () => ({ launchFromPad, tapSculpture, tapVillage, pools, sculpturePools }), [
@@ -229,8 +249,27 @@ export function NewYearPlazaFx({
     sculpturePools,
   ]);
 
+  // MFW-148: the show starts with an empty count (also on a tier change: new pools, another pace) and leaves nothing behind.
+  useLayoutEffect(() => {
+    if (!showOn) return;
+    beginFireworkShow(show, pools.firework, now(), reducedMotion);
+    invalidate();
+    return () => {
+      endFireworkShow(show, pools.firework);
+      invalidate();
+    };
+  }, [showOn, show, reducedMotion, pools, now, invalidate]);
+
   useLayoutEffect(() => {
     const tick: NewYearPlazaFxTick = () => {
+      let showing = false;
+      if (fireworkShowAtMs !== null && reducedMotion) placeStillShow(show, getSkyLift());
+      else if (fireworkShowAtMs !== null) {
+        const showNow = now();
+        const before = show.launches;
+        showing = stepFireworkShow(show, tier, showNow - fireworkShowAtMs, showNow, getSkyLift(), launchShowFirework);
+        if (show.launches !== before) recordFireworkShow(sectionRef.current, show.launches);
+      }
       // All three writers run every frame (no short-circuit): each releases its own expired entries.
       const a = effectsTick.current?.() ?? false;
       const t = now();
@@ -240,7 +279,7 @@ export function NewYearPlazaFx({
       const b = writeSculptureGlow(sculptureRef.current, sculpturePools.glow, t, reducedMotion, NEW_YEAR_SCULPTURE_GLOW_LOOK, glowState, base);
       const c = writeConfettiInstances(confetti, sculpturePools.confetti, t, reducedMotion, NEW_YEAR_CONFETTI_LOOK, scratch) > 0;
       const d = writePineShake(pineTargets, t, reducedMotion, shakeState.current, swayScratch);
-      return a || b || c || d || fading;
+      return showing || a || b || c || d || fading;
     };
     tickRef.current = tick;
     invalidate(); // the sign may have changed (demand frameloop)
@@ -253,6 +292,12 @@ export function NewYearPlazaFx({
     lampPoolsRef,
     signLit,
     signLight,
+    fireworkShowAtMs,
+    getSkyLift,
+    launchShowFirework,
+    show,
+    tier,
+    sectionRef,
     sculpturePools,
     confetti,
     now,

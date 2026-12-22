@@ -32,11 +32,22 @@ vi.mock("@/components/canvas3d/christmas/ChristmasSceneViewport", async () => {
 vi.mock("@/components/canvas3d/newYear/NewYearSceneViewport", async () => {
   const React = await import("react");
   return {
-    NewYearSceneViewport: ({ heroDesign, viewControlRef, signLit }: { heroDesign?: string; viewControlRef?: unknown; signLit?: boolean }) =>
+    NewYearSceneViewport: ({
+      heroDesign,
+      viewControlRef,
+      signLit,
+      fireworkShowAtMs,
+    }: {
+      heroDesign?: string;
+      viewControlRef?: unknown;
+      signLit?: boolean;
+      fireworkShowAtMs?: number | null;
+    }) =>
       React.createElement("div", {
         "data-testid": "new-year-scene-viewport",
         "data-hero-design": heroDesign ?? "",
         "data-sign-lit": String(signLit),
+        "data-show-at": String(fireworkShowAtMs),
         "data-has-view-ref": String(typeof viewControlRef === "object" && viewControlRef !== null),
       }),
   };
@@ -160,5 +171,20 @@ describe("FlowRoot New Year countdown (MFW-147)", () => {
     expect(await signAt((showMs + greetingEndMs) / 2)).toBe("true");
     expect(await signAt(greetingEndMs + 1_000)).toBe("false");
     expect(await signAt(null)).toBe("false");
+  });
+
+  it("FCD3 (MFW-148) the scene gets the midnight of the firework show in the show phase only", async () => {
+    const showAt = async (target: number | undefined) => {
+      const view = render(<FlowRoot eventId="new_year" countdownTargetAtMs={target} />);
+      const at = (await screen.findByTestId("new-year-scene-viewport")).getAttribute("data-show-at");
+      view.unmount();
+      return at;
+    };
+    const { showMs, greetingEndMs, finalMinuteMs } = newYearCountdownConfig;
+    const midnight = Date.now() - showMs / 2;
+    expect(await showAt(midnight)).toBe(String(midnight));
+    expect(await showAt(Date.now() + finalMinuteMs / 2)).toBe("null");
+    expect(await showAt(Date.now() - (showMs + greetingEndMs) / 2)).toBe("null");
+    expect(await showAt(undefined)).toBe("null");
   });
 });

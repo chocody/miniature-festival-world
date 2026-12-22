@@ -33,7 +33,7 @@ import { NewYearStarFlight, type NewYearStarFlightTick } from "./NewYearStarFlig
 import { NewYearStars, type NewYearStarsTick } from "./NewYearStars";
 import type { NewYearStarInspectProps } from "./starInspect";
 import { NewYearVillage } from "./NewYearVillage";
-import { applyNewYearCameraPose, applyNewYearSkyPose, newYearCameraPose, NEW_YEAR_SHELL_POSE } from "./newYearCamera";
+import { applyNewYearCameraPose, applyNewYearSkyPose, newYearCameraPose, newYearSkyLift, NEW_YEAR_SHELL_POSE } from "./newYearCamera";
 import { NEW_YEAR_SCENE_CANVAS_LABEL, NEW_YEAR_SCENE_SECTION_LABEL } from "./newYearHero";
 import { SkyCameraRig } from "./SkyCameraRig";
 import { useSkyCamera } from "./useSkyCamera";
@@ -75,6 +75,8 @@ export interface NewYearSceneViewportProps {
   readonly heroDesign?: StarDesignId;
   /** MFW-172: the "2027" sign is lit; FlowRoot takes it from the countdown's phase. */
   readonly signLit?: boolean;
+  /** MFW-148: when the midnight firework show began on the device clock (null = no show); FlowRoot takes it from the countdown. */
+  readonly fireworkShowAtMs?: number | null;
   /** MFW-145: the star tap and bubble anchor, used in WORLD_EXPLORE only (FlowRoot builds it; undefined = no tap plane). */
   readonly starInspect?: NewYearStarInspectProps;
   /** MFW-141: the send ghost slot, read by the ส่งดาว button via FlowRoot. */
@@ -90,6 +92,7 @@ export function NewYearSceneViewport({
   viewControlRef,
   heroDesign,
   signLit = false,
+  fireworkShowAtMs = null,
   starInspect,
   sendGhostRef,
   onSend,
@@ -145,6 +148,7 @@ export function NewYearSceneViewport({
   const requestFrame = useCallback(() => invalidateRef.current?.(), []);
   const getZoom = useCallback(() => cameraRef.current?.zoom ?? SCENE_CAMERA_ZOOM, []);
   const getCamera = useCallback(() => cameraRef.current, []);
+  const getSkyLift = useCallback(() => newYearSkyLift(cameraRef.current, poseRef.current), []);
   // MFW-167: a sideways pan that starts on the plaza turns it (stepped in the scene frame below).
   const turn = usePlazaTurn({ mode, getCamera, getZoom, requestFrame, sectionRef });
   const turnTick = turn.tick;
@@ -295,6 +299,7 @@ export function NewYearSceneViewport({
       data-interaction-mode={mode ?? undefined}
       data-camera-pose={pose.id}
       data-sign-lit={signLit ? "true" : "false"}
+      data-firework-show={fireworkShowAtMs === null ? "off" : reducedMotion ? "still" : "on"}
       data-sky-zone-count={view.zoneCount}
       data-sky-current-zone={view.zone}
       data-sky-window={`${skyLayout.firstZone}-${skyLayout.lastZone}`}
@@ -360,6 +365,8 @@ export function NewYearSceneViewport({
                 sculptureRef={sculptureRef}
                 lampPoolsRef={lampPoolsRef}
                 signLit={signLit}
+                fireworkShowAtMs={fireworkShowAtMs}
+                getSkyLift={getSkyLift}
                 pineClumpsRef={pineClumpsRef}
                 shadows={settings.shadows}
               />

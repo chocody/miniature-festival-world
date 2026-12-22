@@ -306,6 +306,25 @@ describe("SceneEffects reactions (MFW-60)", () => {
     expect(FIREWORK_MIN_LAUNCH_INTERVAL_MS).toBeCloseTo(1_000 / 3, 9);
   });
 
+  it("SE4 (MFW-148): a show launch joins in progress at its due time, but never starts closer to the last one than the flash limit", () => {
+    const ref = createRef<SceneEffectsHandle>();
+    const pools = createObjectPoolManager({ ...CAPS, firework: 3 });
+    render(ui(ref, pools, false, null));
+    const t0 = NOW;
+    const starts = () => [0, 1, 2].map((s) => pools.firework.entryAt(s)).filter((e) => e.active).map((e) => e.startedAtMs - t0);
+    expect(ref.current!.launchFirework(bankPoint, 3, 5, t0 - 900)).toBe(true); // a late visitor
+    expect(starts()).toEqual([-900]);
+    expect(pools.firework.entryAt(0).state).toMatchObject({ paletteIndex: 3, burstHeight: 5 });
+    expect(ref.current!.launchFirework(bankPoint)).toBe(true); // a tap: now
+    NOW = t0 + 100;
+    expect(ref.current!.launchFirework(bankPoint, 0, 5, t0 + 50)).toBe(false);
+    NOW = t0 + 500;
+    expect(ref.current!.launchFirework(bankPoint, 0, 5, t0 + 50)).toBe(true);
+    const [, tap, show] = starts();
+    expect(tap).toBe(0);
+    expect(show).toBeCloseTo(FIREWORK_MIN_LAUNCH_INTERVAL_MS, 6);
+  });
+
   it("SE4: a firework launches from the land point at the terrace height and cycles the palette", () => {
     const ref = createRef<SceneEffectsHandle>();
     const pools = createObjectPoolManager(CAPS);

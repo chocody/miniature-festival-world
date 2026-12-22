@@ -2,13 +2,15 @@ import { act, cleanup, render } from "@testing-library/react";
 import { createRef, type RefObject } from "react";
 import { BoxGeometry, BufferGeometry, InstancedMesh, Material, MeshStandardMaterial, Object3D, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { newYearCountdownConfig } from "@/config/events/newYear.config";
 import {
   NEW_YEAR_CONFETTI_LOOK,
+  NEW_YEAR_FIREWORK_SHOW,
   NEW_YEAR_SCULPTURE_GLOW_INDEX,
   NEW_YEAR_SCULPTURE_GLOW_LOOK,
 } from "@/config/events/newYear.fx.config";
 import { NEW_YEAR_SIGN_LIGHT } from "@/config/events/newYear.night.config";
-import { SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
+import { NEW_YEAR_SKY, SKY_PLANE_Z } from "@/config/events/newYear.sky.config";
 import { FIREWORK_MIN_LAUNCH_INTERVAL_MS } from "@/config/gimmicks.config";
 import { DRAG_START_DISTANCE_PX } from "@/config/interaction.config";
 import { CONFETTI_PIECES_PER_BURST, EFFECT_POOL_CAPS, QUALITY_TIERS, type RenderTier } from "@/config/performance.config";
@@ -124,10 +126,14 @@ function setup(enabled = true) {
   const pools = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 3);
   pools.count = 2;
   const lampPoolsRef = { current: pools } as RefObject<InstancedMesh | null>;
-  const ui = (on: boolean, signLit?: boolean) => (
+  const lift = { current: 0 };
+  const getSkyLift = () => lift.current;
+  const ui = (on: boolean, signLit?: boolean, fireworkShowAtMs?: number | null) => (
     <NewYearPlazaFx
       enabled={on}
       signLit={signLit}
+      fireworkShowAtMs={fireworkShowAtMs}
+      getSkyLift={getSkyLift}
       lampPoolsRef={lampPoolsRef}
       tickRef={tickRef}
       sectionRef={sectionRef}
@@ -147,7 +153,8 @@ function setup(enabled = true) {
     pools,
     handleRef,
     view,
-    rerender: (on: boolean, signLit?: boolean) => view.rerender(ui(on, signLit)),
+    lift,
+    rerender: (on: boolean, signLit?: boolean, fireworkShowAtMs?: number | null) => view.rerender(ui(on, signLit, fireworkShowAtMs)),
   };
 }
 
@@ -470,5 +477,132 @@ describe("NewYearPlazaFx village taps (MFW-166)", () => {
       for (let i = 0; i < pool.capacity; i++) expect(pool.entryAt(i)).toBe(slots[j][i]);
       expect(pool.activeCount).toBeLessThanOrEqual(pool.capacity);
     });
+  });
+});
+
+describe("the midnight firework show (MFW-148)", () => {
+  const { intervalMs, padOrder, burstHeights, still } = NEW_YEAR_FIREWORK_SHOW;
+  const FRAME = 50;
+  /** Draws frames until `untilMs` after midnight; returns whether the last one asked for another. */
+  function play(s: ReturnType<typeof setup>, midnight: number, untilMs: number, each?: () => void): boolean {
+    let more = false;
+    for (; NOW <= midnight + untilMs; NOW += FRAME) {
+      more = s.tickRef.current!();
+      each?.();
+    }
+    return more;
+  }
+
+  it.each(QUALITY_TIERS)("NYFS1 %s: the whole show runs on the pooled objects, within the cap and the flash limit, then goes idle", (tier) => {
+    useDeviceStore.setState({ qualityTier: tier });
+    const s = setup();
+    const pool = s.handleRef.current!.pools.firework;
+    const slots = Array.from({ length: pool.capacity }, (_, i) => pool.entryAt(i));
+    const factories = () => [spies.createObjectPoolManager.length, spies.createConfettiMesh, spies.createFireworkMesh];
+    const made = factories();
+    const midnight = NOW;
+    s.rerender(true, true, midnight);
+    const starts = new Set<number>();
+    let framesBetween = true;
+    play(s, midnight, newYearCountdownConfig.showMs - 2 * intervalMs[tier], () => {
+      const active = activeEntries(pool);
+      expect(active.length).toBeLessThanOrEqual(EFFECT_POOL_CAPS[tier].firework);
+      active.forEach((e) => starts.add(e.startedAtMs));
+      framesBetween &&= s.tickRef.current!();
+    });
+    expect(framesBetween).toBe(true); // the demand loop stays awake between two launches
+    expect(play(s, midnight, newYearCountdownConfig.showMs, () => activeEntries(pool).forEach((e) => starts.add(e.startedAtMs)))).toBe(false);
+    const times = [...starts].sort((a, b) => a - b);
+    expect(times).toEqual(times.map((_, i) => midnight + i * intervalMs[tier])); // on the synced schedule, not on the frame
+    expect(s.section.dataset.fireworkShowLaunches).toBe(String(times.length));
+    expect(pool.activeCount).toBe(0);
+    expect(factories()).toEqual(made);
+    slots.forEach((entry, i) => expect(pool.entryAt(i)).toBe(entry));
+  });
+
+  it("NYFS2 a late visitor joins in progress, from the scheduled pad, colour and height; higher up it bursts that much higher", () => {
+    const s = setup();
+    s.lift.current = 7;
+    const midnight = NOW - 3 * intervalMs.HIGH - 400;
+    s.rerender(true, true, midnight);
+    expect(s.tickRef.current!()).toBe(true);
+    const [entry, ...others] = activeEntries(s.handleRef.current!.pools.firework);
+    expect(others).toHaveLength(0);
+    expect(entry.startedAtMs).toBe(NOW - 400);
+    const at = NEW_YEAR_LAUNCHPAD_POINTS[padOrder[3]];
+    expect(entry.state).toMatchObject({ x: at.x, z: at.z, y: NEW_YEAR_FIREWORK_BASE_Y, paletteIndex: 3, burstHeight: burstHeights[3] + 7 });
+  });
+
+  it("NYFS3 launchpad and ground taps rest during the show; the 2027 still answers; the pads work again after it", () => {
+    const s = setup();
+    s.rerender(true, true, NOW);
+    s.tickRef.current!();
+    NOW += STEP;
+    click(s.view.container.querySelectorAll(PAD_SELECTOR)[1]);
+    expect(s.handleRef.current!.launchFromPad(0)).toBe(false);
+    expect(s.handleRef.current!.pools.activeCount("firework")).toBe(1); // the show's own
+    expect(s.section.hasAttribute("data-new-year-fx")).toBe(false);
+    click(s.view.container.querySelector(SCULPTURE_SELECTOR)!);
+    expect(s.section.dataset.newYearFx).toBe("sculpture");
+    s.rerender(true, true, null);
+    NOW += STEP;
+    expect(s.handleRef.current!.launchFromPad(0)).toBe(true);
+  });
+
+  it("NYFS4 a tier step-down mid-show switches to the slower pace, in progress", () => {
+    const s = setup();
+    const midnight = NOW;
+    s.rerender(true, true, midnight);
+    play(s, midnight, 10_000);
+    act(() => useDeviceStore.setState({ qualityTier: "LOW" }));
+    const pool = s.handleRef.current!.pools.firework;
+    expect(pool.capacity).toBe(EFFECT_POOL_CAPS.LOW.firework);
+    const starts = new Set<number>();
+    play(s, midnight, 20_000, () => activeEntries(pool).forEach((e) => starts.add(e.startedAtMs - midnight)));
+    const [first, ...rest] = [...starts];
+    expect(first).toBeGreaterThanOrEqual(3 * intervalMs.LOW);
+    expect(rest).toEqual([4, 5, 6, 7].map((i) => i * intervalMs.LOW));
+  });
+
+  it("NYFS5 the show can end at any moment: no firework is left and no more frames are asked for", () => {
+    const s = setup();
+    const midnight = NOW;
+    s.rerender(true, true, midnight);
+    play(s, midnight, 5_000);
+    expect(meshNamed(SCENE_OBJECT_NAMES.fireworks).visible).toBe(true);
+    r3f.invalidate.mockClear();
+    s.rerender(true, true, null);
+    expect(r3f.invalidate).toHaveBeenCalled(); // one frame to clear the sky
+    s.tickRef.current!(); // the sign may still be fading in
+    expect(meshNamed(SCENE_OBJECT_NAMES.fireworks).visible).toBe(false);
+    NOW += 10_000;
+    s.tickRef.current!();
+    expect(s.tickRef.current!()).toBe(false);
+  });
+
+  it.each(QUALITY_TIERS)("NYFS6 %s reduced motion: still fireworks for the whole show, no launch, no motion, no frames", (tier) => {
+    useDeviceStore.setState({ reducedMotion: true, qualityTier: tier });
+    const s = setup();
+    const midnight = NOW;
+    s.rerender(true, true, midnight);
+    const mesh = meshNamed(SCENE_OBJECT_NAMES.fireworks);
+    const draw = () => {
+      expect(s.tickRef.current!()).toBe(false);
+      return Array.from(mesh.instanceMatrix.array.slice(0, 16 * mesh.count));
+    };
+    const first = draw();
+    expect(first.length).toBeGreaterThan(0);
+    expect(s.handleRef.current!.pools.activeCount("firework")).toBe(Math.min(still.bursts.length, EFFECT_POOL_CAPS[tier].firework));
+    NOW = midnight + newYearCountdownConfig.showMs - 1;
+    expect(draw()).toEqual(first);
+    expect(s.section.dataset.fireworkShowLaunches).toBeUndefined();
+    const heights = () => activeEntries(s.handleRef.current!.pools.firework).map((e) => e.state.burstHeight);
+    const atPlaza = heights();
+    s.lift.current = NEW_YEAR_SKY.rowPitch + 1; // looking at the zone above: a whole zone up, not with every drag step
+    draw();
+    heights().forEach((h, i) => expect(h).toBeCloseTo(atPlaza[i]! + NEW_YEAR_SKY.rowPitch, 9));
+    s.rerender(true, true, null);
+    s.tickRef.current!();
+    expect(mesh.visible).toBe(false);
   });
 });

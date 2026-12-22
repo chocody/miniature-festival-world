@@ -1,6 +1,17 @@
 /** Countdown phases and whole-second parts (MFW-146). Pure epoch-ms arithmetic: no Date, no Intl, no time zone. */
 export type CountdownPhase = "before" | "final_minute" | "show" | "greeting" | "after";
 
+/** What the scene follows (MFW-148): one phase, and when its midnight falls on the device clock (the target minus the server offset). */
+export interface CountdownShow {
+  readonly phase: CountdownPhase;
+  readonly midnightAtMs: number;
+}
+
+/** MFW-148: when the firework show began on the device clock; null outside the show phase. */
+export function fireworkShowStart(show: CountdownShow | null): number | null {
+  return show?.phase === "show" ? show.midnightAtMs : null;
+}
+
 /** MFW-172: midnight has come and the greeting still runs (the "2027" sign is lit). */
 export function isCountdownCelebration(phase: CountdownPhase | null): boolean {
   return phase === "show" || phase === "greeting";

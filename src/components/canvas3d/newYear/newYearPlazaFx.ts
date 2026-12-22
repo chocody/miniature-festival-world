@@ -263,3 +263,8 @@ export function recordNewYearFx(el: HTMLElement | null, kind: NewYearFxKind): vo
   el.dataset.newYearFx = kind;
   el.dataset.newYearFxCount = String(Number.isFinite(prev) && el.dataset.newYearFxCount !== undefined ? prev + 1 : 1);
 }
+
+/** MFW-148 e2e hook (direct DOM write): how many fireworks the midnight show has launched on this page. Null does nothing. */
+export function recordFireworkShow(el: HTMLElement | null, launches: number): void {
+  if (el !== null) el.dataset.fireworkShowLaunches = String(launches);
+}

@@ -26,6 +26,7 @@ import {
   applyNewYearCameraPose,
   applyNewYearSkyPose,
   newYearCameraPose,
+  newYearSkyLift,
   NEW_YEAR_SKY_RIG_METRICS,
   NEW_YEAR_HERO_POSE,
   NEW_YEAR_SHELL_POSE,
@@ -238,5 +239,18 @@ describe("newYearCamera (MFW-135)", () => {
         }
       }
     }
+  });
+
+  it("NCAM8 (MFW-148) the sky lift is 0 at the plaza and in the HERO pose, and the climb of the camera higher up", () => {
+    const camera = new OrthographicCamera();
+    expect(newYearSkyLift(null, NEW_YEAR_SHELL_POSE)).toBe(0);
+    applyNewYearCameraPose(camera, NEW_YEAR_SHELL_POSE, 1);
+    expect(newYearSkyLift(camera, NEW_YEAR_SHELL_POSE)).toBeCloseTo(0, 9);
+    const shellY = camera.position.y;
+    camera.position.y = shellY + NEW_YEAR_SKY.rowPitch;
+    expect(newYearSkyLift(camera, NEW_YEAR_SHELL_POSE)).toBeCloseTo(NEW_YEAR_SKY.rowPitch, 9);
+    expect(newYearSkyLift(camera, NEW_YEAR_HERO_POSE)).toBe(0);
+    camera.position.y = shellY - 1;
+    expect(newYearSkyLift(camera, NEW_YEAR_SHELL_POSE)).toBe(0);
   });
 });
