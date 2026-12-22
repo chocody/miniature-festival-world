@@ -99,8 +99,10 @@ export interface EventCreateCopy {
 export interface EventCountdownCopy {
   /** The screen-reader line before the final minute (days and hh:mm). */
   readonly chip: string;
-  /** MFW-168: the unit under the big hours-left number in the sky (DRAFT until the owner's redesign). */
+  /** The units under the constellation digits in the sky (MFW-171). */
   readonly hoursUnit: string;
+  readonly minutesUnit: string;
+  readonly secondsUnit: string;
   readonly finalMinute: string;
   readonly thaiTimeNote: string;
   readonly greeting: string;
