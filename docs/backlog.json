@@ -1979,6 +1979,45 @@
           "blockedBy": [
             "16.45"
           ]
+        },
+        {
+          "id": "16.47",
+          "summary": "Fairy lights around the Christmas tree",
+          "goal": "Owner (2026-12-22, after the design page): \"คริสมาส มีไฟประดับรอบต้น\".",
+          "ac": [
+            "Warm fairy lights on a thin wire run around the tree on every tier, following its shape; they are lit in the night preset and unlit (small plain bulbs) by day; ornaments stay clear and tappable, and the lights follow the tree when it grows a band",
+            "A tap on the tree body sends one wave of brighter light up the visible tree; an ornament behind or in front of the tap keeps its own tap (MFW-112), and a drag never starts a wave",
+            "The bulbs are instanced with a count per quality tier in config, only bands near the view are drawn, nothing is allocated per frame or per tap, and everything is disposed on unmount",
+            "Reduced motion: steady lights and no wave (a tap gives a short static brightening); unit tests cover the layout, the tiers and the wave, and e2e screenshots show day and night on phone and desktop"
+          ],
+          "labels": [
+            "christmas",
+            "owner-review",
+            "3d",
+            "perf"
+          ],
+          "blockedBy": [
+            "16.46"
+          ]
+        },
+        {
+          "id": "16.48",
+          "summary": "Find My: a small star leads the way to your ornament",
+          "goal": "Owner (2026-12-22): \"กดหาของตัวเองจะมีดาวเล็กๆสวยๆคอยนำทางไปหาของตัวเอง\".",
+          "ac": [
+            "Pressing Find My on the Christmas tree sends a small glowing star with a sparkle trail from the middle of the view around the tree to the owner's ornament while the camera flies there; the star stays ahead of the camera, is never hidden inside the tree, and ends with a small burst at the ornament, which then holds the existing mark",
+            "A second Find My retargets the star; a drag, a mode change or leaving the world removes it at once; the wish bubble is not opened by it",
+            "The star and its trail come from a fixed pool; the path is derived at render time from the stored coord and is never persisted; nothing is allocated per frame",
+            "Reduced motion: no flight and no trail (the camera cuts and the mark shows, as today); unit tests cover the path and its lifecycle, and an e2e drives Find My on phone and desktop"
+          ],
+          "labels": [
+            "christmas",
+            "owner-review",
+            "3d"
+          ],
+          "blockedBy": [
+            "16.47"
+          ]
         }
       ]
     },
@@ -2604,6 +2643,45 @@
           ],
           "blockedBy": [
             "17.30"
+          ]
+        },
+        {
+          "id": "17.34",
+          "summary": "New Year sky countdown as a constellation: hours, minutes, seconds",
+          "goal": "Owner (2026-12-22, design A of the design page): \"ปีใหม่ แบบ A แต่อยากให้นับ detail ละเอียดหลัก ชม.นาที.วินาที\".",
+          "ac": [
+            "Before the final minute the sky shows the hours, minutes and seconds left until midnight Thai time as constellation digits: small gold and cream stars joined by thin lines, each group with its Thai unit (ชั่วโมง, นาที, วินาที); phones put the hours large above minutes and seconds, wider screens use one row, centred over the 2027 sign when it fits clear of the side panel",
+            "When a digit changes, only that digit's stars glide to the new shape; the final minute counts in one large gold constellation number with the Thai-time note; at midnight the stars burst outward once and the greeting banner shows as today",
+            "It never takes a touch, never overlaps a HUD control or a panel at 360x640, 390x844 and 1440x900, and stays readable in every flow state that shows it today; hours over 99 fit",
+            "Reduced motion: digits switch at once, no twinkle, no burst; the screen-reader text is unchanged (at most once a minute); unit tests cover the digits, the split and the views, and the e2e screenshots cover the three phases"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "ui"
+          ],
+          "blockedBy": [
+            "17.33"
+          ]
+        },
+        {
+          "id": "17.35",
+          "summary": "New Year night scene: hills, horizon glow and lamp light",
+          "goal": "Owner (2026-12-22): approved design A of the design page, whose shared scene changes are listed there.",
+          "ac": [
+            "Low hills and a soft warm glow sit on the horizon instead of the straight edge between sky and ground; the plaza ground and path use night tones; each lamp casts a soft pool of light on the ground",
+            "Many small faint background stars fill the sky behind the wish stars, and the wish stars stay clearly the brightest; the 2027 sign is dim before midnight and fully lit gold from midnight until the greeting ends",
+            "Tap targets, the plaza turn, the sky camera travel and the star flight work as before at every zone; the draw-call and triangle budgets of each quality tier still hold, LOW has a cheaper version, and everything is disposed on unmount",
+            "All look values live in config as DRAFT; unit tests cover the layout and the sign state, and e2e screenshots show phone and desktop before and after midnight"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "3d",
+            "perf"
+          ],
+          "blockedBy": [
+            "17.34"
           ]
         }
       ]
