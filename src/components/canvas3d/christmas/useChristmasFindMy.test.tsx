@@ -110,4 +110,18 @@ describe("useChristmasFindMy (MFW-111)", () => {
     expect(fly).toHaveBeenCalledTimes(1);
     expect(result.current.markedId).toBe("mine");
   });
+
+  it("FH7 (MFW-170) the star leads to the stored coord, after the flight started; an ornament without a tree coord gets neither", () => {
+    const calls: string[] = [];
+    fly.mockImplementation(() => void calls.push("fly"));
+    const leadStarTo = vi.fn(() => void calls.push("star"));
+    renderHook(() => useChristmasFindMy({ mode: "WORLD_EXPLORE", sceneShown: true, flyToTreeSlot: fly, leadStarTo }));
+    request("mine");
+    expect(calls).toEqual(["fly", "star"]);
+    expect(leadStarTo).toHaveBeenCalledWith(MINE.coord);
+    const river = { ...ornament("river", 2, 0), coord: { mode: "SPLINE_PATH", laneId: 0, spawnProgress: 0, speedFactor: 1, lateralOffset: 0 } };
+    useWorldStore.setState({ zoneItems: [river as PublicCreation] });
+    request("river");
+    expect(calls).toHaveLength(2);
+  });
 });

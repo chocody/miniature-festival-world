@@ -305,16 +305,21 @@ export function writeTreeOrnamentMatrixPosed(
 }
 
 /**
- * MFW-111: angleDeg of the CYLINDRICAL_SURFACE coord of the item `id` in `items`, or null (no items, no such id, any other coord
- * mode, an invalid coord). Read once per Find My request, never per frame.
+ * MFW-111 / MFW-170: the CYLINDRICAL_SURFACE coord of the item `id` in `items`, or null (no items, no such id, any other coord mode, an
+ * invalid coord). Read once per Find My request, never per frame.
  */
-export function findTreeOrnamentAngleDeg(items: readonly PublicCreation[] | undefined, id: string): number | null {
+export function findTreeOrnamentCoord(items: readonly PublicCreation[] | undefined, id: string): NormalizedCylindricalCoord | null {
   if (!items) return null;
   const item = items.find((x) => x.id === id);
   if (!item) return null;
   const parsed = parsePersistableCoord(item.coord);
   if (!parsed.ok || parsed.coord.mode !== "CYLINDRICAL_SURFACE") return null;
-  return parsed.coord.angleDeg;
+  return parsed.coord;
+}
+
+/** MFW-111: its angleDeg, or null. */
+export function findTreeOrnamentAngleDeg(items: readonly PublicCreation[] | undefined, id: string): number | null {
+  return findTreeOrnamentCoord(items, id)?.angleDeg ?? null;
 }
 
 export interface OrnamentInstanceRef {

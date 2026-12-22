@@ -413,6 +413,15 @@ export function getTreeFindMyPose(rig: TreeRigState, m: TreeBandMetrics, n: numb
   return { yawRad, depth: bandFocusDepth(m, n, clampBand(b, n)) };
 }
 
+/**
+ * MFW-170: the signed yaw from the camera to the direction `angleRad` on the tree, the way round the camera is going: along the running
+ * flight, else the shorter way. It is 0 when the camera faces it.
+ */
+export function treeRigYawTo(rig: TreeRigState, angleRad: number): number {
+  const base = baseYaw(rig);
+  return base - rig.yawRad + wrapAngleRad(angleRad - base);
+}
+
 export function beginTreeRigFlight(rig: TreeRigState, to: TreeRigPose): void {
   rig.phase = "FLIGHT";
   rig.targetYawRad = to.yawRad;

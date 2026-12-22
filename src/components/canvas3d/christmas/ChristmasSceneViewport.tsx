@@ -20,6 +20,7 @@ import {
   type InteractionMode,
   type PointerSample,
 } from "@/core/interaction";
+import type { NormalizedCylindricalCoord } from "@/core/coordinates/CylindricalCoord";
 import { getCanvasDprRange } from "@/core/performance/renderPixelRatio";
 import type { TreeSlot } from "@/core/ritual/ritualStateMachine";
 import { growingTreeLayout, growingTreeView } from "@/core/world/growingTreeLayout";
@@ -33,6 +34,7 @@ import { useHeroView } from "../useHeroView";
 import { CANVAS_GL_OPTIONS } from "../sceneLook";
 import { getSceneRenderSettings } from "../sceneRenderSettings";
 import { CHRISTMAS_CAMERA_OFFSET } from "./christmasCamera";
+import { ChristmasGuidingStar, type ChristmasGuidingStarHandle, type GuidingStarFrameTick } from "./ChristmasGuidingStar"; // MFW-170
 import { ChristmasHangMesh, type ChristmasHangMeshHandle } from "./ChristmasHangMesh";
 import { ChristmasHangMotion, type HangFrameTick } from "./ChristmasHangMotion";
 import { ChristmasHeroOrnament } from "./ChristmasHeroOrnament";
@@ -126,10 +128,15 @@ export function ChristmasSceneViewport({
   const focusY = layout.focusY; // the CUSTOMIZE hero sits on the camera axis above this focus (MFW-106)
 
   const sectionRef = useRef<HTMLElement>(null);
-  const cam = useTreeCamera({ sectionRef, mode, bandCount, band, currentZoneId, sceneShown, hangBand: hang?.band ?? null });
+  // MFW-170: a small star leads the way to an ornament (Find My) and goes when the visitor takes the camera.
+  const guidingStarRef = useRef<ChristmasGuidingStarHandle | null>(null);
+  const guidingStarTickRef = useRef<GuidingStarFrameTick | null>(null);
+  const leadStarTo = useCallback((coord: NormalizedCylindricalCoord) => guidingStarRef.current?.leadTo(coord), []);
+  const onUserMove = useCallback(() => guidingStarRef.current?.cancel(), []);
+  const cam = useTreeCamera({ sectionRef, mode, bandCount, band, currentZoneId, sceneShown, hangBand: hang?.band ?? null, onUserMove });
 
   // MFW-111: Find My flies to the ornament (band + yaw, the shorter way) and marks it; the mark's cue rides TreeCameraRig's frame.
-  const findMy = useChristmasFindMy({ mode, sceneShown, flyToTreeSlot: cam.flyToTreeSlot });
+  const findMy = useChristmasFindMy({ mode, sceneShown, flyToTreeSlot: cam.flyToTreeSlot, leadStarTo });
   const ornamentTickRef = useRef<OrnamentFrameTick | null>(null);
   const hangTickRef = useRef<HangFrameTick | null>(null); // MFW-108
   const snowTickRef = useRef<SnowFrameTick | null>(null); // MFW-123
@@ -144,12 +151,14 @@ export function ChristmasSceneViewport({
   // All ticks run every frame (no short-circuit); any of them asks for another frame.
   const onRigFrame = useCallback(
     (nowMs: number, flying: boolean) => {
-      const a = ornamentTickRef.current?.(nowMs, flying) ?? false;
+      const g = guidingStarTickRef.current?.(nowMs, flying) ?? false; // MFW-170
+      // The mark waits for the star: its bounce starts when the star lands.
+      const a = ornamentTickRef.current?.(nowMs, flying || (guidingStarRef.current?.isLeading() ?? false)) ?? false;
       const b = hangTickRef.current?.(nowMs) ?? false;
       const c = villageTickRef.current?.() ?? false;
       const s = snowTickRef.current?.(nowMs) ?? false; // MFW-123
       const l = treeLightsTickRef.current?.(nowMs) ?? false; // MFW-169
-      return a || b || c || s || l;
+      return a || b || c || s || l || g;
     },
     [villageTickRef],
   );
@@ -358,6 +367,18 @@ export function ChristmasSceneViewport({
             getCamera={cam.getCamera}
             handleRef={treeLightsRef}
             tickRef={treeLightsTickRef}
+            sectionRef={sectionRef}
+          />
+          {/* MFW-170: the star that leads the way to an ornament. */}
+          <ChristmasGuidingStar
+            enabled={mode === "WORLD_EXPLORE"}
+            bandCount={bandCount}
+            lightPreset={lightPreset}
+            getRig={cam.getRig}
+            getRise={cam.getRise}
+            getCamera={cam.getCamera}
+            handleRef={guidingStarRef}
+            tickRef={guidingStarTickRef}
             sectionRef={sectionRef}
           />
         </ChristmasTreeScene>

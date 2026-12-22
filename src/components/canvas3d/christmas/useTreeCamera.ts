@@ -79,6 +79,8 @@ export interface UseTreeCameraArgs {
   sceneShown: boolean;
   /** MFW-107: the open hang band; non-null only in RITUAL_RELEASE with a hang band (orbit free, depth pinned on its focus). */
   hangBand: number | null;
+  /** MFW-170: the visitor moved the camera (a drag, a twist, the rotate button, the navigator); stable. The guiding star goes then. */
+  onUserMove?: () => void;
 }
 
 const M = CHRISTMAS_TREE_BAND_METRICS;
@@ -101,6 +103,7 @@ export function useTreeCamera({
   currentZoneId,
   sceneShown,
   hangBand,
+  onUserMove,
 }: UseTreeCameraArgs): TreeCameraControls {
   const cameraRef = useRef<OrthographicCamera | null>(null);
   const invalidateRef = useRef<(() => void) | null>(null);
@@ -235,6 +238,7 @@ export function useTreeCamera({
       if (!gesturesRef.current) return;
       switch (action.type) {
         case "PAN_RIVER":
+          onUserMove?.();
           applyTreeDrag(
             rig,
             action.deltaX,
@@ -256,6 +260,7 @@ export function useTreeCamera({
           applyZoom();
           break;
         case "ROTATE_VIEW":
+          onUserMove?.();
           twistTreeRig(rig, action.deltaRad);
           applyPose();
           break;
@@ -263,7 +268,7 @@ export function useTreeCamera({
           break;
       }
     },
-    [sectionRef, rig, applyPose, applyZoom],
+    [sectionRef, rig, applyPose, applyZoom, onUserMove],
   );
 
   // The framed zoom follows the viewport size; applied imperatively, never through React state.
@@ -305,19 +310,21 @@ export function useTreeCamera({
     if (seenViewRotateIdRef.current === viewRotateRequestId) return;
     seenViewRotateIdRef.current = viewRotateRequestId;
     if (!sceneShown || mode !== "WORLD_EXPLORE") return;
+    onUserMove?.();
     const handle = rigHandleRef.current;
     if (handle) handle.rotateBy(WORLD_VIEW_ROTATE_STEP_RADIANS);
     else cutTreeRigTo(rig, getTreeRotateStepPose(rig, WORLD_VIEW_ROTATE_STEP_RADIANS));
     applyPose();
-  }, [viewRotateRequestId, sceneShown, mode, rig, applyPose]);
+  }, [viewRotateRequestId, sceneShown, mode, rig, applyPose, onUserMove]);
 
   // The navigator's ‹ › move the camera one band along the trunk (reduced motion: an instant cut).
   useEffect(() => {
     if (!sceneShown || mode !== "WORLD_EXPLORE") return;
-    return getZonePagination().registerTravelDriver((delta) =>
-      flyTo(getTreeTravelStepPose(rig, M, bandCountRef.current, delta)),
-    );
-  }, [sceneShown, mode, rig, flyTo]);
+    return getZonePagination().registerTravelDriver((delta) => {
+      onUserMove?.();
+      flyTo(getTreeTravelStepPose(rig, M, bandCountRef.current, delta));
+    });
+  }, [sceneShown, mode, rig, flyTo, onUserMove]);
 
   const onBandChange = useCallback((b: number) => getZonePagination().setCurrentStretch(b), []);
   const getCamera = useCallback(() => cameraRef.current, []);

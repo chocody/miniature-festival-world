@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrthographicCamera } from "three";
 import { CHRISTMAS_STAR_HEIGHT } from "@/config/events/christmas.scene.config";
@@ -167,5 +167,58 @@ describe("ChristmasSceneViewport Find My (MFW-111)", () => {
     expect(ui).not.toHaveBeenCalled();
     world.mockRestore();
     ui.mockRestore();
+  });
+
+  describe("the guiding star (MFW-170)", () => {
+    const section = () => document.querySelector<HTMLElement>("[data-christmas-scene]")!;
+    // jsdom has no pointer capture.
+    const capture = { setPointerCapture: vi.fn(), hasPointerCapture: () => false, releasePointerCapture: vi.fn() };
+    beforeEach(() => void Object.assign(HTMLElement.prototype, capture));
+    afterEach(() => {
+      for (const key of Object.keys(capture)) Reflect.deleteProperty(HTMLElement.prototype, key);
+    });
+
+    it("VF4 Find My sends the star; a drag, a twist, the rotate button or the navigator removes it at once", () => {
+      openBand5();
+      expect(section().dataset.guidingStar).toBeUndefined();
+      const pointer = (type: "Down" | "Move" | "Up", pointerId: number, x: number, y: number) =>
+        fireEvent[`pointer${type}`](section(), { pointerId, clientX: x, clientY: y });
+      const moves: Record<string, () => void> = {
+        drag() {
+          pointer("Down", 1, 100, 100);
+          pointer("Move", 1, 140, 100);
+          pointer("Up", 1, 140, 100);
+        },
+        twist() {
+          pointer("Down", 1, 100, 100);
+          pointer("Down", 2, 200, 100);
+          pointer("Move", 2, 180, 160);
+          pointer("Move", 2, 150, 190);
+          pointer("Up", 2, 150, 190);
+          pointer("Up", 1, 100, 100);
+        },
+        rotate: () => act(() => useUIStore.setState((s) => ({ viewRotateRequestId: s.viewRotateRequestId + 1 }))),
+        navigator: () => act(() => pagination.registerTravelDriver.mock.lastCall![0](1)),
+      };
+      for (const [name, move] of Object.entries(moves)) {
+        findMine();
+        expect(section().dataset.guidingStar, name).toBe("lead");
+        findMine(); // again: retargeted, still one star
+        expect(section().dataset.guidingStar, name).toBe("lead");
+        move();
+        expect(section().dataset.guidingStar, name).toBe("idle");
+      }
+    });
+
+    it("VF5 a mode change removes the star; a tap does not", () => {
+      useWorldStore.setState({ zoneCount: 3, currentZoneId: 5, zoneItems: [MINE], streamedZoneItems: { 5: [MINE] } });
+      const view = render(<ChristmasSceneViewport mode="WORLD_EXPLORE" />);
+      findMine();
+      fireEvent.pointerDown(section(), { pointerId: 1, clientX: 100, clientY: 100 });
+      fireEvent.pointerUp(section(), { pointerId: 1, clientX: 100, clientY: 100 });
+      expect(section().dataset.guidingStar).toBe("lead");
+      view.rerender(<ChristmasSceneViewport mode="CUSTOMIZE" />);
+      expect(section().dataset.guidingStar).toBe("idle");
+    });
   });
 });

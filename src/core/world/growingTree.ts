@@ -194,9 +194,25 @@ function angleDiffDeg(a: number, b: number): number {
   return Math.min(d, FULL_TURN_DEG - d);
 }
 
-/** Depth below the tree top of a coord, in tree space (independent of N). */
-function coordDepth(tree: GrowingTreeConfig, c: NormalizedCylindricalCoord): number {
+/** Depth below the top of tier 0 of a coord, in tree space (independent of N). MFW-170: exported for the guiding star. */
+export function treeCoordDepth(tree: GrowingTreeConfig, c: NormalizedCylindricalCoord): number {
   return tierDepthFromTop(tree, c.tierId) + (1 - c.heightRatio) * tierShape(tree, c.tierId).height;
+}
+
+/**
+ * MFW-170: radius of the hull around the tree at `depth` below the top of tier 0: straight lines from rim to rim, so every tier is
+ * inside it. Above the first rim it narrows to tier 0's top; below the crown it is the skirt rim. No allocation (per frame).
+ */
+export function treeHullRadiusAtDepth(tree: GrowingTreeConfig, depth: number): number {
+  let top = 0;
+  let radius = tree.crownTiers[0].topRadius;
+  for (let t = 0; t < tree.crownTiers.length; t++) {
+    const { height, bottomRadius } = tree.crownTiers[t];
+    if (depth <= top + height) return radius + (bottomRadius - radius) * Math.max(0, (depth - top) / height);
+    top += height;
+    radius = bottomRadius;
+  }
+  return Math.max(radius, tree.skirtTier.bottomRadius);
 }
 
 /** d² = arc² + Δdepth², arc at the slot's own radius. */
@@ -209,7 +225,7 @@ function slotDistanceSq(
   const shape = tierShape(tree, slot.tierId);
   const radius = shape.bottomRadius + (shape.topRadius - shape.bottomRadius) * slot.heightRatio;
   const arc = (radius * angleDiffDeg(angleDeg, slot.angleDeg) * Math.PI) / HALF_TURN_DEG;
-  const dd = depth - coordDepth(tree, slot);
+  const dd = depth - treeCoordDepth(tree, slot);
   return arc * arc + dd * dd;
 }
 
@@ -239,7 +255,7 @@ export function snapToSlot(tree: GrowingTreeConfig, coord: NormalizedCylindrical
   if (!isTreeTierId(tree, coord.tierId)) return null;
   if (!Number.isFinite(coord.angleDeg) || !Number.isFinite(coord.heightRatio)) return null;
   const slots = slotsOfBand(tree, bandOfTier(tree, coord.tierId));
-  return nearestSlot(tree, slots, coord.angleDeg, coordDepth(tree, coord), (s) => s.tierId === coord.tierId);
+  return nearestSlot(tree, slots, coord.angleDeg, treeCoordDepth(tree, coord), (s) => s.tierId === coord.tierId);
 }
 
 /**
@@ -263,7 +279,7 @@ export function nearestFreeSlot(
     const s = snapToSlot(tree, o);
     if (s && bandTiers.includes(s.tierId)) taken.add(treeSlotKey(s));
   }
-  let depth = coordDepth(tree, candidate);
+  let depth = treeCoordDepth(tree, candidate);
   if (!bandTiers.includes(candidate.tierId)) {
     const top = tierDepthFromTop(tree, bandTiers[0]);
     depth = Math.min(Math.max(depth, top), top + bandHeight(tree, band));

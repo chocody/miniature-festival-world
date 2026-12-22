@@ -397,4 +397,17 @@ describe("TreeCameraRig tree rise (MFW-109)", () => {
     expect(onBandChange).toHaveBeenCalledTimes(2);
     expect(onBandChange).toHaveBeenLastCalledWith(9);
   });
+
+  it("TC14 (MFW-170) a fly-to to the pose the camera already has starts no flight: a spring with nothing to do never rests", () => {
+    const { handleRef, onBandChange } = renderRig({ band: 12 });
+    const pose = { yawRad: rig.yawRad + EPS, depth: rig.depth };
+    act(() => handleRef.current!.flyTo(pose));
+    expect(spring.api.start).not.toHaveBeenCalled();
+    expect(rig).toMatchObject({ phase: "MANUAL", yawRad: pose.yawRad, depth: pose.depth });
+    expect(onBandChange).not.toHaveBeenCalled();
+    act(() => handleRef.current!.flyTo({ yawRad: pose.yawRad + 0.1, depth: pose.depth }));
+    expect(spring.api.start).toHaveBeenCalledTimes(1);
+    act(() => handleRef.current!.flyTo({ yawRad: rig.yawRad, depth: rig.depth })); // back again: the running flight turns round
+    expect(spring.api.start).toHaveBeenCalledTimes(2);
+  });
 });
