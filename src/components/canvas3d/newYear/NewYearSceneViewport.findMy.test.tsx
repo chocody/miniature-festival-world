@@ -215,7 +215,10 @@ describe("NewYearSceneViewport Find My (MFW-144)", () => {
     expect(el.dataset.skyZoom).toBe("out");
   });
 
-  it("VFY5 (MFW-178) the midnight show returns to the normal zoom, never in one step", async () => {
+  it.each([
+    ["the midnight show", { fireworkShowAtMs: 5000 }],
+    ["the final minute (MFW-179)", { countdownSky: { getLayer: () => null, phase: "final_minute" } }],
+  ] as const)("VFY5 (MFW-178) %s returns to the normal zoom, never in one step", async (_, moment) => {
     let t = 1000;
     vi.spyOn(performance, "now").mockImplementation(() => t);
     useDeviceStore.setState({ reducedMotion: false });
@@ -230,7 +233,7 @@ describe("NewYearSceneViewport Find My (MFW-144)", () => {
       frameOnce();
     }
     expect(r3f.camera!.zoom / normal).toBeCloseTo(ZOOM, 9);
-    rerender(<NewYearSceneViewport mode="WORLD_EXPLORE" fireworkShowAtMs={5000} />);
+    rerender(<NewYearSceneViewport mode="WORLD_EXPLORE" {...moment} />);
     await flush();
     let last = r3f.camera!.zoom;
     for (let k = 0; k < 400; k++) {

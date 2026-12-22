@@ -2801,6 +2801,26 @@
           "blockedBy": [
             "17.35"
           ]
+        },
+        {
+          "id": "17.39",
+          "summary": "The countdown digits are part of the sky, not of the screen",
+          "goal": "Owner (2026-12-22): \"หมายถึงตอนนี้เลขนับถอยหลังอยากให้มันติดเป็นพื้นหลังกับท้องฟ้าไปเลย ตอนนี้ลากจอแล้วเลขมันก็ยังขยับตามอยู่ดีเพราะมันเกาะกับกล้องที่ลากได้\".",
+          "ac": [
+            "In the New Year shared world the countdown hangs at one place in the sky, above the village: a drag, the navigator, Find My and a new zone move it exactly as far as the sky, so it can leave the screen, and it is back in its place when the visitor comes back",
+            "It lies behind every button and panel; while Find My is zoomed in it is dimmed, so the visitor's own star stays clear",
+            "The final minute and the midnight greeting (real or replayed) appear in the part of the sky the visitor is looking at, and move with the sky from there",
+            "While customizing and sending, where the sky cannot be dragged, and without a 3D scene the countdown stays where it is today; screen readers still get every announcement",
+            "The digits move in the same frame as the sky with no React render per frame; reduced motion adds nothing; unit tests cover the anchor and an e2e compares the digits with the camera on phone and desktop"
+          ],
+          "labels": [
+            "new-year",
+            "owner-review",
+            "ui"
+          ],
+          "blockedBy": [
+            "17.38"
+          ]
         }
       ]
     },

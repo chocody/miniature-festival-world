@@ -52,10 +52,9 @@ export const COUNTDOWN_DIGIT_LOOKS = Object.freeze({
 /**
  * The veil behind the digits: the sky drawn again at `opacity`, so only the wish stars fade and no box shows (MFW-172). Its colours
  * come from NEW_YEAR_NIGHT_SKY: at the newest zone the sky between these heights above the ground (nightSkyVeil), higher up the
- * plain zenith colour. fadeMs: from the one to the other.
+ * plain zenith colour.
  */
 export const COUNTDOWN_VEIL = Object.freeze({
-  opacity: 0.72,
+  opacity: 0.55,
   heights: Object.freeze([7.25, 5.5, 4.2, 2.75, 1.95, 1.6, 1.25] as const),
-  fadeMs: 600,
 });

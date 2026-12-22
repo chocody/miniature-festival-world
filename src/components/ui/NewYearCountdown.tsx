@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, type CSSProperties } from "react";
+import { Fragment, useEffect, type CSSProperties, type Ref } from "react";
 import {
   COUNTDOWN_COMPACT_SCALE,
   COUNTDOWN_DIGIT_HEIGHTS,
@@ -21,12 +21,19 @@ import { countdownAnnouncement, countdownHudView } from "@/core/events/countdown
 import { isShowReplayAllowed, showReplayTimings } from "@/core/events/showReplay";
 import { nightSkyVeil, nightSkyViewCss } from "@/core/world/nightSky";
 import { useDeviceStore } from "@/store/useDeviceStore";
-import { useWorldStore } from "@/store/useWorldStore";
 import { ShowReplayButton } from "./ShowReplayButton";
 import { StarDigit, StarGlowDefs } from "./StarDigit";
 import { useCountdownNow } from "./useCountdownNow";
 import { useServerClock } from "./useServerClock";
 import { useShowReplay } from "./useShowReplay";
+
+/**
+ * MFW-179: the countdown is part of the sky. This screen-sized layer lies behind the HUD and the panels, and the scene moves it as far as the
+ * camera moves (useCountdownSky), so everything below is the digits' place in the plaza view. While Find My is zoomed in it is dimmed, for the
+ * visitor's own star is behind it. DRAFT look.
+ */
+export const NEW_YEAR_COUNTDOWN_SKY_CLASS =
+  "pointer-events-none fixed inset-0 -z-10 motion-safe:transition-opacity motion-safe:duration-300 [:root:has([data-sky-zoom=in])_&]:opacity-25";
 
 /**
  * Where the countdown floats (MFW-147, MFW-165, MFW-171): the sky's centrepiece, a size container its digits fit into. It never
@@ -36,11 +43,11 @@ import { useShowReplay } from "./useShowReplay";
  * phones use the same high place.
  */
 export const NEW_YEAR_COUNTDOWN_CLASS = [
-  "pointer-events-none fixed @container flex flex-col items-center text-center text-sky-glow",
+  "pointer-events-none absolute @container flex flex-col items-center text-center text-sky-glow",
   "[text-shadow:0_0_12px_var(--color-sky-halo),0_1px_2px_rgb(0_0_0/0.45)]",
   "[--cd-top:max(18dvh,calc(max(var(--spacing-gutter),env(safe-area-inset-top))+6.5rem))] top-[var(--cd-top)] left-[max(var(--spacing-gutter),env(safe-area-inset-left))] right-[max(var(--spacing-gutter),env(safe-area-inset-right))]",
-  "max-xl:[[data-overlay-slot=top]:has(nav:not([hidden]))~&]:left-[calc(max(var(--spacing-gutter),env(safe-area-inset-left))+6.5rem+2*var(--spacing-gutter))]",
-  "max-xl:[[data-overlay-slot=top]:has(nav:not([hidden])_p)~&]:left-[calc(max(var(--spacing-gutter),env(safe-area-inset-left))+11rem+2*var(--spacing-gutter))]",
+  "max-xl:[[data-overlay-slot=top]:has(nav:not([hidden]))~*_&]:left-[calc(max(var(--spacing-gutter),env(safe-area-inset-left))+6.5rem+2*var(--spacing-gutter))]",
+  "max-xl:[[data-overlay-slot=top]:has(nav:not([hidden])_p)~*_&]:left-[calc(max(var(--spacing-gutter),env(safe-area-inset-left))+11rem+2*var(--spacing-gutter))]",
   "md:right-[calc(max(var(--spacing-gutter),env(safe-area-inset-right))+24rem+var(--spacing-gutter))]",
   "xl:left-[calc(max(var(--spacing-gutter),env(safe-area-inset-right))+24rem+var(--spacing-gutter))]",
   "[--cd-scale:1] [[data-flow-state^=CUSTOMIZE]_&]:[--cd-scale:var(--cd-compact)] [[data-flow-state^=RITUAL]_&]:[--cd-scale:var(--cd-compact)]",
@@ -57,7 +64,7 @@ const REPLAY_BANNER_CLASS = "[@media(max-height:30rem)]:[[data-countdown-replay=
 const BANNER_TOP_CLASS = "max-lg:[[data-flow-state^=CUSTOMIZE]_&]:mt-12 max-lg:[[data-flow-state^=RITUAL]_&]:mt-12";
 /**
  * A soft veil in the night sky's own colours (COUNTDOWN_VEIL): it fades the wish stars behind the digits, not the sky. It goes while Find My
- * is zoomed in (MFW-178): the sky behind is then another part of the gradient, and the veil would show as a box.
+ * is zoomed in (MFW-178), so the visitor's own star is never behind it.
  */
 const VEIL_CLASS = [
   "absolute -inset-x-3 -top-8 -bottom-4 -z-10 xl:-inset-x-6 xl:-inset-y-8 [--veil-fade:1.25rem] xl:[--veil-fade:2rem]",
@@ -82,26 +89,20 @@ const VEIL_SKY = nightSkyVeil(
   COUNTDOWN_VEIL.heights,
 );
 const VEIL_ZENITH = NEW_YEAR_NIGHT_SKY.stops[NEW_YEAR_NIGHT_SKY.stops.length - 1].color;
-/** The camera shows the plaza while customizing, wherever the visitor was in the sky (NEW_YEAR_HERO_POSE). */
+/**
+ * The horizon colours, over the plain zenith: they go where the scene says the digits hang above the newest zone (useCountdownSky). The camera
+ * shows the plaza while customizing, wherever the visitor was in the sky (NEW_YEAR_HERO_POSE).
+ */
 const VEIL_SKY_CLASS = [
   "absolute inset-0 [--cd-view-centre:var(--cd-world-centre)] [--cd-view-unit:var(--cd-world-unit)]",
   "[[data-flow-state^=CUSTOMIZE]_&]:[--cd-view-centre:var(--cd-hero-centre)] [[data-flow-state^=CUSTOMIZE]_&]:[--cd-view-unit:var(--cd-hero-unit)]",
-  "[[data-flow-state^=CUSTOMIZE]_&]:opacity-100",
+  "[[data-countdown-sky=zenith]_&]:opacity-0 [[data-flow-state^=CUSTOMIZE]_&]:opacity-100!",
 ].join(" ");
 
 function SkyVeil() {
-  const reducedMotion = useDeviceStore((s) => s.reducedMotion);
-  const higherUp = useWorldStore((s) => s.currentZoneId !== null && s.zoneCount !== null && s.currentZoneId < s.zoneCount);
   return (
     <span className={VEIL_CLASS} style={{ background: VEIL_ZENITH, opacity: COUNTDOWN_VEIL.opacity }}>
-      <span
-        data-countdown-veil={higherUp ? "zenith" : "horizon"}
-        className={`${VEIL_SKY_CLASS} ${higherUp ? "opacity-0" : "opacity-100"}`}
-        style={{
-          background: VEIL_SKY,
-          transition: reducedMotion ? undefined : `opacity ${COUNTDOWN_VEIL.fadeMs}ms ease-out`,
-        }}
-      />
+      <span data-countdown-veil="" className={VEIL_SKY_CLASS} style={{ background: VEIL_SKY }} />
     </span>
   );
 }
@@ -212,6 +213,8 @@ export interface NewYearCountdownProps {
   readonly onPhase?: (phase: CountdownPhase, midnightAtMs: number) => void;
   /** MFW-177: the button that plays the show again, until the event closes and only while exploring the world. Absent = no button. */
   readonly replay?: { readonly eventClosesAtMs: number; readonly exploring: boolean };
+  /** MFW-179: the layer the scene moves with the sky. */
+  readonly skyRef?: Ref<HTMLDivElement>;
   /** Tests: device clock and fetch for the server-clock sync. */
   readonly now?: () => number;
   readonly fetch?: typeof fetch;
@@ -223,7 +226,7 @@ export interface NewYearCountdownProps {
  * aria-hidden; screen readers get a polite region that changes at most once a minute. Reduced motion: no glide, twinkle or burst.
  * MFW-177: a replay shows the same HUD, and reports to the same scene, from its own local clock; the real countdown runs on beside it.
  */
-export function NewYearCountdown({ copy, targetAtMs, timings, onPhase, replay, now, fetch }: NewYearCountdownProps) {
+export function NewYearCountdown({ copy, targetAtMs, timings, onPhase, replay, skyRef, now, fetch }: NewYearCountdownProps) {
   const clock = useServerClock({ fetch, now });
   const reducedMotion = useDeviceStore((s) => s.reducedMotion);
   const qualityTier = useDeviceStore((s) => s.qualityTier);
@@ -251,112 +254,114 @@ export function NewYearCountdown({ copy, targetAtMs, timings, onPhase, replay, n
 
   return (
     <>
-      <div
-        data-testid="new-year-countdown"
-        data-countdown-phase={state.phase}
-        data-countdown-view={view ?? "none"}
-        data-countdown-seconds={left}
-        data-countdown-synced={clock.synced ? "true" : "false"}
-        data-countdown-replay={playing ? "playing" : undefined}
-        className={NEW_YEAR_COUNTDOWN_CLASS}
-        style={(replayAllowed ? REPLAY_HEIGHT_VARS : heightVars) as CSSProperties}
-      >
-        <p role="status" aria-live="polite" className="sr-only">
-          {announcement ?? ""}
-        </p>
-        {(view === "chip" || view === "numerals") && <StarGlowDefs />}
-        {view === "chip" && (
-          <div
-            aria-hidden="true"
-            data-countdown-part="chip"
-            data-countdown-hours={hours}
-            className={`${PART_CLASS} grid grid-cols-[auto_auto_auto] justify-center justify-items-center gap-y-3 lg:flex lg:items-start`}
-            style={
-              {
-                "--cd-fit": digitRowRatio([hoursLength], 0),
-                "--cd-fit-minor": digitRowRatio([2, 2], COUNTDOWN_GROUP_GAP),
-                "--cd-fit-row": digitRowRatio([hoursLength, 2, 2], COUNTDOWN_GROUP_GAP),
-              } as CSSProperties
-            }
-          >
-            <SkyVeil />
-            <DigitGroup
-              name="hours"
-              value={hours}
-              unit={copy.hoursUnit}
-              className={`col-span-3 ${HOURS_HEIGHT_CLASS}`}
-              glide={glide}
-              twinkle={twinkle}
-            />
-            <StarColon className="hidden lg:flex" />
-            <DigitGroup
-              name="minutes"
-              value={minutes}
-              unit={copy.minutesUnit}
-              className={MINOR_HEIGHT_CLASS}
-              glide={glide}
-              twinkle={(i) => twinkle(i + 3)}
-            />
-            <StarColon className="flex" />
-            <DigitGroup
-              name="seconds"
-              value={seconds}
-              unit={copy.secondsUnit}
-              className={MINOR_HEIGHT_CLASS}
-              glide={glide}
-              twinkle={(i) => twinkle(i + 5)}
-            />
-          </div>
-        )}
-        {view === "numerals" && (
-          <div
-            aria-hidden="true"
-            data-countdown-part="numerals"
-            data-countdown-value={left}
-            data-countdown-pulse={reducedMotion ? "off" : "on"}
-            className={`${PART_CLASS} flex flex-col items-center text-sky-gold ${FINAL_HEIGHT_CLASS}`}
-            style={{ "--cd-fit": digitRowRatio([2], 0) } as CSSProperties}
-          >
-            <SkyVeil />
-            <div
-              className="flex"
-              style={{
-                gap: DIGIT_GAP,
-                // Below ten the tens fade out in place and the ones move to the middle.
-                transform: left < 10 ? `translateX(calc(var(--cd-h) * ${-DIGIT_ADVANCE / DIGIT_BOX_HEIGHT / 2}))` : undefined,
-                transition: reducedMotion ? undefined : `transform ${COUNTDOWN_HUD.glideMs}ms ease-out`,
-              }}
-            >
-              <span
-                data-countdown-tens={left < 10 ? "off" : "on"}
-                style={{ opacity: left < 10 ? 0 : 1, transition: reducedMotion ? undefined : `opacity ${COUNTDOWN_HUD.glideMs}ms ease-out` }}
-              >
-                <StarDigit digit={Math.floor(left / 10)} look={COUNTDOWN_DIGIT_LOOKS.final} glide={glide} twinkleDelayMs={twinkle(0)} />
-              </span>
-              <StarDigit digit={left % 10} look={COUNTDOWN_DIGIT_LOOKS.final} glide={glide} twinkleDelayMs={twinkle(1)} />
-            </div>
-            <span className="mt-3 text-title font-medium text-sky-glow">{copy.thaiTimeNote}</span>
-          </div>
-        )}
-        {burst && <MidnightBurst />}
-        {view === "banner" && (
-          <p
-            aria-hidden="true"
-            data-countdown-part="banner"
-            className={`${PART_CLASS} ${BANNER_TOP_CLASS} ${REPLAY_BANNER_CLASS} text-[2.5rem] leading-[3rem] font-bold text-balance text-sky-gold md:text-[4rem] md:leading-[4.5rem]`}
-          >
-            <SkyVeil />
-            {/* Thai has no spaces inside a word: keep each part whole, so a narrow column breaks before the year. */}
-            {copy.greeting.split(" ").map((word, i) => (
-              <Fragment key={i}>
-                {i > 0 && " "}
-                <span className="inline-block">{word}</span>
-              </Fragment>
-            ))}
+      <div ref={skyRef} data-testid="new-year-countdown-sky" className={NEW_YEAR_COUNTDOWN_SKY_CLASS}>
+        <div
+          data-testid="new-year-countdown"
+          data-countdown-phase={state.phase}
+          data-countdown-view={view ?? "none"}
+          data-countdown-seconds={left}
+          data-countdown-synced={clock.synced ? "true" : "false"}
+          data-countdown-replay={playing ? "playing" : undefined}
+          className={NEW_YEAR_COUNTDOWN_CLASS}
+          style={(replayAllowed ? REPLAY_HEIGHT_VARS : heightVars) as CSSProperties}
+        >
+          <p role="status" aria-live="polite" className="sr-only">
+            {announcement ?? ""}
           </p>
-        )}
+          {(view === "chip" || view === "numerals") && <StarGlowDefs />}
+          {view === "chip" && (
+            <div
+              aria-hidden="true"
+              data-countdown-part="chip"
+              data-countdown-hours={hours}
+              className={`${PART_CLASS} grid grid-cols-[auto_auto_auto] justify-center justify-items-center gap-y-3 lg:flex lg:items-start`}
+              style={
+                {
+                  "--cd-fit": digitRowRatio([hoursLength], 0),
+                  "--cd-fit-minor": digitRowRatio([2, 2], COUNTDOWN_GROUP_GAP),
+                  "--cd-fit-row": digitRowRatio([hoursLength, 2, 2], COUNTDOWN_GROUP_GAP),
+                } as CSSProperties
+              }
+            >
+              <SkyVeil />
+              <DigitGroup
+                name="hours"
+                value={hours}
+                unit={copy.hoursUnit}
+                className={`col-span-3 ${HOURS_HEIGHT_CLASS}`}
+                glide={glide}
+                twinkle={twinkle}
+              />
+              <StarColon className="hidden lg:flex" />
+              <DigitGroup
+                name="minutes"
+                value={minutes}
+                unit={copy.minutesUnit}
+                className={MINOR_HEIGHT_CLASS}
+                glide={glide}
+                twinkle={(i) => twinkle(i + 3)}
+              />
+              <StarColon className="flex" />
+              <DigitGroup
+                name="seconds"
+                value={seconds}
+                unit={copy.secondsUnit}
+                className={MINOR_HEIGHT_CLASS}
+                glide={glide}
+                twinkle={(i) => twinkle(i + 5)}
+              />
+            </div>
+          )}
+          {view === "numerals" && (
+            <div
+              aria-hidden="true"
+              data-countdown-part="numerals"
+              data-countdown-value={left}
+              data-countdown-pulse={reducedMotion ? "off" : "on"}
+              className={`${PART_CLASS} flex flex-col items-center text-sky-gold ${FINAL_HEIGHT_CLASS}`}
+              style={{ "--cd-fit": digitRowRatio([2], 0) } as CSSProperties}
+            >
+              <SkyVeil />
+              <div
+                className="flex"
+                style={{
+                  gap: DIGIT_GAP,
+                  // Below ten the tens fade out in place and the ones move to the middle.
+                  transform: left < 10 ? `translateX(calc(var(--cd-h) * ${-DIGIT_ADVANCE / DIGIT_BOX_HEIGHT / 2}))` : undefined,
+                  transition: reducedMotion ? undefined : `transform ${COUNTDOWN_HUD.glideMs}ms ease-out`,
+                }}
+              >
+                <span
+                  data-countdown-tens={left < 10 ? "off" : "on"}
+                  style={{ opacity: left < 10 ? 0 : 1, transition: reducedMotion ? undefined : `opacity ${COUNTDOWN_HUD.glideMs}ms ease-out` }}
+                >
+                  <StarDigit digit={Math.floor(left / 10)} look={COUNTDOWN_DIGIT_LOOKS.final} glide={glide} twinkleDelayMs={twinkle(0)} />
+                </span>
+                <StarDigit digit={left % 10} look={COUNTDOWN_DIGIT_LOOKS.final} glide={glide} twinkleDelayMs={twinkle(1)} />
+              </div>
+              <span className="mt-3 text-title font-medium text-sky-glow">{copy.thaiTimeNote}</span>
+            </div>
+          )}
+          {burst && <MidnightBurst />}
+          {view === "banner" && (
+            <p
+              aria-hidden="true"
+              data-countdown-part="banner"
+              className={`${PART_CLASS} ${BANNER_TOP_CLASS} ${REPLAY_BANNER_CLASS} text-[2.5rem] leading-[3rem] font-bold text-balance text-sky-gold md:text-[4rem] md:leading-[4.5rem]`}
+            >
+              <SkyVeil />
+              {/* Thai has no spaces inside a word: keep each part whole, so a narrow column breaks before the year. */}
+              {copy.greeting.split(" ").map((word, i) => (
+                <Fragment key={i}>
+                  {i > 0 && " "}
+                  <span className="inline-block">{word}</span>
+                </Fragment>
+              ))}
+            </p>
+          )}
+        </div>
       </div>
-      {/* After the HUD, not in it: a size container would hold a fixed child. */}
+      {/* After the sky layer, not in it: the button stays on the screen. */}
       {replayAllowed && <ShowReplayButton copy={copy} playing={playing} onToggle={playing ? show.stop : show.start} />}
     </>
   );

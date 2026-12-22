@@ -43,6 +43,7 @@ import { useSkyCamera } from "./useSkyCamera";
 import { useOpenSkyZone, useSkySend } from "./useSkySend";
 import { NewYearStarMarkContext } from "./NewYearStarMark";
 import type { NewYearStarMarkProps, NewYearStarMarkTick } from "./starMark";
+import { useCountdownSky, type CountdownSkyProps } from "./useCountdownSky";
 import { useNewYearFindMy } from "./useNewYearFindMy";
 import { useNewYearWishFlight } from "./useNewYearWishFlight";
 import { usePlazaTurn } from "./usePlazaTurn";
@@ -63,6 +64,7 @@ import { useShootingStarTap } from "./useShootingStarTap";
  * moves the ghost or sends at it; only the parametric slot leaves the scene (A). MFW-143 (17-18): the wish stars, the background stars and
  * the ghost sit in the environment's rise group, which springs up by one row pitch per zone added (SkyCameraRig steps it). MFW-176 (17-36):
  * a shooting star crosses the free sky now and then (NewYearShootingStar); a tap on it flies to someone's wish (useNewYearWishFlight).
+ * MFW-179 (17-39): the countdown digits, a DOM layer, move with the sky (useCountdownSky, after the rig has placed the camera).
  */
 
 /** Stable `<Canvas camera>` options (module level: a re-render never re-applies them). */
@@ -83,6 +85,8 @@ export interface NewYearSceneViewportProps {
   readonly signLit?: boolean;
   /** MFW-148: when the midnight firework show began on the device clock (null = no show); FlowRoot takes it from the countdown. */
   readonly fireworkShowAtMs?: number | null;
+  /** MFW-179: the layer of the countdown digits, which moves with the sky (FlowRoot shares it with NewYearCountdown). */
+  readonly countdownSky?: CountdownSkyProps;
   /** MFW-145: the star tap and bubble anchor, used in WORLD_EXPLORE only (FlowRoot builds it; undefined = no tap plane). */
   readonly starInspect?: NewYearStarInspectProps;
   /** MFW-176: the shooting star, and the flight to the wish it brings; used in WORLD_EXPLORE only (FlowRoot builds both). */
@@ -102,6 +106,7 @@ export function NewYearSceneViewport({
   heroDesign,
   signLit = false,
   fireworkShowAtMs = null,
+  countdownSky,
   starInspect,
   shootingStar,
   wishFlight,
@@ -195,7 +200,7 @@ export function NewYearSceneViewport({
     requestFrame,
   });
   const onSceneFrame = useCallback(() => {
-    // Direct DOM write: the countdown's veil (NewYearCountdown) follows it, and the e2e read it.
+    // Direct DOM write: the countdown digits (NewYearCountdown) are dimmed by it, and the e2e read it.
     const el = sectionRef.current;
     const skyZoom = getSkyZoom().held ? "in" : "out";
     if (el && el.dataset.skyZoom !== skyZoom) el.dataset.skyZoom = skyZoom;
@@ -230,10 +235,20 @@ export function NewYearSceneViewport({
     return isFlying() || zoom.held || isSkyZoomMoving(zoom);
   }, [isFlying, getSkyZoom]);
   const getSkyRise = sky.getRise;
-  // MFW-178: the midnight show (and its replay) is made for the normal view.
+  // MFW-178, MFW-179: the final minute, the midnight show and their replay are made for the normal view.
+  const finalMinute = countdownSky?.phase === "final_minute";
   useEffect(() => {
-    if (fireworkShowAtMs !== null) releaseZoom();
-  }, [fireworkShowAtMs, releaseZoom]);
+    if (finalMinute || fireworkShowAtMs !== null) releaseZoom();
+  }, [finalMinute, fireworkShowAtMs, releaseZoom]);
+
+  const followCountdown = useCountdownSky({
+    countdown: countdownSky,
+    mode,
+    zone: view.zone,
+    zoneCount: view.zoneCount,
+    getCamera,
+    getFramedZoom,
+  });
 
   const hero = useHeroView(mode, viewControlRef);
   const heroAction = hero.handleAction;
@@ -423,6 +438,7 @@ export function NewYearSceneViewport({
           onZoneChange={sky.onZoneChange}
           reducedMotion={reducedMotion}
           onFrame={onSceneFrame}
+          onCamera={followCountdown}
           getRise={sky.getRise}
           riseGroupRef={sky.riseGroupRef}
         />

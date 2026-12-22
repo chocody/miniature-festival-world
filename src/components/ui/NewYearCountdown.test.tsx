@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COUNTDOWN_HUD } from "@/config/countdownHud.config";
 import { newYearCountdownConfig, newYearShowReplayConfig } from "@/config/events/newYear.config";
 import { NEW_YEAR_COPY } from "@/config/events/newYear.copy";
 import { digitLine, digitStars } from "@/core/events/countdownDigits";
 import { useDeviceStore } from "@/store/useDeviceStore";
-import { INITIAL_WORLD_STATE, useWorldStore } from "@/store/useWorldStore";
 import { NewYearCountdown } from "./NewYearCountdown";
 
 const TARGET = Date.parse(newYearCountdownConfig.countdownTargetAt);
@@ -217,31 +217,48 @@ describe("NewYearCountdown (MFW-147, backlog 17.22)", () => {
     expect(onPhase.mock.calls.map((c) => c[0])).toEqual(["before", "final_minute", "show", "greeting", "after"]);
   });
 
-  it("CD10 (MFW-172) the veil copies the horizon sky at the newest zone and the plain zenith higher up", () => {
-    useWorldStore.setState({ ...INITIAL_WORLD_STATE, zoneCount: 6, currentZoneId: 6 });
+  it("CD10 (MFW-172, MFW-179) the veil copies the horizon sky, and the plain zenith where the scene says the digits hang higher up", () => {
     mountAt(TARGET - 600_000);
-    const veil = () => part("chip").querySelector("[data-countdown-veil]") as HTMLElement;
-    expect(veil().dataset.countdownVeil).toBe("horizon");
+    const veil = part("chip").querySelector("[data-countdown-veil]") as HTMLElement;
+    expect(veil.className).toContain("[[data-countdown-sky=zenith]_&]:opacity-0");
+    // The customizer shows the plaza wherever the visitor was.
+    expect(veil.className).toContain("[[data-flow-state^=CUSTOMIZE]_&]:opacity-100!");
     // MFW-178: it goes while Find My is zoomed in (the scene section carries data-sky-zoom).
-    expect(veil().parentElement!.className).toContain("[:root:has([data-sky-zoom=in])_&]:opacity-0!");
-    act(() => useWorldStore.setState({ currentZoneId: 4 }));
-    expect(veil().dataset.countdownVeil).toBe("zenith");
-    expect(veil().className).toContain("opacity-0");
-    act(() => useWorldStore.setState({ ...INITIAL_WORLD_STATE }));
-    expect(veil().dataset.countdownVeil).toBe("horizon");
+    expect(veil.parentElement!.className).toContain("[:root:has([data-sky-zoom=in])_&]:opacity-0!");
+  });
+
+  it("CD11 (MFW-179) the digits hang in a layer behind the HUD that the scene can move; the replay button is not in it", () => {
+    vi.setSystemTime(TARGET + newYearCountdownConfig.greetingEndMs + 1_000);
+    const skyRef = createRef<HTMLDivElement>();
+    render(
+      <NewYearCountdown
+        copy={COPY}
+        targetAtMs={TARGET}
+        timings={newYearCountdownConfig}
+        replay={{ eventClosesAtMs: TARGET + 86_400_000, exploring: true }}
+        skyRef={skyRef}
+        fetch={pendingFetch}
+      />,
+    );
+    const layer = skyRef.current!;
+    expect(layer).toContainElement(hud());
+    expect(layer).not.toContainElement(screen.getByTestId("show-replay"));
+    for (const c of ["pointer-events-none", "fixed", "inset-0", "-z-10", "[:root:has([data-sky-zoom=in])_&]:opacity-25"]) {
+      expect(layer.className.split(" ")).toContain(c);
+    }
   });
 
   it("CD8 never takes a touch; below the HUD column, clear of the zone navigator and the side panel; hidden under the wish dialog", () => {
     mountAt(TARGET - 600_000);
     const root = hud().className;
     expect(root).toContain("pointer-events-none");
-    expect(root).toContain("fixed");
+    expect(root).toContain("absolute");
     expect(root).toContain("@container");
     expect(root).toContain("[--cd-top:max(18dvh,");
     expect(root).toContain("top-[var(--cd-top)]");
     expect(root).toContain("md:right-");
     expect(root).toContain("xl:left-");
-    expect(root).toContain("[data-overlay-slot=top]:has(nav:not([hidden]))~&");
+    expect(root).toContain("[data-overlay-slot=top]:has(nav:not([hidden]))~*_&");
     expect(part("chip").className).toContain("[[data-flow-state^=WRITE]_&]:hidden");
   });
 });
