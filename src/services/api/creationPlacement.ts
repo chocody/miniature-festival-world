@@ -1,9 +1,12 @@
 import { CHRISTMAS_TREE } from "@/config/events/christmas.tree.config";
+import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import type { FestivalEventId } from "@/config/events/types";
 import { ZONE_ID_MIN, ZONE_ITEM_CAP } from "@/config/world.config";
 import type { NormalizedCylindricalCoord } from "@/core/coordinates/CylindricalCoord";
+import type { PlanarZoneCoord } from "@/core/coordinates/PlanarGridCoord";
 import type { RiverLaneSet, RiverPlacementSource } from "@/core/coordinates/riverLaneSet";
 import type { PersistableCoord } from "@/core/coordinates/types";
+import { isSkyZoneId, nearestFreeSkySlot, skyZoneCapacity, type ConstellationSkyConfig } from "@/core/world/constellationSky";
 import { bandCapacity, isTreeTierId, nearestFreeSlot, type GrowingTreeConfig } from "@/core/world/growingTree";
 import { findNearestFreeSpot, riverCoordFromSpot, type RiverSpot } from "@/core/world/riverCollision";
 import { getLoyKrathongRiverLanes } from "@/core/world/riverLanes";
@@ -21,11 +24,14 @@ export interface PlacementResult {
   readonly expectedOccupantIds: readonly string[];
 }
 
-export interface CreationPlacementStrategy {
+export interface CreationPlacementStrategy<R extends PlacementResult | null = PlacementResult | null> {
   /** Static check before any I/O: is this coord placeable for the event? */
   acceptsCoord(coord: PersistableCoord): boolean;
-  /** Chooses zone and final coord at server time createdAtMs. Rejects on backend errors or internal inconsistency. */
-  place(coord: PersistableCoord, createdAtMs: number, source: PlacementSource): Promise<PlacementResult>;
+  /**
+   * Chooses zone and final coord at server time createdAtMs. Rejects on backend errors or internal inconsistency. Null = the world is
+   * full (only a sky has a largest zone count).
+   */
+  place(coord: PersistableCoord, createdAtMs: number, source: PlacementSource): Promise<R>;
 }
 
 export interface RiverCollisionFns {
@@ -51,7 +57,7 @@ export function createRiverPlacementStrategy(
   lanes: RiverLaneSet,
   collision: RiverCollisionFns = DEFAULT_COLLISION,
   cap: number = ZONE_ITEM_CAP,
-): CreationPlacementStrategy {
+): CreationPlacementStrategy<PlacementResult> {
   function acceptsCoord(coord: PersistableCoord): boolean {
     return coord.mode === "SPLINE_PATH" && lanes.get(coord.laneId) !== undefined;
   }
@@ -93,50 +99,75 @@ export function createRiverPlacementStrategy(
   return { acceptsCoord, place };
 }
 
+interface SlotZone<C extends PersistableCoord> {
+  readonly zoneId: number;
+  readonly slot: C;
+  readonly ids: readonly string[];
+}
+
+/**
+ * The lattice rule of the tree and the sky: the first zone below its capacity with a free slot, else a new zone. The slot is the free one
+ * nearest the candidate. Hidden rows count (zoneItemCounts and listZoneOccupants include them).
+ */
+async function firstZoneWithSlot<C extends PersistableCoord>(
+  source: PlacementSource,
+  cap: number,
+  lattice: {
+    readonly capacityOf: (zoneId: number) => number;
+    readonly isSlotCoord: (coord: PersistableCoord) => coord is C;
+    readonly nearestFree: (occupied: readonly C[], zoneId: number) => C | null;
+  },
+): Promise<SlotZone<C>> {
+  const counts = new Map<number, number>();
+  for (const c of await source.zoneItemCounts()) counts.set(c.zoneId, c.itemCount);
+  let maxZone = ZONE_ID_MIN - 1;
+  for (const z of counts.keys()) if (z > maxZone) maxZone = z;
+  const fills: ZoneFill[] = [];
+  let chosen: SlotZone<C> | null = null;
+  for (let zoneId = ZONE_ID_MIN; zoneId <= maxZone && chosen === null; zoneId += 1) {
+    const count = counts.get(zoneId) ?? 0;
+    const capacity = Math.min(lattice.capacityOf(zoneId), cap);
+    if (count >= capacity) {
+      fills.push({ zoneId, itemCount: count, hasFreeSpot: false }); // full: not read
+      continue;
+    }
+    const occupants = count === 0 ? [] : await source.listZoneOccupants(zoneId); // gap: empty, not read
+    if (occupants.length >= capacity) {
+      fills.push({ zoneId, itemCount: occupants.length, hasFreeSpot: false });
+      continue;
+    }
+    const slot = lattice.nearestFree(occupants.map((o) => o.coord).filter(lattice.isSlotCoord), zoneId);
+    fills.push({ zoneId, itemCount: occupants.length, hasFreeSpot: slot !== null });
+    if (slot !== null) chosen = { zoneId, slot, ids: occupants.map((o) => o.id) };
+  }
+  if (chosen === null) {
+    const slot = lattice.nearestFree([], maxZone + 1);
+    if (slot === null) throw new Error("no free slot in an empty zone");
+    chosen = { zoneId: maxZone + 1, slot, ids: [] };
+  }
+  if (assignZoneForNewCreation(fills, cap) !== chosen.zoneId) throw new Error("zone assignment mismatch");
+  return chosen;
+}
+
+const isTreeCoord = (coord: PersistableCoord): coord is NormalizedCylindricalCoord => coord.mode === "CYLINDRICAL_SURFACE";
+const isSkyCoord = (coord: PersistableCoord): coord is PlanarZoneCoord => coord.mode === "PLANAR_ZONE";
+
 /** Tree placement (plan L16 §1, MFW-97). Coord in and out: CYLINDRICAL_SURFACE only, out = an exact lattice slot. */
 export function createTreePlacementStrategy(
   tree: GrowingTreeConfig,
   cap: number = ZONE_ITEM_CAP,
-): CreationPlacementStrategy {
+): CreationPlacementStrategy<PlacementResult> {
   function acceptsCoord(coord: PersistableCoord): boolean {
-    return coord.mode === "CYLINDRICAL_SURFACE" && isTreeTierId(tree, coord.tierId);
+    return isTreeCoord(coord) && isTreeTierId(tree, coord.tierId);
   }
 
   async function place(coord: PersistableCoord, _createdAtMs: number, source: PlacementSource): Promise<PlacementResult> {
-    if (coord.mode !== "CYLINDRICAL_SURFACE" || !acceptsCoord(coord)) throw new RangeError("coord is not a tree tier");
-    const candidate: NormalizedCylindricalCoord = coord;
-    const counts = new Map<number, number>();
-    for (const c of await source.zoneItemCounts()) counts.set(c.zoneId, c.itemCount);
-    let maxZone = ZONE_ID_MIN - 1;
-    for (const z of counts.keys()) if (z > maxZone) maxZone = z;
-    const fills: ZoneFill[] = [];
-    let chosen: { zoneId: number; slot: NormalizedCylindricalCoord; ids: readonly string[] } | null = null;
-    for (let zoneId = ZONE_ID_MIN; zoneId <= maxZone && chosen === null; zoneId += 1) {
-      const count = counts.get(zoneId) ?? 0;
-      const capacity = Math.min(bandCapacity(tree, zoneId), cap);
-      if (count >= capacity) {
-        fills.push({ zoneId, itemCount: count, hasFreeSpot: false }); // full: not read
-        continue;
-      }
-      const occupants = count === 0 ? [] : await source.listZoneOccupants(zoneId); // gap: empty, not read
-      if (occupants.length >= capacity) {
-        fills.push({ zoneId, itemCount: occupants.length, hasFreeSpot: false });
-        continue;
-      }
-      const occupied: NormalizedCylindricalCoord[] = [];
-      for (const o of occupants) if (o.coord.mode === "CYLINDRICAL_SURFACE") occupied.push(o.coord);
-      const slot = nearestFreeSlot(tree, candidate, occupied, zoneId);
-      fills.push({ zoneId, itemCount: occupants.length, hasFreeSpot: slot !== null });
-      if (slot !== null) chosen = { zoneId, slot, ids: occupants.map((o) => o.id) };
-    }
-    if (chosen === null) {
-      const slot = nearestFreeSlot(tree, candidate, [], maxZone + 1);
-      if (slot === null) throw new Error("no free slot in an empty band");
-      chosen = { zoneId: maxZone + 1, slot, ids: [] };
-    }
-    const zoneId = assignZoneForNewCreation(fills, cap);
-    if (zoneId !== chosen.zoneId) throw new Error("zone assignment mismatch");
-    const { slot } = chosen;
+    if (!isTreeCoord(coord) || !acceptsCoord(coord)) throw new RangeError("coord is not a tree tier");
+    const { zoneId, slot, ids } = await firstZoneWithSlot<NormalizedCylindricalCoord>(source, cap, {
+      capacityOf: (band) => bandCapacity(tree, band),
+      isSlotCoord: isTreeCoord,
+      nearestFree: (occupied, band) => nearestFreeSlot(tree, coord, occupied, band),
+    });
     // Fresh object: slots of slotsOfBand are frozen cache entries.
     const out: NormalizedCylindricalCoord = {
       mode: "CYLINDRICAL_SURFACE",
@@ -144,15 +175,35 @@ export function createTreePlacementStrategy(
       angleDeg: slot.angleDeg,
       heightRatio: slot.heightRatio,
     };
-    return { zoneId, coord: out, expectedOccupantIds: chosen.ids };
+    return { zoneId, coord: out, expectedOccupantIds: ids };
   }
 
   return { acceptsCoord, place };
 }
 
+/**
+ * Sky placement (plan L17 §B.1, MFW-132). Coord in and out: PLANAR_ZONE only, out = an exact slot of the table. The client's zone is not
+ * sent: its (u, v) is read in whichever zone is open. Null when the last zone the sky may have is full.
+ */
+export function createSkyPlacementStrategy(sky: ConstellationSkyConfig, cap: number = ZONE_ITEM_CAP): CreationPlacementStrategy {
+  async function place(coord: PersistableCoord, _createdAtMs: number, source: PlacementSource): Promise<PlacementResult | null> {
+    if (!isSkyCoord(coord)) throw new RangeError("coord is not on the sky");
+    const { zoneId, slot, ids } = await firstZoneWithSlot<PlanarZoneCoord>(source, cap, {
+      capacityOf: () => skyZoneCapacity(sky),
+      isSlotCoord: isSkyCoord,
+      nearestFree: (occupied) => nearestFreeSkySlot(sky, coord, occupied),
+    });
+    if (!isSkyZoneId(sky, zoneId)) return null;
+    return { zoneId, coord: { mode: "PLANAR_ZONE", u: slot.u, v: slot.v }, expectedOccupantIds: ids }; // fresh: slots are frozen
+  }
+
+  return { acceptsCoord: isSkyCoord, place };
+}
+
 const PLACEMENT_FACTORIES: ReadonlyMap<FestivalEventId, () => CreationPlacementStrategy> = new Map([
   ["loy_krathong", () => createRiverPlacementStrategy(getLoyKrathongRiverLanes())],
   ["christmas", () => createTreePlacementStrategy(CHRISTMAS_TREE)],
+  ["new_year", () => createSkyPlacementStrategy(NEW_YEAR_SKY)],
 ]);
 const built = new Map<FestivalEventId, CreationPlacementStrategy>();
 

@@ -135,6 +135,7 @@ export async function handleCreateCreation(request: Request, deps: CreateCreatio
     for (let attempt = 1; attempt <= CREATE_CREATION_MAX_ATTEMPTS; attempt += 1) {
       const createdAtMs = now(); // fresh server time per attempt, never the client clock
       const placement = await strategy.place(coord, createdAtMs, source);
+      if (placement === null) return respond(HTTP_CONFLICT, { error: "event_closed" }); // the world takes no more
       const result = await repository.insertCreationGuarded({
         eventId,
         zoneId: placement.zoneId,

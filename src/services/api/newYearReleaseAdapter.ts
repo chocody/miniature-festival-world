@@ -22,7 +22,7 @@ function occupiedSlots(ctx: ReleaseLandingContext): readonly PlanarZoneCoord[] {
   return zoneItems.flatMap((item) => (item.coord.mode === "PLANAR_ZONE" ? [item.coord] : []));
 }
 
-/** New Year: a wish star lands on a slot of the sky (parametric, invariant A). Inert until the event is enabled (17.2/17.7). */
+/** New Year: a wish star lands on a slot of the sky (parametric, invariant A). The server chooses the final slot (17.7). */
 export function createNewYearReleaseAdapter(
   sky: ConstellationSkyConfig = NEW_YEAR_SKY,
   random: () => number = Math.random,
@@ -49,7 +49,7 @@ export function createNewYearReleaseAdapter(
     },
     buildCoord(landing) {
       if (!isSkySlot(landing)) throw new RangeError("new_year sends to a sky slot");
-      // Fresh copy: slots are frozen cache entries. The server snaps (17.7).
+      // Fresh copy: slots are frozen cache entries. The server snaps (MFW-132).
       const coord = { mode: "PLANAR_ZONE" as const, u: landing.u, v: landing.v };
       const parsed = parsePersistableCoord(coord);
       if (!parsed.ok) throw new RangeError(parsed.reason);
