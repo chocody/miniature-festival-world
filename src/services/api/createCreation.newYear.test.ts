@@ -34,9 +34,9 @@ async function setup(env: BackendEnv, constantOverride: FestivalEventId | null, 
 const starBody = () => makeCreateBody({ eventId: "new_year", appearance: { design: STAR_DESIGN_IDS[0] } });
 
 describe("POST /api/creations for new_year (MFW-127)", () => {
-  it("NC1 production refuses new_year even with the env override", async () => {
+  it("NC1 production refuses new_year before its window, even with the env override", async () => {
     for (const constant of ["loy_krathong", null] as const) {
-      const { inserts, post } = await setup({ VERCEL_ENV: "production", [ENV]: "new_year" }, constant, true);
+      const { inserts, post } = await setup({ VERCEL_ENV: "production", [ENV]: "new_year" }, constant, true, NOW_MS - 86_400_000);
       const res = await post(starBody());
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({ error: "event_closed" });

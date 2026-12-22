@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { FESTIVAL_EVENT_IDS } from "./events";
+import { newYearConfig } from "./events/newYear.config";
 import { EVENT_FEATURE_FLAGS, isEventEnabled, resolveEventFeatureFlags } from "./featureFlags.config";
 
 describe("featureFlags.config", () => {
-  it("FF1 enables exactly loy_krathong and christmas outright; new_year is non_production", () => {
+  it("FF1 enables exactly loy_krathong and christmas outright; new_year opens on production with its window (MFW-152)", () => {
     expect(Object.keys(EVENT_FEATURE_FLAGS).sort()).toEqual([...FESTIVAL_EVENT_IDS].sort());
     const enabled = Object.entries(EVENT_FEATURE_FLAGS).filter(([, v]) => v === true);
     expect(enabled).toEqual([
       ["loy_krathong", true],
       ["christmas", true],
     ]);
-    expect(EVENT_FEATURE_FLAGS.new_year).toBe("non_production");
+    expect(EVENT_FEATURE_FLAGS.new_year).toEqual({ productionFrom: newYearConfig.dateWindows[0].startsAt });
     for (const id of FESTIVAL_EVENT_IDS) {
       if (id === "loy_krathong" || id === "christmas" || id === "new_year") continue;
       expect(EVENT_FEATURE_FLAGS[id], id).toBe(false);
@@ -52,6 +53,20 @@ describe("featureFlags.config", () => {
       expect(resolveEventFeatureFlags(x).loy_krathong).toBe(true);
       expect(resolveEventFeatureFlags(x).christmas).toBe(true);
     }
+  });
+
+  it("FF5 an opening: production from its instant on, other deployments always; no time or a broken one stays closed (MFW-152)", () => {
+    const opensMs = Date.parse("2026-12-28T00:00:00+07:00");
+    const at = (isProduction: boolean, nowMs?: number) => resolveEventFeatureFlags(isProduction, EVENT_FEATURE_FLAGS, nowMs).new_year;
+    expect(at(true, opensMs - 1)).toBe(false);
+    expect(at(true, opensMs)).toBe(true);
+    expect(at(true)).toBe(false);
+    expect(at(false)).toBe(true);
+    for (const productionFrom of ["", "soon"]) {
+      expect(resolveEventFeatureFlags(true, { ...EVENT_FEATURE_FLAGS, new_year: { productionFrom } }, opensMs).new_year).toBe(false);
+    }
+    const old = { ...EVENT_FEATURE_FLAGS, new_year: "non_production" } as const;
+    expect([true, false].map((p) => resolveEventFeatureFlags(p, old, opensMs).new_year)).toEqual([false, true]);
   });
 
   it("FF4 an unresolved non_production flag is disabled", () => {

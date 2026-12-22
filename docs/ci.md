@@ -44,7 +44,8 @@ The three servers start one after the other and share one build (`pnpm build && 
 and not per project. `--project=chromium`, `--project=christmas` or `--project=new-year` selects the tests. Files named
 `christmas-*.spec.ts` belong to the Christmas project only, and files named `new-year-*.spec.ts` to the New Year project only.
 The New Year server is enabled only because the e2e servers run without `VERCEL_ENV=production`
-(`EVENT_FEATURE_FLAGS.new_year = "non_production"`, MFW-127); a shell that exports it makes the New Year e2e fail.
+(`EVENT_FEATURE_FLAGS.new_year` opens production only from 28 Dec 2026, MFW-152); before that date a shell that exports it makes the
+New Year e2e fail.
 
 Outside CI it reuses a server already running on a port. Chromium runs with software WebGL
 (SwiftShader) so WebGL works without a GPU. Preview deployments have no Supabase env, so e2e must not depend on it.

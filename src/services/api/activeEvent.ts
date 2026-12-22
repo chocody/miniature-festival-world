@@ -39,7 +39,7 @@ export function resolveServerActiveEvent(nowMs: number, deps: ServerActiveEventD
   return resolveSelected(nowMs, selectActiveEventOverride(env, constantOverride), env, deps);
 }
 
-/** Flags are resolved on every call (per request), never cached: `"non_production"` depends on this env. */
+/** Flags are resolved on every call (per request), never cached: `"non_production"` depends on this env, an opening also on the time. */
 function resolveSelected(
   nowMs: number,
   selected: string | null,
@@ -51,13 +51,13 @@ function resolveSelected(
   }
   return resolveActiveEvent(nowMs, {
     override: selected as FestivalEventId | null,
-    flags: deploymentFlags(env, deps.flags),
+    flags: deploymentFlags(env, nowMs, deps.flags),
     nearbyMs: deps.nearbyMs ?? DEFAULT_EVENT_NEARBY_MS,
   });
 }
 
-function deploymentFlags(env: BackendEnv, flags: EventFeatureFlags = EVENT_FEATURE_FLAGS) {
-  return resolveEventFeatureFlags(isProductionDeployment(env), flags);
+function deploymentFlags(env: BackendEnv, nowMs: number, flags: EventFeatureFlags = EVENT_FEATURE_FLAGS) {
+  return resolveEventFeatureFlags(isProductionDeployment(env), flags, nowMs);
 }
 
 export type PageSearchParams = Readonly<Record<string, string | string[] | undefined>>;
@@ -89,7 +89,7 @@ export async function resolvePageActiveEvent(
       options: listPreviewChooserOptions(
         resolution.kind === "active" ? resolution.eventId : null,
         undefined,
-        deploymentFlags(env, deps.flags),
+        deploymentFlags(env, nowMs, deps.flags),
       ),
     },
   };
@@ -109,5 +109,5 @@ export function isServerActiveEvent(eventId: FestivalEventId, nowMs: number, dep
 export function isServerWritableEvent(eventId: FestivalEventId, nowMs: number, deps: ServerActiveEventDeps = {}): boolean {
   if (isServerActiveEvent(eventId, nowMs, deps)) return true;
   const env = deps.env ?? process.env;
-  return listPreviewChooserOptions(null, undefined, deploymentFlags(env, deps.flags)).some((o) => o.eventId === eventId);
+  return listPreviewChooserOptions(null, undefined, deploymentFlags(env, nowMs, deps.flags)).some((o) => o.eventId === eventId);
 }
