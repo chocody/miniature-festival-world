@@ -73,6 +73,8 @@ export interface NewYearSceneViewportProps {
   readonly viewControlRef?: Ref<CustomizeViewControl>;
   /** The customizer hero design; default STAR_DEFAULT_DESIGN. The store is read by FlowRoot (this chunk never imports it). */
   readonly heroDesign?: StarDesignId;
+  /** MFW-172: the "2027" sign is lit; FlowRoot takes it from the countdown's phase. */
+  readonly signLit?: boolean;
   /** MFW-145: the star tap and bubble anchor, used in WORLD_EXPLORE only (FlowRoot builds it; undefined = no tap plane). */
   readonly starInspect?: NewYearStarInspectProps;
   /** MFW-141: the send ghost slot, read by the ส่งดาว button via FlowRoot. */
@@ -87,6 +89,7 @@ export function NewYearSceneViewport({
   mode,
   viewControlRef,
   heroDesign,
+  signLit = false,
   starInspect,
   sendGhostRef,
   onSend,
@@ -127,6 +130,7 @@ export function NewYearSceneViewport({
   const lastBoxRef = useRef<{ width: number; height: number } | null>(null);
   // MFW-149: the plaza effects ride SkyCameraRig's frame (the canvas's one frame loop); the "2027" mesh for the glow.
   const sculptureRef = useRef<InstancedMesh | null>(null);
+  const lampPoolsRef = useRef<InstancedMesh | null>(null);
   const plazaFxTickRef = useRef<NewYearPlazaFxTick | null>(null);
   /** MFW-166: the village pine clumps (NewYearVillage sets it; the plaza fx shake writes it). */
   const pineClumpsRef = useRef<InstancedMesh | null>(null);
@@ -290,6 +294,7 @@ export function NewYearSceneViewport({
       data-reduced-motion={reducedMotion ? "true" : "false"}
       data-interaction-mode={mode ?? undefined}
       data-camera-pose={pose.id}
+      data-sign-lit={signLit ? "true" : "false"}
       data-sky-zone-count={view.zoneCount}
       data-sky-current-zone={view.zone}
       data-sky-window={`${skyLayout.firstZone}-${skyLayout.lastZone}`}
@@ -342,6 +347,7 @@ export function NewYearSceneViewport({
           shadows={settings.shadows}
           layout={skyLayout}
           sculptureRef={sculptureRef}
+          lampPoolsRef={lampPoolsRef}
           riseGroupRef={sky.riseGroupRef}
           turnGroupRef={turn.groupRef}
           plaza={
@@ -352,6 +358,8 @@ export function NewYearSceneViewport({
                 tickRef={plazaFxTickRef}
                 sectionRef={sectionRef}
                 sculptureRef={sculptureRef}
+                lampPoolsRef={lampPoolsRef}
+                signLit={signLit}
                 pineClumpsRef={pineClumpsRef}
                 shadows={settings.shadows}
               />

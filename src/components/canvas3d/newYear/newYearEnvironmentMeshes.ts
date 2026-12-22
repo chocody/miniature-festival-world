@@ -1,74 +1,80 @@
 import {
   BufferAttribute,
-  BufferGeometry,
   CircleGeometry,
   Color,
   InstancedMesh,
   Matrix4,
   Mesh,
-  OctahedronGeometry,
+  MeshBasicMaterial,
   Quaternion,
   RingGeometry,
   Vector3,
-  type MeshStandardMaterial,
+  type BufferGeometry,
+  type Material,
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   NEW_YEAR_BACKGROUND_STAR_MATERIAL,
   NEW_YEAR_CLAY_MATERIAL,
+  NEW_YEAR_GROUND_MATERIAL,
   NEW_YEAR_PALETTE,
   NEW_YEAR_PLAZA,
-  NEW_YEAR_PLAZA_MATERIAL,
   NEW_YEAR_PLINTH_MATERIAL,
-  NEW_YEAR_RING_PATH_MATERIAL,
-  NEW_YEAR_SKY_GRADIENT_MATERIAL,
 } from "@/config/events/newYear.look.config";
+import { NEW_YEAR_LAMP_POOL, NEW_YEAR_NIGHT_SKY, NEW_YEAR_NIGHT_SKY_GRID, NEW_YEAR_SMALL_STARS } from "@/config/events/newYear.night.config";
 import { NEW_YEAR_SCULPTURE, NEW_YEAR_SCULPTURE_SIGN, NEW_YEAR_SKY_BACKDROP, sculptureSignPoint } from "@/config/events/newYear.scene.config";
 import { NEW_YEAR_SKY } from "@/config/events/newYear.sky.config";
 import { NEW_YEAR_ENVIRONMENT_TIERS, type RenderTier } from "@/config/performance.config";
 import { ZONE_STREAM_LOAD_RADIUS } from "@/config/world.config";
+import { buildNightSkyMesh } from "@/core/world/nightSky";
 import { segmentDigitLayout, segmentTextWidth } from "@/core/world/segmentDigits";
-import { skyBackdropStarPoints, type SkyBackdropLayout } from "@/core/world/skyBackdrop";
+import { SKY_STAR_ITEM_SIZE, skyBackdropStars, type SkyBackdropLayout } from "@/core/world/skyBackdrop";
+import {
+  createBlobShadowGeometry,
+  createBlobShadowInstances,
+  createFanMaterial,
+  createVertexAlphaGeometry,
+  NO_RAYCAST,
+  writeStaticBlobShadows,
+} from "../blobShadowMeshes";
 import { createMatteMaterial, createPartGeometry } from "../geometry";
 import { NEW_YEAR_SCENE_OBJECT_NAMES } from "./newYearSceneNames";
+import { NEW_YEAR_VILLAGE_LAYOUT } from "./newYearVillageLayout";
 
 /*
- * MFW-135: the static New Year scene shell — the snow-free plaza (ground + ring path, mirroring christmasTreeMeshes.ts), the clay
- * "2027" (one InstancedMesh of seven-segment bars) on its plinth, standing as a sign at the back of the plaza (MFW-165), and the sky
- * backdrop (a vertex-coloured gradient strip and one background-star InstancedMesh over the streamed zone window). 6 draw calls for
- * any zone count. Every material is the shared lit
- * matte program (the gradient: its design-body vertex-colour variant; the bars and stars: its instanced variant).
+ * MFW-135: the static New Year scene shell — the snow-free plaza, the clay "2027" (one InstancedMesh of seven-segment bars) on its
+ * plinth, standing as a sign at the back of the plaza (MFW-165), and the sky backdrop. MFW-172 (night scene): the ring path is part of
+ * the ground mesh, the sky mesh also carries the horizon glow and two layers of hills, and one InstancedMesh draws the light pools
+ * under the lamps. 6 draw calls for any zone count.
  */
 
 export interface NewYearEnvironmentAssets {
   readonly ground: Mesh;
-  readonly ringPath: Mesh;
   readonly plinth: Mesh;
   readonly sculpture: InstancedMesh;
   readonly skyGradient: Mesh;
   readonly backgroundStars: InstancedMesh;
-  /** ground, ringPath, plinth, segment, skyGradient, star (6). */
+  /** MFW-172: the warm light on the ground, one instance per lamp plus one for the lit sign. Turns with the plaza. */
+  readonly lampPools: InstancedMesh;
+  /** ground, plinth, segment, skyGradient, star, lampPool (6). */
   readonly geometries: readonly BufferGeometry[];
-  /** plaza, ringPath, plinth, clay, skyGradient, backgroundStar (6). */
-  readonly materials: readonly MeshStandardMaterial[];
+  /** ground, plinth, clay, skyGradient, backgroundStar, lampPool (6). */
+  readonly materials: readonly Material[];
   /** Background-star instances the mesh holds: the full stream window × the tier's stars per zone. */
   readonly starCapacity: number;
   /**
-   * Disposes each geometry, material and both InstancedMeshes (once per call). No latch: three's dispose() is safe to call again,
+   * Disposes each geometry, material and the InstancedMeshes (once per call). No latch: three's dispose() is safe to call again,
    * and StrictMode's simulated unmount must not turn the real unmount into a no-op (as ChristmasTreeAssets).
    */
   dispose(): void;
 }
 
-/** One ring of quads across the ring path width (technical). */
-const RING_PHI_SEGMENTS = 1;
-const VECTOR3_ITEM_SIZE = 3;
-/** RGBA bytes per vertex: the MFW-65 design-body colour layout (one program variant with the hero / house). */
+/** RGBA per vertex: the MFW-65 design-body colour layout (one program variant with the hero / house). */
 const COLOR_ITEM_SIZE = 4;
 const BYTE_MAX = 255;
-/** Gradient strip: 3 rows (horizon, mid, zenith) × left / right. */
-const GRADIENT_VERTICES = 6;
-// prettier-ignore
-const GRADIENT_INDEX = [0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4];
+/** A background star is one triangle of 1-2 px: the rim of a 3-segment circle (vertex 0 is its centre). */
+const STAR_SEGMENTS = 3;
+const STAR_INDEX = [1, 2, 3];
 /** Bars standing upright are lying bars turned a quarter turn about Z. */
 const UPRIGHT_ROTATION_RAD = Math.PI / 2;
 /** Zones in the full stream window (2 × radius + 1). */
@@ -82,31 +88,63 @@ const SCRATCH_SCALE = new Vector3(1, 1, 1);
 const Z_AXIS = new Vector3(0, 0, 1);
 const SCRATCH_COLOR = new Color();
 
-function writeRgba(colors: Uint8Array, vertex: number, hex: string): void {
-  SCRATCH_COLOR.set(hex); // sRGB hex → linear working colour (as createStaticMeshGeometry)
-  const o = vertex * COLOR_ITEM_SIZE;
-  colors[o] = Math.round(SCRATCH_COLOR.r * BYTE_MAX);
-  colors[o + 1] = Math.round(SCRATCH_COLOR.g * BYTE_MAX);
-  colors[o + 2] = Math.round(SCRATCH_COLOR.b * BYTE_MAX);
-  colors[o + 3] = BYTE_MAX;
+/**
+ * The plaza as one disc: the ground, the ring path and the ground outside it, with a hard colour edge on both sides of the path.
+ * Triangles = groundSegments x 5.
+ */
+function createGroundGeometry(segments: number): BufferGeometry {
+  const plaza = NEW_YEAR_PLAZA;
+  const inner = plaza.radius - plaza.ringPath.width;
+  const parts = [
+    { geometry: new CircleGeometry(inner, segments), color: NEW_YEAR_PALETTE.plazaStone },
+    { geometry: new RingGeometry(inner, plaza.radius, segments, 1), color: NEW_YEAR_PALETTE.ringPath },
+    { geometry: new RingGeometry(plaza.radius, plaza.drawnRadius, segments, 1), color: NEW_YEAR_PALETTE.plazaStone },
+  ];
+  for (const { geometry, color } of parts) {
+    SCRATCH_COLOR.set(color); // sRGB hex -> linear working colour (as createStaticMeshGeometry)
+    const rgba = [SCRATCH_COLOR.r, SCRATCH_COLOR.g, SCRATCH_COLOR.b, 1].map((c) => Math.round(c * BYTE_MAX));
+    const colors = new Uint8Array(geometry.getAttribute("position").count * COLOR_ITEM_SIZE);
+    for (let i = 0; i < colors.length; i++) colors[i] = rgba[i % COLOR_ITEM_SIZE];
+    geometry.setAttribute("color", new BufferAttribute(colors, COLOR_ITEM_SIZE, true));
+    geometry.deleteAttribute("uv");
+  }
+  const merged = mergeGeometries(parts.map((p) => p.geometry));
+  for (const p of parts) p.geometry.dispose();
+  return merged.rotateX(-Math.PI / 2);
 }
 
-/** The gradient strip with zeroed positions (applyNewYearSkyBackdrop writes them), +Z normals and RGBA rows bottom to top. */
-function createSkyGradientGeometry(): BufferGeometry {
-  const g = new BufferGeometry();
-  g.setAttribute("position", new BufferAttribute(new Float32Array(GRADIENT_VERTICES * VECTOR3_ITEM_SIZE), VECTOR3_ITEM_SIZE));
-  const normals = new Float32Array(GRADIENT_VERTICES * VECTOR3_ITEM_SIZE);
-  for (let i = 0; i < GRADIENT_VERTICES; i++) normals[i * VECTOR3_ITEM_SIZE + 2] = 1;
-  g.setAttribute("normal", new BufferAttribute(normals, VECTOR3_ITEM_SIZE));
-  const colors = new Uint8Array(GRADIENT_VERTICES * COLOR_ITEM_SIZE);
-  const rows = [NEW_YEAR_PALETTE.skyHorizon, NEW_YEAR_PALETTE.skyMid, NEW_YEAR_PALETTE.skyZenith];
-  rows.forEach((hex, r) => {
-    writeRgba(colors, 2 * r, hex);
-    writeRgba(colors, 2 * r + 1, hex);
+/** The night sky, its horizon glow and the hills (nightSky.ts), over the whole backdrop width. */
+function createNightSkyGeometry(tier: RenderTier): BufferGeometry {
+  const detail = NEW_YEAR_ENVIRONMENT_TIERS[tier];
+  const backdrop = NEW_YEAR_SKY_BACKDROP;
+  const data = buildNightSkyMesh(NEW_YEAR_NIGHT_SKY, {
+    left: NEW_YEAR_SKY.centerX - backdrop.width / 2,
+    right: NEW_YEAR_SKY.centerX + backdrop.width / 2,
+    centerX: NEW_YEAR_SKY.centerX,
+    groundY: backdrop.groundY,
+    skyZ: NEW_YEAR_SKY.planeZ - backdrop.gradientDepthOffset,
+    planeZ: NEW_YEAR_SKY.planeZ,
+    glowRows: NEW_YEAR_NIGHT_SKY_GRID.glow,
+    upperRows: NEW_YEAR_NIGHT_SKY_GRID.above,
+    columnBias: NEW_YEAR_NIGHT_SKY_GRID.columnBias,
+    skyColumns: detail.skyColumns,
+    hillColumns: detail.hillColumns,
   });
-  g.setAttribute("color", new BufferAttribute(colors, COLOR_ITEM_SIZE, true));
-  g.setIndex(GRADIENT_INDEX);
+  const g = createVertexAlphaGeometry(data);
+  g.userData.topVertices = data.topVertices;
   return g;
+}
+
+/** Fills the light pools: one per village lamp, then the wider one in front of the sign (writeSignPool draws it while the sign is lit). */
+function createLampPools(tier: RenderTier): InstancedMesh {
+  const look = NEW_YEAR_LAMP_POOL;
+  const detail = NEW_YEAR_ENVIRONMENT_TIERS[tier];
+  const lamps = NEW_YEAR_VILLAGE_LAYOUT.lamps;
+  const geometry = createBlobShadowGeometry({ segments: detail.poolSegments, rings: detail.poolRings, falloffExponent: look.falloffExponent });
+  const material = createFanMaterial({ color: look.color, opacity: look.opacity, additive: false });
+  const pools = createBlobShadowInstances(geometry, material, lamps.length + 1, NEW_YEAR_SCENE_OBJECT_NAMES.lampPools);
+  writeStaticBlobShadows(pools, [{ transforms: lamps, radii: { radiusX: look.radius, radiusZ: look.radius } }], look.liftY);
+  return pools;
 }
 
 export function createNewYearEnvironmentAssets(tier: RenderTier): NewYearEnvironmentAssets {
@@ -114,20 +152,14 @@ export function createNewYearEnvironmentAssets(tier: RenderTier): NewYearEnviron
   const plaza = NEW_YEAR_PLAZA;
   const s = NEW_YEAR_SCULPTURE;
 
-  const plazaMaterial = createMatteMaterial(NEW_YEAR_PLAZA_MATERIAL);
-  const ringPathMaterial = createMatteMaterial(NEW_YEAR_RING_PATH_MATERIAL);
+  const plazaMaterial = createMatteMaterial(NEW_YEAR_GROUND_MATERIAL);
   const plinthMaterial = createMatteMaterial(NEW_YEAR_PLINTH_MATERIAL);
   const clayMaterial = createMatteMaterial(NEW_YEAR_CLAY_MATERIAL);
-  const skyGradientMaterial = createMatteMaterial(NEW_YEAR_SKY_GRADIENT_MATERIAL);
+  // Unlit and not tone-mapped: the config holds the drawn colours, and a pixel of sky costs one interpolated colour.
+  const skyGradientMaterial = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const backgroundStarMaterial = createMatteMaterial(NEW_YEAR_BACKGROUND_STAR_MATERIAL);
 
-  const groundGeometry = new CircleGeometry(plaza.groundRadius, plaza.groundSegments).rotateX(-Math.PI / 2);
-  const ringPathGeometry = new RingGeometry(
-    plaza.radius - plaza.ringPath.width,
-    plaza.radius,
-    plaza.ringPath.segments,
-    RING_PHI_SEGMENTS,
-  ).rotateX(-Math.PI / 2);
+  const groundGeometry = createGroundGeometry(detail.groundSegments);
   const plinthGeometry = createPartGeometry({
     kind: "roundedBox",
     width: segmentTextWidth(s.text, s) + 2 * s.plinth.margin,
@@ -144,15 +176,13 @@ export function createNewYearEnvironmentAssets(tier: RenderTier): NewYearEnviron
     radius: s.cornerRadius,
     segments: detail.roundedSegments,
   });
-  const skyGradientGeometry = createSkyGradientGeometry();
-  const starGeometry = new OctahedronGeometry(NEW_YEAR_SKY_BACKDROP.starRadius, 0);
+  const skyGradientGeometry = createNightSkyGeometry(tier);
+  const starGeometry = new CircleGeometry(NEW_YEAR_SKY_BACKDROP.starRadius, STAR_SEGMENTS, Math.PI / 2);
+  starGeometry.setIndex(STAR_INDEX);
 
   const ground = new Mesh(groundGeometry, plazaMaterial);
   ground.name = NEW_YEAR_SCENE_OBJECT_NAMES.ground;
   ground.position.y = plaza.groundY;
-  const ringPath = new Mesh(ringPathGeometry, ringPathMaterial);
-  ringPath.name = NEW_YEAR_SCENE_OBJECT_NAMES.ringPath;
-  ringPath.position.y = plaza.groundY + plaza.ringPath.liftY;
   // MFW-165: the plaza layout scaled about the plinth's bottom centre into the sign spot (sculptureSignPoint).
   const plinth = new Mesh(plinthGeometry, plinthMaterial);
   plinth.name = NEW_YEAR_SCENE_OBJECT_NAMES.plinth;
@@ -178,21 +208,32 @@ export function createNewYearEnvironmentAssets(tier: RenderTier): NewYearEnviron
 
   const skyGradient = new Mesh(skyGradientGeometry, skyGradientMaterial);
   skyGradient.name = NEW_YEAR_SCENE_OBJECT_NAMES.skyGradient;
+  skyGradient.raycast = NO_RAYCAST;
 
   const starCapacity = STREAM_WINDOW_ZONES * detail.backgroundStarsPerZone;
   const backgroundStars = new InstancedMesh(starGeometry, backgroundStarMaterial, starCapacity);
   backgroundStars.name = NEW_YEAR_SCENE_OBJECT_NAMES.backgroundStars;
   backgroundStars.count = 0;
+  backgroundStars.raycast = NO_RAYCAST;
 
-  const geometries = Object.freeze([groundGeometry, ringPathGeometry, plinthGeometry, segmentGeometry, skyGradientGeometry, starGeometry]);
-  const materials = Object.freeze([plazaMaterial, ringPathMaterial, plinthMaterial, clayMaterial, skyGradientMaterial, backgroundStarMaterial]);
+  const lampPools = createLampPools(tier);
+
+  const geometries = Object.freeze([groundGeometry, plinthGeometry, segmentGeometry, skyGradientGeometry, starGeometry, lampPools.geometry]);
+  const materials = Object.freeze([
+    plazaMaterial,
+    plinthMaterial,
+    clayMaterial,
+    skyGradientMaterial,
+    backgroundStarMaterial,
+    lampPools.material as Material,
+  ]);
   return {
     ground,
-    ringPath,
     plinth,
     sculpture,
     skyGradient,
     backgroundStars,
+    lampPools,
     geometries,
     materials,
     starCapacity,
@@ -201,50 +242,47 @@ export function createNewYearEnvironmentAssets(tier: RenderTier): NewYearEnviron
       for (const m of materials) m.dispose();
       sculpture.dispose();
       backgroundStars.dispose();
+      lampPools.dispose();
     },
   };
 }
 
 /**
- * Writes the gradient corners and the background-star translations for a sky window, in place (the star centres come from the pure
- * skyBackdropStarPoints, which allocates its result: call on a layout or tier change only, never per frame). Throws RangeError when
- * the window holds more stars than the mesh capacity.
+ * Moves the top of the sky and writes the background stars for a sky window, in place (skyBackdropStars allocates its result: call on
+ * a layout or tier change only, never per frame). The horizon, its glow and the hills never move. Throws RangeError when the window
+ * holds more stars than the mesh capacity.
  */
 export function applyNewYearSkyBackdrop(assets: NewYearEnvironmentAssets, layout: SkyBackdropLayout, tier: RenderTier): void {
   const perZone = NEW_YEAR_ENVIRONMENT_TIERS[tier].backgroundStarsPerZone;
-  const points = skyBackdropStarPoints(NEW_YEAR_SKY, layout, NEW_YEAR_SKY_BACKDROP.starSeed, perZone);
-  const count = points.length / VECTOR3_ITEM_SIZE;
+  const data = skyBackdropStars(NEW_YEAR_SKY, layout, NEW_YEAR_SMALL_STARS[tier], perZone, STREAM_WINDOW_ZONES);
+  const count = data.length / SKY_STAR_ITEM_SIZE;
   if (count > assets.starCapacity) throw new RangeError(`${count} background stars exceed the capacity ${assets.starCapacity}`);
 
   const g = assets.skyGradient.geometry;
   const position = g.getAttribute("position") as BufferAttribute;
-  const ys = [layout.bottomY, layout.bottomY + NEW_YEAR_SKY_BACKDROP.gradientMidHeight, layout.topY];
-  for (let r = 0; r < ys.length; r++) {
-    position.setXYZ(2 * r, layout.left, ys[r], layout.gradientZ);
-    position.setXYZ(2 * r + 1, layout.right, ys[r], layout.gradientZ);
-  }
+  for (const v of g.userData.topVertices as readonly number[]) position.setY(v, layout.topY);
   position.needsUpdate = true;
   g.computeBoundingSphere();
 
   const stars = assets.backgroundStars;
   for (let i = 0; i < count; i++) {
-    const k = i * VECTOR3_ITEM_SIZE;
-    stars.setMatrixAt(i, SCRATCH_MATRIX.makeTranslation(points[k], points[k + 1], points[k + 2]));
+    const k = i * SKY_STAR_ITEM_SIZE;
+    const scale = data[k + 3];
+    stars.setMatrixAt(i, SCRATCH_MATRIX.makeScale(scale, scale, scale).setPosition(data[k], data[k + 1], data[k + 2]));
   }
   stars.count = count;
   stars.instanceMatrix.needsUpdate = true;
   stars.computeBoundingSphere();
 }
 
-/** Shadow flags of the tier: the plinth and the "2027" cast; the ground and the ring path receive. Set on the objects (R3F does not own primitives). */
+/** Shadow flags of the tier: the plinth and the "2027" cast; the ground receives. Set on the objects (R3F does not own primitives). */
 export function applyNewYearEnvironmentShadows(assets: NewYearEnvironmentAssets, shadows: boolean): void {
   assets.plinth.castShadow = shadows;
   assets.sculpture.castShadow = shadows;
   assets.ground.receiveShadow = shadows;
-  assets.ringPath.receiveShadow = shadows;
 }
 
-/** Main-pass draw calls of the environment: ground, ring path, plinth, sculpture, gradient, stars — for any zone count. */
+/** Main-pass draw calls of the environment: ground, plinth, sculpture, sky, stars, lamp pools — for any zone count. */
 export function newYearEnvironmentDrawCalls(): number {
   return 6;
 }

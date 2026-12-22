@@ -3,11 +3,11 @@
 /** = NEW_YEAR_SCENE_OBJECT_NAMES (MFW-135) */
 export const E2E_NEW_YEAR_SCENE_OBJECT_NAMES = {
   ground: "new-year-plaza-ground",
-  ringPath: "new-year-plaza-ring-path",
   plinth: "new-year-sculpture-plinth",
   sculpture: "new-year-sculpture-2027",
   skyGradient: "new-year-sky-gradient",
   backgroundStars: "new-year-background-stars",
+  lampPools: "new-year-lamp-pools",
 } as const;
 
 /** = NEW_YEAR_VILLAGE_OBJECT_NAMES (MFW-136) */

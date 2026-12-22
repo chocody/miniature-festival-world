@@ -47,25 +47,24 @@ export function sculptureSignPoint(local: { readonly x: number; readonly y: numb
   return { x: p.x + p.scale * local.x, y: g + p.scale * (local.y - g), z: p.z + p.scale * local.z };
 }
 
-/** The sky backdrop: SkyBackdropSpec plus the star size and the height of the gradient's middle row above groundY. */
+/** The sky backdrop: SkyBackdropSpec plus the size of the largest background star. */
 export interface NewYearSkyBackdropConfig extends SkyBackdropSpec {
   readonly starRadius: number;
-  readonly gradientMidHeight: number;
 }
 
 /**
- * Gradient and background stars over the streamed sky window. width, topMargin, starSeed, starRadius and gradientMidHeight are
- * DRAFT; the depth offsets are technical (draw order behind the sky plane only).
+ * Gradient and background stars over the streamed sky window. width, topMargin, starSeed and starRadius are DRAFT; the depth offsets
+ * are technical (draw order behind the sky plane only). MFW-172: the stars sit just in front of the gradient, behind the hills
+ * (NEW_YEAR_NIGHT_SKY) and behind the village at every turn. The gradient's colours are in newYear.night.config.ts.
  */
 export const NEW_YEAR_SKY_BACKDROP: NewYearSkyBackdropConfig = Object.freeze({
   width: 24,
   groundY: NEW_YEAR_PLAZA.groundY,
   topMargin: SKY_ROW_PITCH,
   gradientDepthOffset: 1.25,
-  starDepthOffset: 0.25,
+  starDepthOffset: 1.22,
   starSeed: 2027,
-  starRadius: 0.05,
-  gradientMidHeight: 3,
+  starRadius: 0.025,
 });
 
 /**

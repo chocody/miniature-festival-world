@@ -81,7 +81,7 @@ vi.mock("./newYearEnvironmentMeshes", async (importOriginal) => {
     createNewYearEnvironmentAssets: (...args: Parameters<typeof actual.createNewYearEnvironmentAssets>) => {
       const a = actual.createNewYearEnvironmentAssets(...args);
       // The jsdom markup writes `<primitive object>` as String(object): name each mesh so a test can find its primitive.
-      for (const o of [a.ground, a.ringPath, a.sculpture, a.skyGradient, a.backgroundStars]) o.toString = () => o.name;
+      for (const o of [a.ground, a.sculpture, a.skyGradient, a.backgroundStars, a.lampPools]) o.toString = () => o.name;
       env.assets.push(a);
       return a;
     },
@@ -129,6 +129,13 @@ describe("NewYearSceneViewport (MFW-140)", () => {
     probe.style.backgroundColor = LIGHT_PRESETS.NIGHT.background;
     render(<NewYearSceneViewport mode="CUSTOMIZE" />);
     expect(section().style.backgroundColor).toBe(probe.style.backgroundColor);
+  });
+
+  it("NV1b (MFW-172) the 2027 sign is dim unless signLit says otherwise", () => {
+    const { rerender } = render(<NewYearSceneViewport mode="WORLD_EXPLORE" />);
+    expect(section()).toHaveAttribute("data-sign-lit", "false");
+    rerender(<NewYearSceneViewport mode="WORLD_EXPLORE" signLit />);
+    expect(section()).toHaveAttribute("data-sign-lit", "true");
   });
 
   it("NV2 renders nothing before profiling or without WebGL", () => {

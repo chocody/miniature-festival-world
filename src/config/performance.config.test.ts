@@ -267,12 +267,20 @@ describe("new year environment (MFW-135)", () => {
       expect(Number.isInteger(NEW_YEAR_ENVIRONMENT_TIERS[tier].backgroundStarsPerZone)).toBe(true);
       expect(Number.isInteger(NEW_YEAR_ENVIRONMENT_TIERS[tier].roundedSegments)).toBe(true);
       expect(NEW_YEAR_ENVIRONMENT_TIERS[tier].roundedSegments).toBeGreaterThanOrEqual(1);
+      for (const n of Object.values(NEW_YEAR_ENVIRONMENT_TIERS[tier])) expect(Number.isInteger(n) && n >= 1).toBe(true);
       expect(NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS[tier].maxDrawCalls).toBe(NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS.LOW.maxDrawCalls);
     }
     const stars = (tier: (typeof QUALITY_TIERS)[number]) => NEW_YEAR_ENVIRONMENT_TIERS[tier].backgroundStarsPerZone;
     expect(stars("LOW")).toBeGreaterThan(0);
     expect(stars("LOW")).toBeLessThanOrEqual(stars("MEDIUM"));
     expect(stars("MEDIUM")).toBeLessThanOrEqual(stars("HIGH"));
+    // MFW-172: every night-scene detail is at most as fine on the lower tier; LOW is cheaper than HIGH in each.
+    for (const key of ["groundSegments", "skyColumns", "hillColumns", "poolSegments", "poolRings"] as const) {
+      const [high, medium, low] = QUALITY_TIERS.map((t) => NEW_YEAR_ENVIRONMENT_TIERS[t][key]);
+      expect(low, key).toBeLessThanOrEqual(medium);
+      expect(medium, key).toBeLessThanOrEqual(high);
+      expect(low, key).toBeLessThan(high);
+    }
   });
 });
 

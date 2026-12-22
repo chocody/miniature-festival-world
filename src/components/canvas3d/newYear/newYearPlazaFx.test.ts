@@ -6,6 +6,7 @@ import {
   NEW_YEAR_SCULPTURE_GLOW_LOOK as LOOK,
 } from "@/config/events/newYear.fx.config";
 import { NEW_YEAR_PLAZA } from "@/config/events/newYear.look.config";
+import { NEW_YEAR_SIGN_LIGHT } from "@/config/events/newYear.night.config";
 import { NEW_YEAR_VILLAGE } from "@/config/events/newYear.village.config";
 import { MIN_TOUCH_TARGET_WORLD_RADIUS, NO_BOUNCE, TAP_PROXY_INRADIUS_RATIO } from "@/config/gimmicks.config";
 import { EFFECT_POOL_CAPS } from "@/config/performance.config";
@@ -14,6 +15,7 @@ import { ringPlacementTransform } from "@/core/world/ringVillage";
 import {
   createNewYearTapProxyAssets,
   createSculptureGlowState,
+  createSignLightState,
   NEW_YEAR_CONFETTI_ORIGIN,
   NEW_YEAR_FIREWORK_BASE_Y,
   NEW_YEAR_LAUNCHPAD_POINTS,
@@ -21,7 +23,9 @@ import {
   NEW_YEAR_LAUNCHPAD_TRANSFORMS,
   NEW_YEAR_SCULPTURE_TAP_TARGET,
   recordNewYearFx,
+  signBaseIntensity,
   startSculptureFx,
+  stepSignLight,
   writeSculptureGlow,
 } from "./newYearPlazaFx";
 import { NEW_YEAR_PLAZA_FX_OBJECT_NAMES } from "./newYearSceneNames";
@@ -115,6 +119,49 @@ describe("New Year plaza fx helpers (MFW-149)", () => {
     again.state.lampIndex = NEW_YEAR_SCULPTURE_GLOW_INDEX;
     expect(() => writeSculptureGlow(null, pools.glow, t0 + 10, false, LOOK, state)).not.toThrow();
     expect(writeSculptureGlow(null, pools.glow, t0 + 20, false, LOOK, state)).toBe(true);
+  });
+
+  it("PFL7 (MFW-172) the sign's light: lit at once when first seen lit, else fades in and out; reduced motion switches at once", () => {
+    const { fadeMs, dimIntensity, litIntensity } = NEW_YEAR_SIGN_LIGHT;
+    const open = createSignLightState();
+    expect(stepSignLight(open, true, 5_000, false)).toBe(false);
+    expect(open.level).toBe(1);
+
+    const s = createSignLightState();
+    expect(stepSignLight(s, false, 0, false)).toBe(false);
+    expect(s.level).toBe(0);
+    expect(stepSignLight(s, true, 1_000, false)).toBe(true);
+    expect(s.level).toBe(0);
+    expect(stepSignLight(s, true, 1_000 + fadeMs / 2, false)).toBe(true);
+    expect(s.level).toBeCloseTo(0.5, 12);
+    // Turned back half way: it fades from where it is.
+    expect(stepSignLight(s, false, 1_000 + fadeMs / 2, false)).toBe(true);
+    expect(s.level).toBeCloseTo(0.5, 12);
+    expect(stepSignLight(s, false, 1_000 + 2 * fadeMs, false)).toBe(false);
+    expect(s.level).toBe(0);
+    expect(stepSignLight(s, true, 9_000, true)).toBe(false);
+    expect(s.level).toBe(1);
+    expect(stepSignLight(s, true, 9_001, false)).toBe(false); // settled: motion coming back does not replay the fade
+
+    expect(signBaseIntensity(0)).toBe(dimIntensity);
+    expect(signBaseIntensity(1)).toBeCloseTo(litIntensity, 12);
+  });
+
+  it("PFL8 (MFW-172) the tap glow is added on top of the lit sign and leaves it lit", () => {
+    const mesh = sculptureMesh();
+    const mat = materialOf(mesh);
+    const pools = createObjectPoolManager(EFFECT_POOL_CAPS.HIGH);
+    const state = createSculptureGlowState(LOOK);
+    const base = signBaseIntensity(1);
+    expect(writeSculptureGlow(mesh, pools.glow, 1_000, false, LOOK, state, base)).toBe(false);
+    expect(mat.emissive.getHex()).toBe(new Color(LOOK.color).getHex());
+    expect(mat.emissiveIntensity).toBe(base);
+    const e = pools.glow.acquire(2_000);
+    e.state.lampIndex = NEW_YEAR_SCULPTURE_GLOW_INDEX;
+    expect(writeSculptureGlow(mesh, pools.glow, 2_100, true, LOOK, state, base)).toBe(true);
+    expect(mat.emissiveIntensity).toBeCloseTo(base + LOOK.peakIntensity, 12);
+    expect(writeSculptureGlow(mesh, pools.glow, 2_000 + LOOK.durationMs, false, LOOK, state, base)).toBe(false);
+    expect(mat.emissiveIntensity).toBe(base);
   });
 
   it("PFL5 startSculptureFx: one glow + one confetti; a re-tap keeps the glow entry (never dips) and adds confetti; LOW caps hold", () => {

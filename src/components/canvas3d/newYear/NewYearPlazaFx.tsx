@@ -49,6 +49,7 @@ import { InstancedPart } from "../InstancedPart";
 import {
   createNewYearTapProxyAssets,
   createSculptureGlowState,
+  createSignLightState,
   NEW_YEAR_CONFETTI_ORIGIN,
   NEW_YEAR_FIREWORK_BASE_Y,
   NEW_YEAR_LAUNCHPAD_POINTS,
@@ -56,8 +57,11 @@ import {
   NEW_YEAR_LAUNCHPAD_TRANSFORMS,
   NEW_YEAR_SCULPTURE_TAP_TARGET,
   recordNewYearFx,
+  signBaseIntensity,
   startSculptureFx,
+  stepSignLight,
   writeSculptureGlow,
+  writeSignPool,
 } from "./newYearPlazaFx";
 import { NEW_YEAR_PLAZA_FX_OBJECT_NAMES } from "./newYearSceneNames";
 import { NEW_YEAR_VILLAGE_LAYOUT } from "./newYearVillageLayout";
@@ -107,6 +111,10 @@ export interface NewYearPlazaFxProps {
   readonly sectionRef: RefObject<HTMLElement | null>;
   /** The "2027" (NewYearEnvironment sets it). */
   readonly sculptureRef: RefObject<InstancedMesh | null>;
+  /** MFW-172: the light pools (NewYearEnvironment sets it); the last one lies in front of the lit "2027". */
+  readonly lampPoolsRef?: RefObject<InstancedMesh | null>;
+  /** MFW-172: the "2027" is lit (from midnight until the greeting ends). */
+  readonly signLit?: boolean;
   /** MFW-166: the village pine clumps (NewYearVillage sets it); the tap shake writes it. */
   readonly pineClumpsRef?: RefObject<InstancedMesh | null>;
   readonly shadows: boolean;
@@ -116,7 +124,7 @@ export interface NewYearPlazaFxProps {
   readonly now?: () => number;
 }
 
-const NO_PINE_MESH: RefObject<InstancedMesh | null> = { current: null };
+const NO_MESH: RefObject<InstancedMesh | null> = { current: null };
 
 /** MFW-166: a pad or the "2027" anywhere along the ray keeps the tap (a lamp or house proxy in front of it on screen defers). */
 function plazaFxDefers(event: ThreeEvent<MouseEvent>): boolean {
@@ -134,7 +142,9 @@ export function NewYearPlazaFx({
   tickRef,
   sectionRef,
   sculptureRef,
-  pineClumpsRef = NO_PINE_MESH,
+  lampPoolsRef = NO_MESH,
+  signLit = false,
+  pineClumpsRef = NO_MESH,
   shadows,
   handleRef,
   now = SCENE_EFFECT_CLOCK,
@@ -176,6 +186,7 @@ export function NewYearPlazaFx({
   useEffect(() => () => proxies.dispose(), [proxies]);
   const scratch = useMemo(() => createEffectFrameScratch(), []); // once per mount
   const glowState = useMemo(() => createSculptureGlowState(NEW_YEAR_SCULPTURE_GLOW_LOOK), []); // once per mount
+  const signLight = useMemo(() => createSignLightState(), []); // once per mount
   const effectsRef = useRef<SceneEffectsHandle | null>(null);
   const effectsTick = useRef<SceneEffectsTick | null>(null);
   const sculptureTaps = useRef(0);
@@ -223,16 +234,35 @@ export function NewYearPlazaFx({
       // All three writers run every frame (no short-circuit): each releases its own expired entries.
       const a = effectsTick.current?.() ?? false;
       const t = now();
-      const b = writeSculptureGlow(sculptureRef.current, sculpturePools.glow, t, reducedMotion, NEW_YEAR_SCULPTURE_GLOW_LOOK, glowState);
+      const fading = stepSignLight(signLight, signLit, t, reducedMotion);
+      writeSignPool(lampPoolsRef.current, signLight);
+      const base = signBaseIntensity(signLight.level);
+      const b = writeSculptureGlow(sculptureRef.current, sculpturePools.glow, t, reducedMotion, NEW_YEAR_SCULPTURE_GLOW_LOOK, glowState, base);
       const c = writeConfettiInstances(confetti, sculpturePools.confetti, t, reducedMotion, NEW_YEAR_CONFETTI_LOOK, scratch) > 0;
       const d = writePineShake(pineTargets, t, reducedMotion, shakeState.current, swayScratch);
-      return a || b || c || d;
+      return a || b || c || d || fading;
     };
     tickRef.current = tick;
+    invalidate(); // the sign may have changed (demand frameloop)
     return () => {
       if (tickRef.current === tick) tickRef.current = null;
     };
-  }, [tickRef, sculptureRef, sculpturePools, confetti, now, reducedMotion, glowState, scratch, pineTargets, swayScratch]);
+  }, [
+    tickRef,
+    sculptureRef,
+    lampPoolsRef,
+    signLit,
+    signLight,
+    sculpturePools,
+    confetti,
+    now,
+    reducedMotion,
+    glowState,
+    scratch,
+    pineTargets,
+    swayScratch,
+    invalidate,
+  ]);
 
   return (
     <>

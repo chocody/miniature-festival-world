@@ -14,16 +14,22 @@ const BLUE_OFFSET = 5;
 const HEX_CHANNEL_DIGITS = 2;
 const HEX_RADIX = 16;
 
+/** One sRGB channel in [0, 1] → linear light. */
+export function srgbToLinear(c: number): number {
+  return c <= SRGB_LINEAR_THRESHOLD ? c / SRGB_LINEAR_DIVISOR : ((c + SRGB_GAMMA_OFFSET) / SRGB_GAMMA_SCALE) ** SRGB_GAMMA_EXPONENT;
+}
+
+/** "#rrggbb" → sRGB channels in [0, 1]. Throws RangeError on any other string. */
+export function hexToSrgb(hex: string): [number, number, number] {
+  if (!HEX_COLOR.test(hex)) throw new RangeError(`expected "#rrggbb", got ${JSON.stringify(hex)}`);
+  const channel = (offset: number) => parseInt(hex.slice(offset, offset + HEX_CHANNEL_DIGITS), HEX_RADIX) / SRGB_CHANNEL_MAX;
+  return [channel(RED_OFFSET), channel(GREEN_OFFSET), channel(BLUE_OFFSET)];
+}
+
 /** "#rrggbb" → linear-light sRGB channels in [0, 1]. Throws RangeError on any other string. */
 export function hexToLinearRgb(hex: string): [number, number, number] {
-  if (!HEX_COLOR.test(hex)) throw new RangeError(`expected "#rrggbb", got ${JSON.stringify(hex)}`);
-  const lin = (offset: number) => {
-    const c = parseInt(hex.slice(offset, offset + HEX_CHANNEL_DIGITS), HEX_RADIX) / SRGB_CHANNEL_MAX;
-    return c <= SRGB_LINEAR_THRESHOLD
-      ? c / SRGB_LINEAR_DIVISOR
-      : ((c + SRGB_GAMMA_OFFSET) / SRGB_GAMMA_SCALE) ** SRGB_GAMMA_EXPONENT;
-  };
-  return [lin(RED_OFFSET), lin(GREEN_OFFSET), lin(BLUE_OFFSET)];
+  const [r, g, b] = hexToSrgb(hex);
+  return [srgbToLinear(r), srgbToLinear(g), srgbToLinear(b)];
 }
 
 export function relativeLuminance(hex: string): number {

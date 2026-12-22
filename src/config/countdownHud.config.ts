@@ -49,5 +49,13 @@ export const COUNTDOWN_DIGIT_LOOKS = Object.freeze({
   final: Object.freeze({ star: 0.08, glow: 0.24, line: 0.026, halo: 0.09 }),
 }) satisfies Readonly<Record<string, DigitLook>>;
 
-/** The veil behind the digits: the drawn night sky's blue (follow it if the sky changes), so only the wish stars fade. */
-export const COUNTDOWN_VEIL = "rgb(3 25 82 / 0.72)";
+/**
+ * The veil behind the digits: the sky drawn again at `opacity`, so only the wish stars fade and no box shows (MFW-172). Its colours
+ * come from NEW_YEAR_NIGHT_SKY: at the newest zone the sky between these heights above the ground (nightSkyVeil), higher up the
+ * plain zenith colour. fadeMs: from the one to the other.
+ */
+export const COUNTDOWN_VEIL = Object.freeze({
+  opacity: 0.72,
+  heights: Object.freeze([7.25, 5.5, 4.2, 2.75, 1.95, 1.6, 1.25] as const),
+  fadeMs: 600,
+});

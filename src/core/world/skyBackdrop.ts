@@ -1,5 +1,5 @@
 import { ZONE_ID_MIN } from "@/config/world.config";
-import { skyCoordToWorld, skyZoneRect, type ConstellationSkyConfig } from "./constellationSky";
+import { skyZoneRect, type ConstellationSkyConfig } from "./constellationSky";
 
 /*
  * MFW-135 (story 17.10): the New Year sky backdrop placed by the 17.4 model — one gradient quad strip and one background-star
@@ -92,25 +92,52 @@ export function backgroundStarUvs(seed: number, count: number): readonly (readon
   return Object.freeze(out);
 }
 
+/** How the background stars spread (MFW-172). */
+export interface SkyStarSpread {
+  /** Zone n uses seed + n for the places and seed - n for the sizes. */
+  readonly seed: number;
+  /** |x| = half width * (edge * s^3 + (1 - edge) * s), s uniform: above 0 the middle of the sky is denser (by 1 / (1 - edge)). */
+  readonly edgeStretch: number;
+  readonly minScale: number;
+  readonly maxScale: number;
+  /** Size = min + (max - min) * s^sizeBias: above 1 most stars are small. */
+  readonly sizeBias: number;
+}
+
+/** Numbers per star in skyBackdropStars: x, y, z, scale. */
+export const SKY_STAR_ITEM_SIZE = 4;
+
 /**
- * Background-star centres of every zone in the window as xyz triplets: zone n takes backgroundStarUvs(seed + n, starsPerZone),
- * placed by skyCoordToWorld (x, y) at z = layout.starZ. Allocates: call on a layout or tier change only.
+ * Background stars of every zone in the window as (x, y, z, scale), over the whole backdrop width at z = layout.starZ. When the window
+ * reaches zone 1 and has fewer than `maxRows` rows, one more row fills the empty sky above it. Allocates: call on a layout or tier
+ * change only.
  */
-export function skyBackdropStarPoints(
+export function skyBackdropStars(
   sky: ConstellationSkyConfig,
   layout: SkyBackdropLayout,
-  seed: number,
+  spread: SkyStarSpread,
   starsPerZone: number,
+  maxRows: number,
 ): Float64Array {
   const zones = layout.lastZone - layout.firstZone + 1;
-  const out = new Float64Array(zones * starsPerZone * 3);
+  const above = layout.firstZone === ZONE_ID_MIN && zones < maxRows ? 1 : 0;
+  const out = new Float64Array((zones + above) * starsPerZone * SKY_STAR_ITEM_SIZE);
+  const half = (layout.right - layout.left) / 2;
+  const centre = (layout.right + layout.left) / 2;
   let k = 0;
-  for (let n = layout.firstZone; n <= layout.lastZone; n++) {
-    for (const [u, v] of backgroundStarUvs(seed + n, starsPerZone)) {
-      const p = skyCoordToWorld(sky, { mode: "PLANAR_ZONE", u, v }, n, layout.zoneCount);
-      out[k++] = p.x;
-      out[k++] = p.y;
+  for (let n = layout.firstZone - above; n <= layout.lastZone; n++) {
+    const bottom =
+      n < ZONE_ID_MIN
+        ? skyZoneRect(sky, ZONE_ID_MIN, layout.zoneCount).origin.y + sky.zoneHeight
+        : skyZoneRect(sky, n, layout.zoneCount).origin.y;
+    const places = backgroundStarUvs(spread.seed + n, starsPerZone);
+    const sizes = backgroundStarUvs(spread.seed - n, starsPerZone);
+    for (let i = 0; i < starsPerZone; i++) {
+      const s = 2 * places[i][0] - 1;
+      out[k++] = centre + half * (spread.edgeStretch * s ** 3 + (1 - spread.edgeStretch) * s);
+      out[k++] = bottom + places[i][1] * sky.zoneHeight;
       out[k++] = layout.starZ;
+      out[k++] = spread.minScale + (spread.maxScale - spread.minScale) * sizes[i][0] ** spread.sizeBias;
     }
   }
   return out;

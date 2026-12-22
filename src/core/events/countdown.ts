@@ -1,6 +1,11 @@
 /** Countdown phases and whole-second parts (MFW-146). Pure epoch-ms arithmetic: no Date, no Intl, no time zone. */
 export type CountdownPhase = "before" | "final_minute" | "show" | "greeting" | "after";
 
+/** MFW-172: midnight has come and the greeting still runs (the "2027" sign is lit). */
+export function isCountdownCelebration(phase: CountdownPhase | null): boolean {
+  return phase === "show" || phase === "greeting";
+}
+
 export interface CountdownConfig {
   /** ISO-8601 with an explicit offset. */
   readonly countdownTargetAt: string;

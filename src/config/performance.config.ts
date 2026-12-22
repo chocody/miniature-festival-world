@@ -408,22 +408,54 @@ export const CHRISTMAS_VILLAGE_RENDER_BUDGETS: Readonly<Record<RenderTier, Reado
     LOW: Object.freeze({ maxDrawCalls: 8, maxTriangles: 24_200 }),
   });
 
-/** New Year environment detail per tier (MFW-135): rounded-box segments of the plinth and the "2027" bars, background stars per sky zone. */
+/**
+ * New Year environment detail per tier (MFW-135): rounded-box segments of the plinth and the "2027" bars, background stars per sky
+ * zone. MFW-172: segments of the round plaza, columns of the horizon glow and of each hill ridge, and the fan of a lamp's light pool.
+ */
 export interface NewYearEnvironmentTier {
   readonly roundedSegments: number;
   readonly backgroundStarsPerZone: number;
+  readonly groundSegments: number;
+  readonly skyColumns: number;
+  readonly hillColumns: number;
+  readonly poolSegments: number;
+  readonly poolRings: number;
 }
-/** roundedSegments technical (LOW = the 108-triangle house-body box); backgroundStarsPerZone DRAFT art (owner reviews from the screenshots). */
+/** backgroundStarsPerZone DRAFT art (owner reviews from the screenshots); the rest technical (LOW = the 108-triangle house-body box). */
 export const NEW_YEAR_ENVIRONMENT_TIERS: Readonly<Record<RenderTier, Readonly<NewYearEnvironmentTier>>> = Object.freeze({
-  HIGH: Object.freeze({ roundedSegments: 2, backgroundStarsPerZone: 36 }),
-  MEDIUM: Object.freeze({ roundedSegments: 2, backgroundStarsPerZone: 24 }),
-  LOW: Object.freeze({ roundedSegments: 1, backgroundStarsPerZone: 12 }),
+  HIGH: Object.freeze({
+    roundedSegments: 2,
+    backgroundStarsPerZone: 152,
+    groundSegments: 48,
+    skyColumns: 8,
+    hillColumns: 32,
+    poolSegments: 16,
+    poolRings: 2,
+  }),
+  MEDIUM: Object.freeze({
+    roundedSegments: 2,
+    backgroundStarsPerZone: 100,
+    groundSegments: 48,
+    skyColumns: 6,
+    hillColumns: 24,
+    poolSegments: 12,
+    poolRings: 2,
+  }),
+  LOW: Object.freeze({
+    roundedSegments: 1,
+    backgroundStarsPerZone: 60,
+    groundSegments: 24,
+    skyColumns: 6,
+    hillColumns: 16,
+    poolSegments: 10,
+    poolRings: 1,
+  }),
 });
 
 /**
- * New Year environment render budget per tier (MFW-135): plaza ground, ring path, plinth, the "2027" InstancedMesh, sky gradient
- * and the background-star InstancedMesh (MFW-165 brought the plinth back with the village sign). Main pass; lead guard; measured
- * 5-zone worst case 7 588 / 7 108 / 2 788, rounded up to 100.
+ * New Year environment render budget per tier (MFW-135): plaza ground with its ring path, plinth, the "2027" InstancedMesh, the sky
+ * with its glow and hills, the background stars and the lamps' light pools (MFW-172). Main pass; lead guard; measured 5-zone worst
+ * case with the lit sign 7 586 / 7 182 / 2 782, rounded up to 100.
  * Draw calls do not depend on the zone count; checked by newYearEnvironmentBudget.test.ts.
  */
 export const NEW_YEAR_ENVIRONMENT_RENDER_BUDGETS: Readonly<

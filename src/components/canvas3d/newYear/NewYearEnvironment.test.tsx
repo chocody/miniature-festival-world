@@ -27,7 +27,7 @@ vi.mock("./newYearEnvironmentMeshes", async (importOriginal) => {
     createNewYearEnvironmentAssets: (...args: Parameters<typeof actual.createNewYearEnvironmentAssets>) => {
       const a = actual.createNewYearEnvironmentAssets(...args);
       // The jsdom markup writes `<primitive object>` as String(object): name each mesh so a test can find its primitive.
-      for (const o of [a.ground, a.ringPath, a.plinth, a.sculpture, a.skyGradient, a.backgroundStars]) o.toString = () => o.name;
+      for (const o of [a.ground, a.plinth, a.sculpture, a.skyGradient, a.backgroundStars, a.lampPools]) o.toString = () => o.name;
       created.assets.push(a);
       return a;
     },
@@ -35,7 +35,8 @@ vi.mock("./newYearEnvironmentMeshes", async (importOriginal) => {
 });
 
 const layoutOf = (n: number) => skyBackdropLayout(NEW_YEAR_SKY, NEW_YEAR_SKY_BACKDROP, n, n, ZONE_STREAM_LOAD_RADIUS);
-const zonesIn = (n: number) => Math.min(n, ZONE_STREAM_LOAD_RADIUS + 1);
+/** Rows of background stars with the newest zone in focus; MFW-172: one more above zone 1 when the window reaches it. */
+const rowsIn = (n: number) => (n <= ZONE_STREAM_LOAD_RADIUS + 1 ? n + 1 : ZONE_STREAM_LOAD_RADIUS + 1);
 
 beforeEach(() => {
   created.assets.length = 0;
@@ -45,19 +46,20 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-/** Counts dispose events of every geometry, material and both InstancedMeshes of an asset set. */
+/** Counts dispose events of every geometry, material and InstancedMesh of an asset set. */
 function watchDispose(a: NewYearEnvironmentAssets) {
-  const counts = { geometries: [0, 0, 0, 0, 0, 0], materials: [0, 0, 0, 0, 0, 0], sculpture: 0, stars: 0 };
+  const counts = { geometries: [0, 0, 0, 0, 0, 0], materials: [0, 0, 0, 0, 0, 0], sculpture: 0, stars: 0, pools: 0 };
   a.geometries.forEach((g, i) => g.addEventListener("dispose", () => (counts.geometries[i] += 1)));
   a.materials.forEach((m, i) => m.addEventListener("dispose", () => (counts.materials[i] += 1)));
   a.sculpture.addEventListener("dispose", () => (counts.sculpture += 1));
   a.backgroundStars.addEventListener("dispose", () => (counts.stars += 1));
+  a.lampPools.addEventListener("dispose", () => (counts.pools += 1));
   return counts;
 }
-const ONCE = { geometries: [1, 1, 1, 1, 1, 1], materials: [1, 1, 1, 1, 1, 1], sculpture: 1, stars: 1 };
+const ONCE = { geometries: [1, 1, 1, 1, 1, 1], materials: [1, 1, 1, 1, 1, 1], sculpture: 1, stars: 1, pools: 1 };
 
 describe("NewYearEnvironment (MFW-135)", () => {
-  it("NE1 unmount disposes the 6 geometries, the 6 materials and both InstancedMeshes once each", () => {
+  it("NE1 unmount disposes the 6 geometries, the 6 materials and the 3 InstancedMeshes once each", () => {
     const { unmount } = render(<NewYearEnvironment tier="HIGH" shadows layout={layoutOf(6)} />);
     expect(created.assets).toHaveLength(1);
     const a = created.assets[0];
@@ -71,19 +73,19 @@ describe("NewYearEnvironment (MFW-135)", () => {
   it("NE2 a layout change rewrites the stars in the same set; a tier change disposes the old set and builds a new one", () => {
     const { rerender } = render(<NewYearEnvironment tier="HIGH" shadows layout={layoutOf(1)} />);
     const high = created.assets[0];
-    expect(high.backgroundStars.count).toBe(zonesIn(1) * NEW_YEAR_ENVIRONMENT_TIERS.HIGH.backgroundStarsPerZone);
+    expect(high.backgroundStars.count).toBe(rowsIn(1) * NEW_YEAR_ENVIRONMENT_TIERS.HIGH.backgroundStarsPerZone);
     const counts = watchDispose(high);
     r3f.invalidate.mockClear();
     rerender(<NewYearEnvironment tier="HIGH" shadows layout={layoutOf(6)} />);
     expect(created.assets).toHaveLength(1);
-    expect(high.backgroundStars.count).toBe(zonesIn(6) * NEW_YEAR_ENVIRONMENT_TIERS.HIGH.backgroundStarsPerZone);
+    expect(high.backgroundStars.count).toBe(rowsIn(6) * NEW_YEAR_ENVIRONMENT_TIERS.HIGH.backgroundStarsPerZone);
     expect(r3f.invalidate).toHaveBeenCalled();
     expect(counts.stars).toBe(0);
     rerender(<NewYearEnvironment tier="LOW" shadows layout={layoutOf(6)} />);
     expect(created.assets).toHaveLength(2);
     expect(counts).toEqual(ONCE);
     const low = created.assets[1];
-    expect(low.backgroundStars.count).toBe(zonesIn(6) * NEW_YEAR_ENVIRONMENT_TIERS.LOW.backgroundStarsPerZone);
+    expect(low.backgroundStars.count).toBe(rowsIn(6) * NEW_YEAR_ENVIRONMENT_TIERS.LOW.backgroundStarsPerZone);
   });
 
   it("NE3 StrictMode: the real unmount still disposes the kept set (no latch after the simulated unmount)", () => {
@@ -98,7 +100,7 @@ describe("NewYearEnvironment (MFW-135)", () => {
     expect(kept.length).toBeGreaterThanOrEqual(1);
     const counts = kept.map(watchDispose);
     unmount();
-    for (const c of counts) for (const n of [...c.geometries, ...c.materials, c.sculpture, c.stars]) expect(n).toBeGreaterThanOrEqual(1);
+    for (const c of counts) for (const n of [...c.geometries, ...c.materials, c.sculpture, c.stars, c.pools]) expect(n).toBeGreaterThanOrEqual(1);
   });
 
   it("NE4 the markup is identical under reduced motion; no frame callback exists", () => {
@@ -119,18 +121,18 @@ describe("NewYearEnvironment (MFW-135)", () => {
     }
     expect(container.querySelectorAll("primitive")).toHaveLength(6);
     const a = created.assets[0];
-    const flags = () => [a.plinth.castShadow, a.sculpture.castShadow, a.ground.receiveShadow, a.ringPath.receiveShadow];
-    expect(flags()).toEqual([false, false, false, false]);
+    const flags = () => [a.plinth.castShadow, a.sculpture.castShadow, a.ground.receiveShadow];
+    expect(flags()).toEqual([false, false, false]);
     rerender(<NewYearEnvironment tier="HIGH" shadows layout={layout} />);
-    expect(flags()).toEqual([true, true, true, true]);
-    expect([a.ground.castShadow, a.ringPath.castShadow, a.skyGradient.castShadow, a.backgroundStars.castShadow]).toEqual([
+    expect(flags()).toEqual([true, true, true]);
+    expect([a.ground.castShadow, a.lampPools.castShadow, a.skyGradient.castShadow, a.backgroundStars.castShadow]).toEqual([
       false,
       false,
       false,
       false,
     ]);
     rerender(<NewYearEnvironment tier="HIGH" shadows={false} layout={layout} />);
-    expect(flags()).toEqual([false, false, false, false]);
+    expect(flags()).toEqual([false, false, false]);
     expect(created.assets).toHaveLength(1);
   });
 
@@ -171,6 +173,17 @@ describe("NewYearEnvironment (MFW-135)", () => {
     expect(sculptureRef.current).toBeNull();
   });
 
+  it("NE-R2 (MFW-172) lampPoolsRef follows the light pools like sculptureRef", () => {
+    const lampPoolsRef = createRef<InstancedMesh | null>() as RefObject<InstancedMesh | null>;
+    const layout = layoutOf(6);
+    const { rerender, unmount } = render(<NewYearEnvironment tier="HIGH" shadows layout={layout} lampPoolsRef={lampPoolsRef} />);
+    expect(lampPoolsRef.current).toBe(created.assets[0].lampPools);
+    rerender(<NewYearEnvironment tier="LOW" shadows layout={layout} lampPoolsRef={lampPoolsRef} />);
+    expect(lampPoolsRef.current).toBe(created.assets[1].lampPools);
+    unmount();
+    expect(lampPoolsRef.current).toBeNull();
+  });
+
   it("NE-G1 (MFW-143) the rise group holds the background stars and the children; the gradient and the plaza stay outside", () => {
     const { container } = render(
       <NewYearEnvironment tier="HIGH" shadows layout={layoutOf(6)} riseGroupRef={createRef()}>
@@ -181,13 +194,13 @@ describe("NewYearEnvironment (MFW-135)", () => {
     expect(group).not.toBeNull();
     expect(group.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES.backgroundStars}"]`)).toHaveLength(1);
     expect(group.querySelectorAll('mesh[name="ne-g1-child"]')).toHaveLength(1);
-    for (const key of ["skyGradient", "ground", "ringPath", "plinth", "sculpture"] as const) {
+    for (const key of ["skyGradient", "ground", "plinth", "sculpture", "lampPools"] as const) {
       expect(group.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES[key]}"]`), key).toHaveLength(0);
       expect(container.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES[key]}"]`), key).toHaveLength(1);
     }
   });
 
-  it("NE-T1 (MFW-167) the turn group holds the sign, its plinth and the plaza children; the ground, ring path, sky and rise group stay outside", () => {
+  it("NE-T1 (MFW-167) the turn group holds the sign, its plinth, the light pools (MFW-172) and the plaza children; the ground, sky and rise group stay outside", () => {
     const { container } = render(
       <NewYearEnvironment
         tier="HIGH"
@@ -202,11 +215,11 @@ describe("NewYearEnvironment (MFW-135)", () => {
     );
     const turn = container.querySelector(`group[name="${NEW_YEAR_PLAZA_TURN_GROUP_NAME}"]`)!;
     expect(turn).not.toBeNull();
-    for (const key of ["plinth", "sculpture"] as const) {
+    for (const key of ["plinth", "sculpture", "lampPools"] as const) {
       expect(turn.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES[key]}"]`), key).toHaveLength(1);
     }
     expect(turn.querySelectorAll('mesh[name="ne-t1-plaza"]')).toHaveLength(1);
-    for (const key of ["skyGradient", "ground", "ringPath", "backgroundStars"] as const) {
+    for (const key of ["skyGradient", "ground", "backgroundStars"] as const) {
       expect(turn.querySelectorAll(`primitive[object="${NEW_YEAR_SCENE_OBJECT_NAMES[key]}"]`), key).toHaveLength(0);
     }
     expect(turn.querySelectorAll(`group[name="${NEW_YEAR_SKY_RISE_GROUP_NAME}"]`)).toHaveLength(0);
