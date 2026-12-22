@@ -72,15 +72,28 @@
   color-scheme: light;
 }
 
-/* New Year countdown, final minute (MFW-147): one pulse per second; the component skips it under reduced motion. */
-@keyframes countdown-pulse {
+/* New Year constellation countdown (MFW-171): transform and opacity only; the component sets no animation under reduced motion. */
+@keyframes countdown-twinkle {
   from {
-    transform: scale(1.18);
-    opacity: 0.7;
+    opacity: 1;
   }
   to {
-    transform: scale(1);
+    opacity: 0.45;
+  }
+}
+
+/* One burst star: from its place in the last digit (--from-x/y) outward to --to-x/y. */
+@keyframes countdown-burst {
+  from {
+    transform: translate(var(--from-x), var(--from-y)) rotate(45deg);
     opacity: 1;
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--to-x), var(--to-y)) rotate(45deg) scale(0.4);
+    opacity: 0;
   }
 }
 

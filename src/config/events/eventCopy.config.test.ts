@@ -167,7 +167,7 @@ describe("rate-limited copy (MFW-121)", () => {
     for (const w of ["{days}", "{time}", "2027"]) expect(cd.chip).toContain(w);
     expect(cd.finalMinute).toContain("{seconds}");
     expect(cd.thaiTimeNote).toBe("เวลาประเทศไทย");
-    expect(cd.hoursUnit).toBe("ชั่วโมง");
+    expect([cd.hoursUnit, cd.minutesUnit, cd.secondsUnit]).toEqual(["ชั่วโมง", "นาที", "วินาที"]); // MFW-171
     expect(cd.greeting).toBe("สวัสดีปีใหม่ 2027");
   });
 });

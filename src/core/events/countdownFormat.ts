@@ -1,4 +1,4 @@
-import type { CountdownParts, CountdownPhase, CountdownState } from "./countdown";
+import type { CountdownPhase, CountdownState } from "./countdown";
 
 /** The countdown copy the HUD formats (matches EventCountdownCopy; kept structural so core never imports config). */
 export interface CountdownTemplates {
@@ -14,16 +14,6 @@ export function msUntilNextSecond(serverNowMs: number): number {
 }
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
-
-const SECONDS_PER_HOUR = 3600;
-
-/**
- * MFW-168 (owner 2026-12-12: "ขอแค่จำนวนชมอย่างเดียวพอแล้ว"): the whole hours left, rounded up like the parts' seconds, so the
- * sky never shows 0 before the final minute (DRAFT rounding; spec silent).
- */
-export function countdownHoursLeft(parts: CountdownParts): number {
-  return Math.ceil(parts.totalSeconds / SECONDS_PER_HOUR);
-}
 
 /** Replaces every `{key}` that has a value; unknown placeholders stay as written. */
 export function fillCountdownTemplate(template: string, values: Readonly<Record<string, string | number>>): string {
