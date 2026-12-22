@@ -30,6 +30,8 @@ const MAX_FRAMES = 60;
 const MID_FLIGHT_FRAME = 8;
 const TEST_TIMEOUT_MS = 180_000;
 
+test.describe.configure({ timeout: TEST_TIMEOUT_MS }); // the CI renderer needs more than the default 30 s for some of these
+
 const giftButton = (page: Page) => page.getByRole("button", { name: CHRISTMAS_E2E_GIFT_BUTTON_NAME });
 const gift = (page: Page) => page.getByTestId("gift-wish");
 const bubble = (page: Page) => page.getByTestId(E2E_WISH_BUBBLE_TESTID);
@@ -81,7 +83,6 @@ test.describe("default motion", () => {
 
   for (const size of [PHONE, SMALL, DESKTOP]) {
     test(`GF1 ${size.name}: the star leads to a wish far up the tree and its bubble opens; few requests, no mark`, async ({ page }, testInfo) => {
-      test.setTimeout(TEST_TIMEOUT_MS);
       await page.clock.install();
       const requests = await openGiftTree(page, { bands: BANDS, own: [BANDS], size });
       await shoot(page, testInfo, `${size.name}-button`);
@@ -115,7 +116,6 @@ test.describe("default motion", () => {
   }
 
   test("GF2 from the overview it dives in and opens the wish", async ({ page }) => {
-    test.setTimeout(TEST_TIMEOUT_MS);
     await openGiftTree(page, { bands: BANDS, size: PHONE });
     await overviewButton(page).click();
     await expectOverview(page, "open");
@@ -127,7 +127,6 @@ test.describe("default motion", () => {
   });
 
   test("GF3 a second press calls it back: the star goes, the camera stops, nothing opens and the scene is still", async ({ page }) => {
-    test.setTimeout(TEST_TIMEOUT_MS);
     await page.clock.install();
     await openGiftTree(page, { bands: BANDS, size: PHONE });
     await page.clock.pauseAt(Date.now() + TEST_TIMEOUT_MS);
