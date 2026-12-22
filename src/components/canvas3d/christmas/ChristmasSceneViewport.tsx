@@ -48,6 +48,7 @@ import type { ChristmasOrnamentInspectProps } from "./ornamentInspect";
 import type { ChristmasOrnamentMarkProps, OrnamentFrameTick } from "./ornamentMark";
 import { TreeCameraRig } from "./TreeCameraRig";
 import { useChristmasFindMy } from "./useChristmasFindMy";
+import { useGiftCancel, useGiftFlight, type ChristmasGiftProps } from "./useGiftFlight"; // MFW-175
 // MFW-114
 import { ChristmasVillageTaps, useChristmasVillageTaps } from "./ChristmasVillageTaps";
 import { useTreeCamera } from "./useTreeCamera";
@@ -87,6 +88,8 @@ export interface ChristmasSceneViewportProps {
   readonly onHangGhostReady?: (ready: boolean) => void;
   /** MFW-112: ornament tap-to-inspect, passed by FlowRoot only in WORLD_EXPLORE (hang mode never gets it). */
   readonly ornamentInspect?: ChristmasOrnamentInspectProps;
+  /** MFW-175: the flight to a gift's ornament, passed by FlowRoot only in WORLD_EXPLORE. */
+  readonly gift?: ChristmasGiftProps;
 }
 
 export function ChristmasSceneViewport({
@@ -97,6 +100,7 @@ export function ChristmasSceneViewport({
   onHang,
   onHangGhostReady,
   ornamentInspect,
+  gift,
 }: ChristmasSceneViewportProps): JSX.Element | null {
   const profiled = useDeviceStore((s) => s.profiled);
   const webglAvailable = useDeviceStore((s) => s.webglAvailable);
@@ -127,8 +131,18 @@ export function ChristmasSceneViewport({
   // MFW-170: a small star leads the way to an ornament (Find My) and goes when the visitor takes the camera.
   const guidingStarRef = useRef<ChristmasGuidingStarHandle | null>(null);
   const guidingStarTickRef = useRef<GuidingStarFrameTick | null>(null);
-  const leadStarTo = useCallback((coord: NormalizedCylindricalCoord) => guidingStarRef.current?.leadTo(coord), []);
-  const onUserMove = useCallback(() => guidingStarRef.current?.cancel(), []);
+  const { cancelGift, leadingRef } = useGiftCancel(gift); // MFW-175: whoever takes the camera or the star ends a gift
+  const leadStarTo = useCallback(
+    (coord: NormalizedCylindricalCoord) => {
+      cancelGift();
+      guidingStarRef.current?.leadTo(coord);
+    },
+    [cancelGift],
+  );
+  const onUserMove = useCallback(() => {
+    cancelGift();
+    guidingStarRef.current?.cancel();
+  }, [cancelGift]);
   const cam = useTreeCamera({ sectionRef, mode, bandCount, band, currentZoneId, sceneShown, hangBand: hang?.band ?? null, onUserMove });
   // MFW-173: an overview adds the bands around its middle as plain tiers; the streamed window stays the visitor's.
   const { overviewBand, overviewOpen } = cam;
@@ -150,6 +164,8 @@ export function ChristmasSceneViewport({
 
   // MFW-111: Find My flies to the ornament (band + yaw, the shorter way) and marks it; the mark's cue rides TreeCameraRig's frame.
   const findMy = useChristmasFindMy({ mode, sceneShown, flyToTreeSlot: cam.flyToTreeSlot, leadStarTo });
+  const canvasKey = getSceneRenderSettings(qualityTier).antialias ? "aa-on" : "aa-off";
+  useGiftFlight({ gift, leadingRef, guidingStarRef, flyToTreeSlot: cam.flyToTreeSlot, stopFlight: cam.stopFlight, canvasKey }); // MFW-175
   const ornamentTickRef = useRef<OrnamentFrameTick | null>(null);
   const hangTickRef = useRef<HangFrameTick | null>(null); // MFW-108
   const snowTickRef = useRef<SnowFrameTick | null>(null); // MFW-123
@@ -337,7 +353,7 @@ export function ChristmasSceneViewport({
       }}
     >
       <Canvas
-        key={settings.antialias ? "aa-on" : "aa-off"}
+        key={canvasKey}
         aria-label={CHRISTMAS_SCENE_CANVAS_LABEL}
         orthographic
         camera={CHRISTMAS_CANVAS_CAMERA}

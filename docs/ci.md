@@ -3,13 +3,13 @@
 ## What CI runs
 
 Workflow: `.github/workflows/ci.yml`, on every pull request and on push to `main` (superseded runs on the same ref
-are cancelled). Three workflow jobs: `checks`, an `e2e` matrix of four shards (two Loy, one Christmas, one New Year), and `ci` (the e2e suite outgrew one 20-minute job; owner decision 2026-11-27: Loy runs as two parallel shards; every further festival project is one shard of its own, MFW-89):
+are cancelled). Three workflow jobs: `checks`, an `e2e` matrix of five shards (two Loy, two Christmas, one New Year), and `ci` (the e2e suite outgrew one 20-minute job; owner decision 2026-11-27: Loy runs as two parallel shards; every further festival project is one shard of its own, MFW-89; Christmas is two since it passed 25 minutes on a slow runner, MFW-175):
 
 | Job | Steps |
 | --- | --- |
 | `checks` | `pnpm install --frozen-lockfile` → `pnpm typecheck` → `pnpm lint` → `pnpm test` → `pnpm build` |
 | `e2e (1/2)`, `e2e (2/2)` | `pnpm install --frozen-lockfile` → `pnpm exec playwright install --with-deps chromium` → `pnpm e2e --project=chromium --shard=<n>/2` (Loy) |
-| `e2e (christmas)` | same setup → `pnpm e2e --project=christmas` |
+| `e2e (christmas 1/2)`, `e2e (christmas 2/2)` | same setup → `pnpm e2e --project=christmas --shard=<n>/2` |
 | `e2e (new-year)` | same setup → `pnpm e2e --project=new-year` |
 | `ci` | needs `checks` and `e2e`; succeeds only when `checks` and every `e2e` job succeeded (any failure, cancellation or skip fails it) |
 
@@ -17,7 +17,7 @@ The merge gate reads only the check-run named `ci` (below), so it covers every j
 annotations, lists every job of the same run (name, conclusion, failed step) and tails the log of the first failing
 job other than `ci` (`failingJob`), since the `ci` job's own log is only the aggregator.
 
-On failure each e2e shard uploads its Playwright report and traces as the `playwright-report-1`, `playwright-report-2`, `playwright-report-christmas` or `playwright-report-new-year` artifact.
+On failure each e2e shard uploads its Playwright report and traces as the `playwright-report-1`, `playwright-report-2`, `playwright-report-christmas-1`, `playwright-report-christmas-2` or `playwright-report-new-year` artifact.
 
 ## Run locally
 
@@ -89,12 +89,15 @@ before MFW-89):
 | `checks` | 110–169 s |
 | `e2e (1/2)` | 331–387 s (setup steps, checkout to playwright install, take 25–53 s of each) |
 | `e2e (2/2)` | 222–330 s (same setup cost) |
-| `e2e (christmas)` | (a) local: measured by the serialized verify (both projects in one `pnpm e2e`); (b) CI job time: 60 s (run 46063090596 on e6765ab, first PR run) |
+| `e2e (christmas)` (one shard then) | (a) local: measured by the serialized verify (both projects in one `pnpm e2e`); (b) CI job time: 60 s (run 46063090596 on e6765ab, first PR run) |
 | `e2e (new-year)` | (a) local: `5 passed (30.2s)` (`pnpm e2e tests/e2e/new-year-smoke.spec.ts tests/e2e/christmas-smoke.spec.ts`, all three servers, after the build, 2026-12-04); (b) CI job time: 70 s (run 48348153102 on 75d4f60, first PR run) |
 
 Workflow wall time is about 5.5–6.5 min, bounded by the slowest Loy shard. Expected impact of the New Year shard: it
 runs in parallel, so wall time stays bounded by the slowest Loy shard; runner minutes go up by about one job; every e2e job
 (both Loy shards and Christmas) pays one more idle `next start` (startup only; it is not exercised).
+
+The whole Christmas project took 10 min on a fast runner and over 25 min, the job's limit, on a slow one (runs of 2026-12-22), so it is
+two shards (MFW-175). On CI a single test may take 180 s (`E2E_CI_TEST_TIMEOUT_MS`), so a slow runner alone does not fail it.
 
 ## Merge gate
 

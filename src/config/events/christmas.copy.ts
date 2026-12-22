@@ -127,3 +127,10 @@ export const CHRISTMAS_TREE_OVERVIEW_COPY = Object.freeze({
   button: "ดูต้นไม้ทั้งต้น",
   hint: "แตะต้นคริสต์มาสตรงที่อยากเข้าไปดูใกล้ ๆ",
 });
+
+/** MFW-175: the gift button, and the lines when it opens nothing (the pick asks only some bands, so "not found", never "none"). DRAFT. */
+export const CHRISTMAS_GIFT_COPY = Object.freeze({
+  button: "เปิดของขวัญ สุ่มอ่านคำอธิษฐานของคนอื่น",
+  empty: "ยังไม่เจอคำอธิษฐานของคนอื่นให้อ่านในตอนนี้",
+  failed: "เปิดของขวัญไม่สำเร็จ ลองอีกครั้ง",
+});

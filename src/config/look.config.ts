@@ -146,6 +146,8 @@ export const HUD_GLYPH_COLORS = Object.freeze({
   star: Object.freeze({ fill: LOOK_PALETTE.lanternGlow, stroke: LOOK_PALETTE.doorWood }),
   // MFW-173: the button of the Christmas tree's overview. DRAFT art.
   tree: Object.freeze({ leaf: LOOK_PALETTE.leafDark, star: LOOK_PALETTE.lanternGlow, trunk: LOOK_PALETTE.doorWood }),
+  // MFW-175: the button that opens someone's wish. DRAFT art.
+  gift: Object.freeze({ box: LOOK_PALETTE.flowerCoral, ribbon: LOOK_PALETTE.flameHalo, line: LOOK_PALETTE.doorWood }),
 });
 
 export type LookToneMappingId = "NEUTRAL" | "ACES_FILMIC" | "AGX";

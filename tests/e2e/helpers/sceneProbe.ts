@@ -49,10 +49,11 @@ const RING_INSET_PX = 2;
 /**
  * Technical (test only): how long waitForCameraRest polls. One poll watches CAMERA_REST_FRAMES (8) rAFs; on the 2-vCPU CI runner
  * SwiftShader draws ≈ 6–10 FPS (HIGH 360×640, LOW 390×844), so one poll took 1.0–1.4 s (endless-river E1 HIGH trace, PR #84, MFW-1,
- * 2026-11-27) and the former 5 s fitted only ≈ 3 polls; runner speed varies ≈ 1.8×. 15 s fits ≈ 10 such polls. A camera that never
- * rests still fails; only the time allowed changes.
+ * 2026-11-27) and the former 5 s fitted only ≈ 3 polls; runner speed varies ≈ 1.8×. 15 s fitted ≈ 10 such polls; HIGH
+ * desktop Christmas trees missed it on a slow runner (MFW-175, 2026-12-22), hence 45 s. A camera that never rests still fails; only the time
+ * allowed changes.
  */
-const CAMERA_REST_TIMEOUT_MS = 15_000;
+const CAMERA_REST_TIMEOUT_MS = 45_000;
 const CAMERA_REST_EPSILON = 1e-4;
 /** Frames watched per rest check: a flight started by a tap begins a few frames later, so two frames can look at rest. */
 const CAMERA_REST_FRAMES = 8;

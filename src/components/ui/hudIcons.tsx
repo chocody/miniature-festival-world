@@ -138,6 +138,19 @@ export function OrnamentIcon({ className }: HudIconProps): JSX.Element {
   );
 }
 
+/** MFW-175: a wrapped present with a bow (the button that opens someone's wish). DRAFT art. */
+export function GiftIcon({ className }: HudIconProps): JSX.Element {
+  const { box, ribbon, line } = HUD_GLYPH_COLORS.gift;
+  return (
+    <Svg glyph="gift" className={className}>
+      <path d="M4 11.5h16V20a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 20z" fill={box} stroke={line} strokeWidth="1.2" />
+      <path d="M2.8 7.5h18.4v4H2.8z" fill={box} stroke={line} strokeWidth="1.2" />
+      <path d="M10.3 7.5h3.4v14h-3.4z" fill={ribbon} />
+      <path d="M12 7.3C9.5 7.3 6.6 6.6 6.6 4.5S10.6 2 12 7.3zM12 7.3c2.5 0 5.4-.7 5.4-2.8S13.4 2 12 7.3z" fill={ribbon} stroke={line} strokeWidth="1.2" />
+    </Svg>
+  );
+}
+
 /** MFW-134: a five-point star (the New Year Find My icon). DRAFT art. */
 export function StarIcon({ className }: HudIconProps): JSX.Element {
   const { fill, stroke } = HUD_GLYPH_COLORS.star;
