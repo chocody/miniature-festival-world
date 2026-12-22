@@ -95,7 +95,7 @@ lead with the decision written in the PR) **before** the listed ticket is implem
 | 88 | (L17 N5) Where can you send? | 17.16 | owner — Default (DRAFT, built meanwhile): only into the open (newest) zone |
 | 89 | (L17 N6) Is there a day look? | 17.10, 17.11 | owner — Default (DRAFT, built meanwhile): night only: no DAY preset, the day/night switch is hidden |
 | 90 | (L17 N7) Where does the countdown show? | row 79; 17.21–17.23 | owner — Default (DRAFT, built meanwhile): a chip 28–31 Dec; big numerals for the last 60 s; a banner for 10 min after midnight; Thai time for everyone |
-| 91 | (L17 N8) How long and how is the midnight show run? | row 79; 17.21 | owner — Default (DRAFT, built meanwhile): 60 s; cadence per tier from the pool caps; pad taps paused; join in progress; ~~no replay button~~ a replay button after the greeting, until the event closes (owner, 2026-12-22, MFW-177) |
+| 91 | (L17 N8) How long and how is the midnight show run? | row 79; 17.21 | owner — Default (DRAFT, built meanwhile): 60 s; cadence per tier from the pool caps; pad taps paused; join in progress; a replay button after the greeting until the event closes (owner, 2026-12-22, story 17.37; before: no replay button) |
 | 92 | (L17 N9) Sound? | 17.21 | owner — Default (DRAFT, built meanwhile): none |
 | 93 | (L17 N10) What does reduced motion show at midnight? | invariant F; 17.21 | owner — Default (DRAFT, built meanwhile): static lit sky, sculpture glow and banner; no firework motion or flashes |
 | 94 | (L17 N11) How many launchpads and how are colours chosen? | §1.1.3, row 81; 17.10 | owner — Default (DRAFT, built meanwhile): 4 pads, colours cycle; the §1.1.3 colour/pattern chooser comes after launch |
