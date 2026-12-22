@@ -24,6 +24,7 @@ import { getEventCopy } from "@/config/events/eventCopy.config";
 import { newYearConfig, newYearCountdownConfig } from "@/config/events/newYear.config";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { FlowStepPlaceholder } from "./FlowStepPlaceholder";
+import { GiftWishButton } from "./GiftWishButton";
 import { LoadingScreen } from "./LoadingScreen";
 import { findInspectedStar } from "./inspectedCreation";
 import { MyCreationsDrawer } from "./MyCreationsDrawer";
@@ -33,6 +34,7 @@ import { OverlaySlot, STAGE_LAYOUT_CLASSES } from "./StageLayout";
 import { WishModal } from "./WishModal";
 import { SkyLaunchSwitch } from "./SkyLaunchSwitch";
 import { StartCreateButton } from "./StartCreateButton";
+import { useChristmasGift } from "./useChristmasGift";
 import { useStarInspectProps } from "./useStarInspectProps";
 import { TreeOverviewButton } from "./TreeOverviewButton";
 import { WorldRotateButton } from "./WorldRotateButton";
@@ -113,6 +115,8 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
     if (treeOverview) closeInspect();
   }, [treeOverview, closeInspect]);
 
+  const gift = useChristmasGift(world.scene === "TREE" && show3D && interactionMode === "WORLD_EXPLORE", ornamentInspect); // MFW-175
+
   // MFW-162: the loading screen waits for the lazy scene chunk (the marker mounts with it, inside the same Suspense boundary).
   const [sceneMounted, setSceneMounted] = useState(false);
   const markSceneMounted = useCallback(() => setSceneMounted(true), []);
@@ -177,6 +181,7 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && world.scene === "TREE" && (
             <TreeOverviewButton open={treeOverview} onToggle={() => setTreeOverview(!treeOverview)} />
           )}
+          {gift.scene && <GiftWishButton phase={gift.phase} message={gift.message} press={gift.press} />}
           {/* MFW-164: Christmas and New Year launch fireworks only (no sky lanterns), so no switch there. */}
           {flowState === "SHARED_WORLD_EXPLORE" && show3D && world.skyLaunchChoice && <SkyLaunchSwitch />}
           {chooser}
@@ -232,7 +237,7 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
         ) : (
           <FlowStepPlaceholder
             step={flowState}
-            hint={treeOverview ? CHRISTMAS_TREE_OVERVIEW_COPY.hint : undefined}
+            hint={gift.message ?? (treeOverview ? CHRISTMAS_TREE_OVERVIEW_COPY.hint : undefined)}
             action={<StartCreateButton onPress={startCreate} />}
           />
         )}
@@ -271,6 +276,7 @@ export function FlowRoot({ eventId, chooser = null, countdownTargetAtMs }: FlowR
                       : undefined
                   }
                   ornamentInspect={ornamentInspect.scene}
+                  gift={gift.scene}
                 />
               ) : world.scene === "SKY" ? (
                 <NewYearSceneViewport

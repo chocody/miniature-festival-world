@@ -99,6 +99,8 @@ export interface TreeCameraControls {
    * bands on the way. An instant cut under reduced motion.
    */
   flyToDepth: (depth: number, yawRad?: number) => void;
+  /** MFW-175: ends a running flight where the camera is, as a touch does (WORLD_EXPLORE only: other steps place the camera themselves). */
+  stopFlight: () => void;
   /** MFW-173: the band in the middle of the overview, from its opening until the camera is back; else null. */
   overviewBand: number | null;
   /** MFW-173: the overview is open (false on the way back). */
@@ -624,6 +626,12 @@ export function useTreeCamera({
     },
     [rig, goTo],
   );
+  const stopFlight = useCallback(() => {
+    if (!canOverviewRef.current || rig.phase !== "FLIGHT") return;
+    twistTreeRig(rig, 0);
+    endTreeDrag(rig, null, boundsRef.current, useDeviceStore.getState().reducedMotion);
+    applyPose();
+  }, [rig, applyPose]);
 
   const onPress = useCallback(() => {
     pressedInOverviewRef.current = openRef.current;
@@ -647,6 +655,7 @@ export function useTreeCamera({
     getRise, // MFW-109
     riseGroupRef, // MFW-109
     flyToTreeSlot, // MFW-111
+    stopFlight, // MFW-175
     // MFW-173
     flyToDepth,
     overviewBand,

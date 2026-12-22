@@ -61,6 +61,11 @@ export interface ZonePagination {
    * A no-op for "ring", for another event than the store's, before enterWorld, or for an invalid zone id.
    */
   noteOwnSave(eventId: FestivalEventId, zoneId: number): void;
+  /**
+   * MFW-175: moves to `zoneId` with items the caller has just fetched, so the zone is not fetched again (its neighbours stream as usual).
+   * Items that are streamed already stay. "linear" only; a no-op before a zone is chosen or for an invalid zone id.
+   */
+  showLoadedZone(zoneId: number, items: readonly PublicCreation[]): void;
 }
 
 type StreamedZones = Readonly<Record<number, readonly PublicCreation[]>>;
@@ -346,6 +351,16 @@ export function createZonePagination(options: ZonePaginationOptions = {}): ZoneP
       if (!Number.isSafeInteger(radius) || radius < 0) return;
       streamRadius = radius;
       syncStream();
+    },
+    showLoadedZone(zoneId, items) {
+      const s = store.getState();
+      if (!linear || !isClientZoneId(zoneId) || s.eventId === null || s.stretchAnchor === null) return;
+      if (!(zoneId in s.streamedZoneItems)) {
+        streams.get(zoneId)?.abort();
+        streams.delete(zoneId);
+        writeZone(s, zoneId, items);
+      }
+      setCurrentStretch(zoneId);
     },
     noteOwnSave(eventId, zoneId) {
       if (!linear || !isClientZoneId(zoneId) || store.getState().eventId !== eventId) return;

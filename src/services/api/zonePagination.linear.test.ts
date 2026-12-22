@@ -340,6 +340,46 @@ describe("zonePagination linear topology (MFW-99)", () => {
     expect(g.calls).toHaveLength(ringCalls);
   });
 
+  it("LP16 (MFW-175) showLoadedZone moves to a fetched band: shown at once, never asked for again, its neighbours stream", async () => {
+    const f = makeFetch({ zoneCount: 12, sizes: sizes(12) });
+    const { store, p } = setup(f);
+    p.setStreamRadius(1);
+    await p.enterWorld(EVENT);
+    await flush();
+    const fetched = [item(4, 1)] as unknown as WorldState["zoneItems"];
+    const asked = creations(f).length;
+    p.showLoadedZone(4, fetched);
+    expect(store.getState()).toMatchObject({ currentZoneId: 4, currentStretchIndex: 4, zoneStatus: "ready" });
+    expect(store.getState().zoneItems).toBe(fetched);
+    await flush();
+    expect(creations(f).slice(asked)).toEqual(["3", "5"]);
+    expect(keys(store.getState())).toEqual([3, 4, 5]);
+    // A streamed band keeps its own items.
+    const streamed = store.getState().streamedZoneItems[5];
+    p.showLoadedZone(5, []);
+    expect(store.getState()).toMatchObject({ currentZoneId: 5, zoneItems: streamed });
+  });
+
+  it("LP17 (MFW-175) showLoadedZone fills the current band when its own load failed; bad ids, ring and no world are no-ops", async () => {
+    const f = makeFetch({ zoneCount: 3, sizes: sizes(3) });
+    const { store, p } = setup(f);
+    p.showLoadedZone(1, []);
+    expect(store.getState().streamedZoneItems).toEqual({});
+    await p.enterWorld(EVENT);
+    store.setState({ zoneStatus: "error", zoneItems: [], streamedZoneItems: {} });
+    const fetched = [item(3, 1)] as unknown as WorldState["zoneItems"];
+    p.showLoadedZone(3, fetched);
+    expect(store.getState()).toMatchObject({ zoneStatus: "ready", zoneItems: fetched, currentZoneId: 3 });
+    const before = store.getState();
+    for (const bad of [0, -1, 1.5, Number.NaN]) p.showLoadedZone(bad, []);
+    expect(store.getState()).toBe(before);
+    const ring = setup(makeFetch({ zoneCount: 3, sizes: sizes(3) }), { topology: "ring" });
+    await ring.p.enterWorld(EVENT);
+    const still = ring.store.getState();
+    ring.p.showLoadedZone(1, []);
+    expect(ring.store.getState()).toBe(still);
+  });
+
   it("LP12 ring stays the default; unknown topology throws", async () => {
     async function run(extra: ZonePaginationOptions) {
       const f = makeFetch({ zoneCount: 3, sizes: { 1: 1, 2: 2, 3: 3 } });

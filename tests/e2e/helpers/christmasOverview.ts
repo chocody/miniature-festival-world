@@ -1,5 +1,10 @@
 import { expect, type Page } from "@playwright/test";
-import { CHRISTMAS_E2E_CREATIONS_PATH, CHRISTMAS_E2E_FIRST_BAND, CHRISTMAS_E2E_LIGHT_PRESET_STORAGE_KEY } from "../fixtures/christmasFixtures";
+import {
+  CHRISTMAS_E2E_CREATIONS_PATH,
+  CHRISTMAS_E2E_FIRST_BAND,
+  CHRISTMAS_E2E_LIGHT_PRESET_STORAGE_KEY,
+  type ChristmasBandBody,
+} from "../fixtures/christmasFixtures";
 import { CHRISTMAS_E2E_FIND_MY_SLOT_INDEX } from "../fixtures/christmasFindMyFixtures";
 import { makeChristmasFullBandBody } from "../fixtures/christmasOrnamentFixtures";
 import { CHRISTMAS_E2E_OVERVIEW_BUTTON_NAME, CHRISTMAS_E2E_OWN_POINTS_NAME } from "../fixtures/christmasOverviewFixtures";
@@ -19,6 +24,8 @@ export interface OverviewTreeOptions {
   readonly size: { readonly width: number; readonly height: number };
   readonly preset?: "DAY" | "NIGHT";
   readonly tier?: keyof typeof E2E_TIERS;
+  /** The body of a band; default makeChristmasFullBandBody (MFW-175). */
+  readonly bandBody?: (band: number) => ChristmasBandBody;
 }
 
 /** Opens the shared world at the newest band. Returns the live list of every request to the app's API ("path?query"). */
@@ -43,7 +50,7 @@ export async function openOverviewTree(page: Page, o: OverviewTreeOptions): Prom
     (route) => {
       const zone = Number(new URL(route.request().url()).searchParams.get("zone"));
       if (route.request().method() !== "GET" || !Number.isSafeInteger(zone) || zone < CHRISTMAS_E2E_FIRST_BAND) return route.fallback();
-      const body = makeChristmasFullBandBody(zone);
+      const body = (o.bandBody ?? makeChristmasFullBandBody)(zone);
       if (!o.own?.includes(zone)) return route.fulfill({ json: body });
       const items = body.items.map((item, i) => (i === CHRISTMAS_E2E_FIND_MY_SLOT_INDEX ? { ...item, id: seededCreationId(zone) } : item));
       return route.fulfill({ json: { ...body, items } });
