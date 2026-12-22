@@ -62,9 +62,10 @@ export async function waitForShootingStar(page: Page, withinMs: number): Promise
   let waited = 0;
   while ((await starPhase(page)) !== "crossing") {
     expect(waited, "a shooting star came").toBeLessThanOrEqual(withinMs);
-    await page.clock.runFor(STEP_MS);
+    await page.clock.fastForward(STEP_MS); // one frame a step, not twelve
     waited += STEP_MS;
   }
+  await page.clock.runFor(FLIGHT_STEP_MS); // its first frames
   return waited;
 }
 

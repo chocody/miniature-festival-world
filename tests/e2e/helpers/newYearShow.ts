@@ -69,6 +69,12 @@ export async function readFireworks(page: Page): Promise<{ dots: number; onScree
   }, E2E_SCENE_FIREWORKS_NAME);
 }
 
+const SKIP_STEP_MS = 100;
+/** Lets the page's clock pass `ms` with about ten frames a second instead of sixty: a long wait on HIGH otherwise draws hundreds of frames. */
+export async function passTime(page: Page, ms: number): Promise<void> {
+  for (let left = ms; left > 0; left -= SKIP_STEP_MS) await page.clock.fastForward(Math.min(left, SKIP_STEP_MS));
+}
+
 /** A screenshot for the owner's review, with every CSS transition at its end. */
 export async function shootNewYear(page: Page, testInfo: TestInfo, file: string): Promise<void> {
   await page.evaluate(() => document.getAnimations().forEach((a) => a instanceof CSSTransition && a.finish()));

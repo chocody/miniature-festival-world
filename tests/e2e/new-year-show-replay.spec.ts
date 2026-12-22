@@ -3,7 +3,7 @@ import { E2E_NEW_YEAR_START_CREATE_LABEL } from "./fixtures/newYearCustomizerFix
 import { NEW_YEAR_E2E_TIME_PATH } from "./fixtures/newYearFixtures";
 import { E2E_NEW_YEAR_REPLAY } from "./fixtures/newYearReplayFixtures";
 import { locateNewYearFxTargets } from "./helpers/newYearPlazaFx";
-import { openNewYearShowAt, readFireworks, shootNewYear } from "./helpers/newYearShow";
+import { openNewYearShowAt, passTime, readFireworks, shootNewYear } from "./helpers/newYearShow";
 
 /**
  * MFW-177 (backlog 17.37): the midnight show again, from the page's own clock. Runs in the `new-year` Playwright project; the screenshots
@@ -49,7 +49,7 @@ async function pin(page: Page): Promise<void> {
 
 /** React draws a new phase in real time: wait for it, then let the frames that follow it run. */
 async function runTo(page: Page, ms: number, phase: string): Promise<void> {
-  await page.clock.runFor(ms);
+  await passTime(page, ms);
   await expect(page.locator(HUD)).toHaveAttribute("data-countdown-phase", phase);
 }
 
@@ -136,7 +136,7 @@ test("NYREP2 HIGH: stopping in the middle clears the sky at once, and the launch
   await page.locator(BUTTON).click();
   await runTo(page, leadMs + 100, "show");
   await expect(scene).toHaveAttribute("data-firework-show", "on");
-  await page.clock.runFor(8_000);
+  await passTime(page, 8_000);
   await expect.poll(async () => (await readFireworks(page)).dots).toBeGreaterThan(0);
   await page.mouse.click(pad.x, pad.y);
   await page.clock.runFor(100);
